@@ -22,7 +22,7 @@ describe("depurador", () => {
   it("se detiene en un punto de parada, muestra variables, evalúa, avanza y termina", async () => {
     let st = await startDebug("t1", "app.js", dir, [], [{ file: "app.js", line: 3 }]);
     // --inspect-brk para primero en la 1.ª línea; sin continuar no llegaría al punto de parada
-    expect(st.status).toBe("paused");
+    expect(st.status, JSON.stringify(st.output)).toBe("paused");
     st = (await debugCommand("t1", "continue")) as any;
     expect(st.status).toBe("paused");
     expect(st.frames[0]).toMatchObject({ fn: "suma", line: 3 });

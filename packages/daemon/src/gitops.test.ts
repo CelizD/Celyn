@@ -10,7 +10,7 @@ const w = (f: string, t: string) => { fs.mkdirSync(path.dirname(path.join(dir, f
 beforeAll(async () => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), "kern-git-"));
   await g.run(dir, ["init", "-q", "-b", "main"]);
-  await g.run(dir, ["config", "user.email", "t@t"]); await g.run(dir, ["config", "user.name", "Tester"]);
+  await g.run(dir, ["config", "core.autocrlf", "false"]); await g.run(dir, ["config", "user.email", "t@t"]); await g.run(dir, ["config", "user.name", "Tester"]);
   w("a.txt", "uno\ndos\ntres\ncuatro\ncinco\nseis\nsiete\nocho\nnueve\ndiez\n");
   await g.run(dir, ["add", "."]); await g.run(dir, ["commit", "-q", "-m", "inicial"]);
 });
