@@ -280,6 +280,12 @@ socket.onCommand(async (m) => {
   else if (m.action === "new") newPanel(m.panel, m.props ?? {}, m.panel);
 });
 
+// ---- app de escritorio: captura rápida (atajo global) ----
+window.kernDesktop?.onQuickCapture(() => {
+  const p = newPanel("notes", {}, "captura");
+  setTimeout(() => p.content?.focus?.(), 50);
+});
+
 const minimap = new Minimap(canvas, panels);
 new Palette(actions);
 

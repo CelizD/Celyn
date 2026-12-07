@@ -63,3 +63,14 @@ kern open --layout debug --project ~/mi-app
 - **Colaboración en vivo**: varios navegadores sobre el mismo layout ven al instante paneles creados, movidos, borrados y el texto de las notas (gana la última edición); las terminales se comparten de verdad (misma PTY). El HUD muestra 👥 con el número de conectados.
 - **Auditoría**: `~/.kern/audit.log` (JSON por línea): conexiones, intentos fallidos de autenticación, creación/cierre de terminales, escrituras de la API (agentes, hunks, commits, layouts, archivos) y hooks ejecutados. `kern audit` o paleta → "Ver registro de auditoría".
 - **Plugins**: módulos JS en `~/.kern/plugins/*.js` con `export default (kern) => { … }`. API: `registerAction(label, fn)`, `registerPanel(type, (props, ctx) => ({ el, dispose, searchText }))`, `newPanel`, `toast`. Ejemplo: `examples/plugins/clock.js`. Los plugins se ejecutan con todos los permisos de la página: instala solo los que confíes.
+
+## App de escritorio (Electron)
+```bash
+npm install
+npm run desktop     # compila la interfaz y abre la ventana de Kern
+```
+- Arranca el daemon por su cuenta (usa el `node` del sistema; si ya hay uno en el puerto 7777, lo reutiliza) y lo cierra al salir.
+- **Navegador real**: los paneles de navegador usan un `<webview>` con atrás/adelante, sesión persistente y botón 🛠 de DevTools. Ya no hay límites de iframe.
+- **Quick capture**: `Ctrl+Alt+Space` (cámbialo con `KERN_QUICK_KEY`) trae Kern al frente y crea una nota lista para escribir, esté donde esté el foco.
+- Una sola instancia: abrir Kern otra vez enfoca la ventana existente.
+- Requiere Node instalado. Aún no hay instalador empaquetado (`.exe`); es la versión de desarrollo.
