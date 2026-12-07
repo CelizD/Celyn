@@ -6,6 +6,8 @@ export interface PanelContent {
   onResize?(): void;
   focus?(): void;
   dispose?(): void;
+  /** called when a collaborator changes this panel's props */
+  update?(props: Record<string, any>): void;
   /** text used by unified search */
   searchText?(): string;
 }

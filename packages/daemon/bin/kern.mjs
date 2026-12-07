@@ -16,7 +16,7 @@ for (let i = 0; i < rest.length; i++) {
 
 async function post(p, body) {
   try {
-    const r = await fetch(BASE + p, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    const r = await fetch(BASE + p, { method: "POST", headers: { "content-type": "application/json", ...(process.env.KERN_TOKEN ? { authorization: "Bearer " + process.env.KERN_TOKEN } : {}) }, body: JSON.stringify(body) });
     const j = await r.json();
     if (!r.ok) { console.error("error:", j.error); process.exit(1); }
     return j;
@@ -33,12 +33,36 @@ const help = `kern — CLI de Kern
   kern layout <nombre>                     carga un layout guardado
   kern layout apply <archivo.yaml|json>    crea y carga un layout desde código
   kern open [--layout nombre] [--project dir]
+  kern serve [--port 7777] [--host 0.0.0.0] [--token xxx]   modo headless: sirve la app y exige token
+  kern audit [--n 50]                      últimos eventos del registro de auditoría
   kern hooks                               muestra la ruta del archivo de hooks`;
 
 switch (cmd) {
   case "up": {
     const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
     spawn(process.platform === "win32" ? "npm.cmd" : "npm", ["run", "dev"], { cwd: root, stdio: "inherit", shell: process.platform === "win32" });
+    break;
+  }
+  case "serve": {
+    const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
+    const npm = process.platform === "win32" ? "npm.cmd" : "npm";
+    const sh = process.platform === "win32";
+    if (!fs.existsSync(path.join(root, "packages/app/dist/index.html"))) {
+      console.log("Compilando la interfaz (solo la primera vez)…");
+      await new Promise((res, rej) => spawn(npm, ["run", "build"], { cwd: root, stdio: "inherit", shell: sh }).on("exit", (c) => (c === 0 ? res() : rej(new Error("build falló")))));
+    }
+    const { randomBytes } = await import("node:crypto");
+    const token = String(opts.token ?? process.env.KERN_TOKEN ?? randomBytes(16).toString("hex"));
+    const port = String(opts.port ?? process.env.KERN_PORT ?? 7777);
+    const host = String(opts.host ?? "0.0.0.0");
+    console.log(`\nKern headless → http://localhost:${port}/?token=${token}`);
+    console.log("Desde otro dispositivo usa la IP de esta máquina en lugar de localhost.\n");
+    spawn(npm, ["run", "start", "-w", "@kern/daemon"], { cwd: root, stdio: "inherit", shell: sh, env: { ...process.env, KERN_TOKEN: token, KERN_PORT: port, KERN_HOST: host } });
+    break;
+  }
+  case "audit": {
+    const r = await (await fetch(BASE + "/api/audit?n=" + (opts.n ?? 50), { headers: process.env.KERN_TOKEN ? { authorization: "Bearer " + process.env.KERN_TOKEN } : {} })).json();
+    r.events.forEach((e) => console.log(`${e.t}  ${e.event}  ${e.path ?? e.id ?? ""} ${e.ip ?? ""}`));
     break;
   }
   case "new": {

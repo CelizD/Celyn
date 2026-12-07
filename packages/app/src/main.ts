@@ -13,7 +13,12 @@ import { createDocker } from "./panels/docker";
 import { createBrowser } from "./panels/browser";
 import { createAgent, lastAgents, pollAgents } from "./panels/agent";
 import { socket } from "./ws";
-import { uid, saveLayout, loadLayout, listLayouts, type Layout, type PanelState, type PanelType } from "./state";
+import { clientId, uid, saveLayout, loadLayout, listLayouts, type Layout, type PanelState, type PanelType } from "./state";
+
+// ---- plugin API ----
+const pluginActions: Action[] = [];
+const pluginPanels = new Map<string, (props: Record<string, any>, ctx: { persist(): void }) => PanelContent>();
+import type { PanelContent } from "./panel";
 
 const socketSend = (o: unknown) => socket.send(o);
 const canvas = new Canvas();
@@ -44,6 +49,13 @@ const syncCollapsed = () => {
   panels.forEach((z) => { if (z.state.type === "zone" && z.state.props.collapsed) membersOf(z).forEach((p) => (p.el.style.display = "none")); });
 };
 
+function unknownPanel(type: string): PanelContent {
+  const el = document.createElement("div");
+  el.style.cssText = "padding:12px;color:#7b8190";
+  el.textContent = `Tipo de panel desconocido: "${type}" (¿falta un plugin?)`;
+  return { el };
+}
+
 function addPanel(st: PanelState) {
   const p = new Panel(st, canvas, {
     onChange: persist,
@@ -56,6 +68,7 @@ function addPanel(st: PanelState) {
   const c =
     st.type === "terminal" ? createTerminal(st.id, st.props.cwd) :
     st.type === "notes" ? createNotes(st.props, persist) :
+    pluginPanels.has(st.type) ? pluginPanels.get(st.type)!(st.props, { persist }) :
     st.type === "http" ? createHttp(st.props, persist) :
     st.type === "sql" ? createSql(st.props, persist) :
     st.type === "browser" ? createBrowser(st.props, persist) :
@@ -66,7 +79,8 @@ function addPanel(st: PanelState) {
     st.type === "agent" ? createAgent(st.props, (t) => { p.setTitle(t); }, () => { p.content?.dispose?.(); p.el.remove(); panels.delete(st.id); persist(); }) :
     st.type === "git" ? createGit(st.props, persist) :
     st.type === "zone" ? createZone() :
-    createEditor(st.props, persist, (t) => { p.setTitle(t); persist(); });
+    st.type === "editor" ? createEditor(st.props, persist, (t) => { p.setTitle(t); persist(); }) :
+    unknownPanel(st.type);
   p.mount(c);
   canvas.world.append(p.el);
   panels.set(st.id, p);
@@ -143,6 +157,9 @@ async function sendContext(agentId: string) {
 
 async function actions(q: string): Promise<Action[]> {
   const base: Action[] = [
+    ...pluginActions,
+    { label: "Ver registro de auditoría", run: async () => { const a = await (await fetch("/api/audit?n=1")).json(); newPanel("editor", { path: a.file }, "audit.log"); } },
+    { label: "Plugins instalados", run: async () => { const p = await (await fetch("/api/plugins")).json(); toast(p.plugins.length ? `Plugins: ${p.plugins.join(", ")}` : `Sin plugins. Carpeta: ${p.dir}`); } },
     { label: "Nueva terminal", run: () => newPanel("terminal") },
     { label: "Nueva nota", run: () => newPanel("notes") },
     { label: "Nuevo editor", run: () => newPanel("editor") },
@@ -234,8 +251,31 @@ function toast(text: string) {
   toasts.append(t);
   setTimeout(() => t.remove(), 6000);
 }
-socket.onCommand((m) => {
-  if (m.action === "toast") toast(m.text);
+function mergeLayout(l: Layout) {
+  if (document.body.classList.contains("dragging")) return;
+  const ids = new Set(l.panels.map((p) => p.id));
+  [...panels.values()].filter((p) => !ids.has(p.state.id)).forEach((p) => { p.content?.dispose?.(); p.el.remove(); panels.delete(p.state.id); });
+  for (const st of l.panels) {
+    const ex = panels.get(st.id);
+    if (!ex) { addPanel(st); continue; }
+    Object.assign(ex.state, { x: st.x, y: st.y, w: st.w, h: st.h });
+    ex.layout();
+    if (ex.state.title !== st.title) ex.setTitle(st.title);
+    ex.content?.onResize?.();
+    ex.content?.update?.(st.props);
+  }
+  syncCollapsed();
+}
+
+const presenceEl = document.createElement("span");
+document.getElementById("hud")!.append(presenceEl);
+
+socket.onCommand(async (m) => {
+  if (m.action === "presence") presenceEl.textContent = m.count > 1 ? ` · 👥 ${m.count}` : "";
+  else if (m.action === "layout-updated") {
+    if (m.name === currentLayout && m.from !== clientId) { const l = await loadLayout(m.name); if (l) mergeLayout(l); }
+  }
+  else if (m.action === "toast") toast(m.text);
   else if (m.action === "layout") switchLayout(m.name);
   else if (m.action === "new") newPanel(m.panel, m.props ?? {}, m.panel);
 });
@@ -243,7 +283,25 @@ socket.onCommand((m) => {
 const minimap = new Minimap(canvas, panels);
 new Palette(actions);
 
+async function loadPlugins() {
+  const api = {
+    registerAction: (label: string, run: () => unknown) => pluginActions.push({ label, run }),
+    registerPanel: (type: string, create: (props: Record<string, any>, ctx: { persist(): void }) => PanelContent) => pluginPanels.set(type, create),
+    newPanel: (type: string, props: Record<string, any> = {}, title?: string) => newPanel(type, props, title),
+    toast,
+    version: 1,
+  };
+  try {
+    const { plugins } = await (await fetch("/api/plugins")).json();
+    for (const f of plugins) {
+      try { (await import(/* @vite-ignore */ `/plugins/${f}`)).default?.(api); }
+      catch (e) { toast(`Plugin ${f} falló: ${(e as Error).message}`); }
+    }
+  } catch {}
+}
+
 (async () => {
+  await loadPlugins();
   await switchLayout(currentLayout);
   (window as any).kern = { canvas, panels, newPanel, snapshot };
 })();

@@ -9,6 +9,7 @@ import { saveLayout, loadLayout, listLayouts } from "./layouts.js";
 import { AgentManager, ROLES, MEMORY_FILE, run } from "./agents.js";
 import { httpRequest, dockerPs, dockerLogs, dockerAction, sqlQuery, loadHooks, HOOKS_FILE } from "./tools.js";
 import YAML from "yaml";
+import { TOKEN, HOST, authed, setCookie, audit, readAudit, AUDIT_FILE, APP_DIST, serveStatic, listPlugins, servePlugin, PLUGINS_DIR } from "./security.js";
 
 const PORT = Number(process.env.KERN_PORT ?? 7777);
 const manager = new PtyManager();
@@ -38,7 +39,26 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(code, { "content-type": "application/json" });
     res.end(JSON.stringify(data));
   };
+  const ip = req.socket.remoteAddress ?? "";
   try {
+    if (!authed(req, url)) {
+      audit("auth.fail", { path: url.pathname }, ip);
+      res.writeHead(401, { "content-type": "text/plain; charset=utf-8" });
+      return void res.end("Kern: token requerido. Abre la URL con ?token=...");
+    }
+    if (TOKEN && url.searchParams.get("token")) {
+      setCookie(res);
+      if (req.method === "GET" && !url.pathname.startsWith("/api/")) {
+        url.searchParams.delete("token");
+        res.writeHead(302, { location: url.pathname + (url.search || ""), "set-cookie": res.getHeader("set-cookie") as string });
+        return void res.end();
+      }
+    }
+    if (url.pathname.startsWith("/api/") && req.method !== "GET" && req.method !== "OPTIONS") audit("api." + req.method, { path: url.pathname, client: req.headers["x-kern-client"] }, ip);
+    if (url.pathname === "/api/audit") return send(200, { file: AUDIT_FILE, events: await readAudit(Number(url.searchParams.get("n") ?? 200)) });
+    if (url.pathname === "/api/plugins") return send(200, { plugins: await listPlugins(), dir: PLUGINS_DIR });
+    if (url.pathname.startsWith("/plugins/")) { if (await servePlugin(url.pathname.slice(9), res)) return; return send(404, { error: "not found" }); }
+    if (url.pathname === "/api/info") return send(200, { clients: clients.size, auth: !!TOKEN });
     if (url.pathname === "/api/layouts" && req.method === "GET") return send(200, await listLayouts());
     const m = url.pathname.match(/^\/api\/layout\/([^/]+)$/);
     if (m && req.method === "GET") {
@@ -46,7 +66,9 @@ const server = http.createServer(async (req, res) => {
       return l ? send(200, l) : send(404, { error: "not found" });
     }
     if (m && req.method === "PUT") {
-      await saveLayout(decodeURIComponent(m[1]), await body(req));
+      const lname = decodeURIComponent(m[1]);
+      await saveLayout(lname, await body(req));
+      broadcast({ type: "command", action: "layout-updated", name: lname, from: req.headers["x-kern-client"] ?? "" });
       return send(200, { ok: true });
     }
     if (url.pathname === "/api/agents" && req.method === "GET") return send(200, { agents: agents.list(), roles: Object.keys(ROLES), memory: MEMORY_FILE });
@@ -140,16 +162,28 @@ const server = http.createServer(async (req, res) => {
         return send(200, { ok: true });
       }
     }
+    if (!url.pathname.startsWith("/api/") && req.method === "GET" && (await serveStatic(url.pathname, res))) return;
     send(404, { error: "not found" });
   } catch (e) {
     send(500, { error: String(e) });
   }
 });
 
-const wss = new WebSocketServer({ server, path: "/ws" });
+const wss = new WebSocketServer({
+  server,
+  path: "/ws",
+  verifyClient: (info: { req: http.IncomingMessage }) => {
+    const ok = authed(info.req, new URL(info.req.url ?? "/", "http://x"));
+    if (!ok) audit("auth.fail", { path: "/ws" }, info.req.socket.remoteAddress ?? "");
+    return ok;
+  },
+});
+const presence = () => broadcast({ type: "command", action: "presence", count: clients.size });
 
-wss.on("connection", (ws: WebSocket) => {
+wss.on("connection", (ws: WebSocket, req: http.IncomingMessage) => {
   clients.add(ws);
+  presence();
+  audit("ws.connect", {}, req.socket.remoteAddress ?? "");
   const attached = new Map<string, () => void>();
   const sendJson = (o: unknown) => ws.readyState === ws.OPEN && ws.send(JSON.stringify(o));
 
@@ -170,6 +204,7 @@ wss.on("connection", (ws: WebSocket) => {
     }
     switch (msg.type) {
       case "create": {
+        audit("pty.create", { id: msg.id }, req.socket.remoteAddress ?? "");
         const existed = manager.get(msg.id);
         manager.create(msg.id, msg.cols, msg.rows, msg.cwd);
         const s = manager.get(msg.id)!;
@@ -185,13 +220,14 @@ wss.on("connection", (ws: WebSocket) => {
         manager.resize(msg.id, msg.cols, msg.rows);
         break;
       case "kill":
+        audit("pty.kill", { id: msg.id }, req.socket.remoteAddress ?? "");
         attached.get(msg.id)?.();
         attached.delete(msg.id);
         manager.kill(msg.id);
         break;
     }
   });
-  ws.on("close", () => { clients.delete(ws); attached.forEach((d) => d()); });
+  ws.on("close", () => { clients.delete(ws); presence(); attached.forEach((d) => d()); });
 });
 
 // ---- hooks: fire on agent status transitions ----
@@ -211,6 +247,7 @@ setInterval(async () => {
         await fs.appendFile(MEMORY_FILE, `\n- [${new Date().toISOString()}] ${text}\n`).catch(() => {});
         broadcast({ type: "command", action: "toast", text });
       }
+      if (h.run) audit("hook.run", { event: ev, cmd: fill(h.run), agent: a.id });
       if (h.run) run(a.worktree, process.platform === "win32" ? "cmd" : "bash", process.platform === "win32" ? ["/c", fill(h.run)] : ["-lc", fill(h.run)])
         .then((out) => broadcast({ type: "command", action: "toast", text: `hook ${ev}: ${out.trim().slice(0, 120) || "ok"}` }))
         .catch((e) => broadcast({ type: "command", action: "toast", text: `hook ${ev} falló: ${String(e.message).slice(0, 120)}` }));
@@ -218,5 +255,8 @@ setInterval(async () => {
   }
 }, 2000);
 
-server.listen(PORT, "127.0.0.1", () => console.log(`kern daemon on :${PORT}`));
+server.listen(PORT, HOST, () => {
+  console.log(`kern daemon on ${HOST}:${PORT}${TOKEN ? " (token requerido)" : ""}`);
+  if (HOST !== "127.0.0.1" && HOST !== "localhost" && !TOKEN) console.warn("⚠ Expuesto en la red SIN token: define KERN_TOKEN");
+});
 process.on("SIGINT", () => process.exit(0));

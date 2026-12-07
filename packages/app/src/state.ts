@@ -1,4 +1,5 @@
-export type PanelType = "terminal" | "notes" | "editor" | "git" | "zone" | "agent" | "http" | "sql" | "docker" | "browser";
+export type PanelType = string;
+export type KnownPanelType = "terminal" | "notes" | "editor" | "git" | "zone" | "agent" | "http" | "sql" | "docker" | "browser";
 
 export interface PanelState {
   id: string;
@@ -13,11 +14,12 @@ export interface Layout {
   view: { x: number; y: number; zoom: number };
 }
 
+export const clientId = Math.random().toString(36).slice(2, 10);
 export const uid = () => Math.random().toString(36).slice(2, 10);
 
 export async function saveLayout(name: string, l: Layout) {
   await fetch(`/api/layout/${encodeURIComponent(name)}`, {
-    method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(l),
+    method: "PUT", headers: { "content-type": "application/json", "x-kern-client": clientId }, body: JSON.stringify(l),
   });
 }
 export async function loadLayout(name: string): Promise<Layout | null> {

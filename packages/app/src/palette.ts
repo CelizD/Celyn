@@ -1,4 +1,4 @@
-export interface Action { label: string; hint?: string; run(): void | Promise<void>; }
+export interface Action { label: string; hint?: string; run(): unknown; }
 
 export class Palette {
   el = document.getElementById("palette")!;

@@ -55,3 +55,11 @@ kern layout debug
 kern new terminal --cwd ~/mi-app
 kern open --layout debug --project ~/mi-app
 ```
+
+## Fase 5 — Escala
+> ⚠ Kern da una **shell completa** de la máquina. Si lo expones fuera de `localhost`, usa siempre token y, fuera de una red de confianza, un túnel cifrado (SSH, Tailscale, proxy HTTPS): el token viaja en claro por HTTP.
+
+- **Modo headless / otros dispositivos**: `kern serve` compila la interfaz (primera vez), genera un token y sirve todo desde un solo proceso en `0.0.0.0:7777`; imprime la URL `http://…:7777/?token=…`. Cualquier dispositivo que abra esa URL ve los mismos layouts y las mismas terminales vivas. Variables: `KERN_TOKEN`, `KERN_HOST`, `KERN_PORT`, `KERN_HOME`. Sin token solo se escucha en `127.0.0.1`.
+- **Colaboración en vivo**: varios navegadores sobre el mismo layout ven al instante paneles creados, movidos, borrados y el texto de las notas (gana la última edición); las terminales se comparten de verdad (misma PTY). El HUD muestra 👥 con el número de conectados.
+- **Auditoría**: `~/.kern/audit.log` (JSON por línea): conexiones, intentos fallidos de autenticación, creación/cierre de terminales, escrituras de la API (agentes, hunks, commits, layouts, archivos) y hooks ejecutados. `kern audit` o paleta → "Ver registro de auditoría".
+- **Plugins**: módulos JS en `~/.kern/plugins/*.js` con `export default (kern) => { … }`. API: `registerAction(label, fn)`, `registerPanel(type, (props, ctx) => ({ el, dispose, searchText }))`, `newPanel`, `toast`. Ejemplo: `examples/plugins/clock.js`. Los plugins se ejecutan con todos los permisos de la página: instala solo los que confíes.
