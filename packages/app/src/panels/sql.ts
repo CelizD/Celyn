@@ -6,7 +6,7 @@ export function createSql(props: Record<string, any>, onChange: () => void): Pan
   const el = document.createElement("div");
   el.style.cssText = "display:flex;flex-direction:column;height:100%;gap:6px;padding:8px;font-size:12px";
   el.innerHTML = `
-    <div style="display:flex;gap:6px"><input class="db" style="flex:1;${field}" placeholder="archivo SQLite (~/datos.db)"><button class="go">Ejecutar (Ctrl+Enter)</button></div>
+    <div style="display:flex;gap:6px"><input class="db" style="flex:1;${field}" placeholder="archivo SQLite (~/datos.db) o postgres://… / mysql://…" title="SQLite: ruta del archivo. Postgres/MySQL: URL de conexión (postgres://usuario:clave@host:5432/base). Se guarda en el layout."><button class="go">Ejecutar (Ctrl+Enter)</button></div>
     <textarea class="q" rows="4" style="${field}" placeholder="SELECT * FROM tabla;"></textarea>
     <div class="st" style="color:var(--dim)"></div>
     <div class="res" style="flex:1;overflow:auto"></div>`;

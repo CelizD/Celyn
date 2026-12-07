@@ -11,6 +11,7 @@ export interface PanelState {
 
 export interface Layout {
   panels: PanelState[];
+  links?: [string, string][];
   view: { x: number; y: number; zoom: number };
 }
 

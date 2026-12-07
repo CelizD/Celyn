@@ -1,3 +1,4 @@
+import { REMOTE_RE, remoteQuery } from "./sqlremote.js";
 import { execFile } from "node:child_process";
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -38,8 +39,9 @@ export const dockerAction = (id: string, action: string) => {
   return exec("docker", [action, id]);
 };
 
-// ---------- SQL (SQLite via node:sqlite) ----------
+// ---------- SQL (SQLite via node:sqlite; Postgres y MySQL por URL) ----------
 export async function sqlQuery(dbPath: string, query: string) {
+  if (REMOTE_RE.test(dbPath.trim())) return remoteQuery(dbPath.trim(), query);
   let sqlite: any;
   try {
     sqlite = await import("node:sqlite");

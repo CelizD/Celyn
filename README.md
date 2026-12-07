@@ -149,6 +149,16 @@ Tres paneles nuevos (☰ → Crear, o `Ctrl+K`):
 
 > **Privacidad:** el historial guarda la salida tal cual, así que puede incluir datos sensibles que se impriman en pantalla. Se queda en tu equipo; bórralo con 🗑 cuando quieras.
 
+## Enlaces, Markdown, SQL remoto, actualizaciones y Vim/Emacs
+
+- **Enlaces visuales**: `Ctrl+K` → «enlazar» une el panel activo con otro mediante una línea punteada que los sigue al moverlos. Se guarda en el layout; doble clic sobre la línea la quita.
+- **Notas en Markdown**: barra de formato (negrita, cursiva, título, listas, tareas, código, enlace), `Ctrl+I` cursiva y `Ctrl+Shift+P` para alternar la vista previa. Las casillas `- [ ]` se marcan desde la vista previa. El HTML se escapa siempre.
+- **SQL**: además de archivos SQLite, el panel acepta URLs `postgres://usuario:clave@host:5432/base` y `mysql://…` (también MariaDB). Devuelve hasta 1000 filas, con 30 s de límite, y la contraseña se oculta en los errores. La URL se guarda en el layout, así que usa un usuario de solo lectura si el equipo se comparte.
+- **Actualizaciones automáticas** (app instalada): Kern comprueba GitHub Releases al arrancar y cada 6 h, descarga la nueva versión y te avisa para reiniciar (o se instala al cerrar). «Buscar actualizaciones de Kern» en `Ctrl+K` lo fuerza. Para publicar una versión: `git tag v0.1.0 && git push origin v0.1.0`; el workflow *Instalador* sube el `.exe`, su `.blockmap` y `latest.yml`. Sin certificado de firma, Windows mostrará el aviso de SmartScreen en la primera instalación.
+- **Teclado del editor**: `Ctrl+K` → «Teclado del editor: Vim / Emacs / normal». Se recuerda y se aplica a todos los editores abiertos.
+
+Pruebas con bases reales: `KERN_TEST_PG=postgres://… KERN_TEST_MYSQL=mysql://… npm test` (se omiten si no están definidas).
+
 ## Aspecto (tema claro y oscuro)
 - **Tema claro cálido** por defecto (crema, acento terracota, títulos con serif) y **oscuro cálido**. Sigue el tema del sistema hasta que lo cambies (paleta → "Cambiar tema claro/oscuro", o en la barra lateral); la elección se recuerda.
 - **Menú ☰** (arriba a la izquierda, o `Ctrl+B`): barra lateral con **Crear** (terminal, nota, editor, git, navegador, HTTP, SQL, Docker, GitHub, GitLab, zona, agente), **Paneles abiertos** (clic para ir al panel, × para cerrarlo), **Layouts** y snapshots, y **Cuentas y ajustes** (cuentas, atajos, hooks, plugins, auditoría, webhooks, tema). Reutiliza las acciones de la paleta.

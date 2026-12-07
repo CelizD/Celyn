@@ -262,3 +262,83 @@ test("archivos, estado del proyecto e historial de terminales", async () => {
     assert.match(txt, /^\[\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\] .*MARCA-42/m);
   });
 });
+
+test("notas en Markdown: formato, vista previa y casillas", async () => {
+  await withApp(async ({ page, act }) => {
+    await act("Nueva nota");
+    const ta = page.locator(".notes-area");
+    await ta.fill("");
+    await ta.type("hola");
+    await ta.selectText();
+    await page.locator(".fmt[title='Negrita']").click();
+    assert.equal(await ta.inputValue(), "**hola**");
+    await ta.press("End");
+    await ta.type("\n- [ ] tarea <b>x</b>\n```\ncodigo\n```");
+    await page.locator(".md-toggle").click();
+    await page.waitForSelector(".md-view strong");
+    assert.equal(await page.locator(".md-view strong").innerText(), "hola");
+    assert.equal(await page.locator(".md-view b").count(), 0, "el HTML se escapa");
+    assert.match(await page.locator(".md-view pre").innerText(), /codigo/);
+    await page.locator(".md-view input[type=checkbox]").check();
+    await page.locator(".md-toggle").click();
+    assert.match(await ta.inputValue(), /- \[x\] tarea/);
+  });
+});
+
+test("enlaces visuales entre paneles: se dibujan, siguen al panel, persisten y se quitan", async () => {
+  await withApp(async ({ page, act }) => {
+    await act("Nueva nota");
+    await act("Nuevo cliente HTTP");
+    const ids = await page.evaluate(() => [...document.querySelectorAll(".panel")].map((p) => p.dataset.id));
+    await page.evaluate((id) => document.querySelector(`.panel[data-id="${id}"]`).dispatchEvent(new MouseEvent("mousedown", { bubbles: true })), ids[1]);
+    await page.keyboard.press("Control+k");
+    await page.keyboard.type("enlazar");
+    await page.waitForSelector("#palette-list li");
+    await page.locator("#palette-list li", { hasText: /Enlazar: .* ↔ / }).first().click();
+    await page.waitForSelector("#links g path");
+    const d0 = await page.locator("#links g path").first().getAttribute("d");
+    // mover un panel por la barra de título cambia el trazo
+    const bar = page.locator(".panel .panel-title").first();
+    const bb = await bar.boundingBox();
+    await page.mouse.move(bb.x + 60, bb.y + 10); await page.mouse.down(); await page.mouse.move(bb.x + 60, bb.y + 160, { steps: 8 }); await page.mouse.up();
+    await page.waitForFunction((d) => document.querySelector("#links g path")?.getAttribute("d") !== d, d0);
+    await page.waitForTimeout(700);
+    await page.reload(); await page.waitForSelector("#links g path");
+    await page.locator("#links g path").nth(1).dispatchEvent("dblclick");
+    await page.waitForFunction(() => document.querySelectorAll("#links g").length === 0);
+  });
+});
+
+test("SQL: Postgres y MySQL por URL (si hay servidores de prueba)", { skip: !process.env.KERN_TEST_PG && !process.env.KERN_TEST_MYSQL }, async () => {
+  await withApp(async ({ page, act }) => {
+    await act("Nuevo cliente SQL");
+    for (const [url, q] of [[process.env.KERN_TEST_PG, "SELECT 40+2 AS respuesta"], [process.env.KERN_TEST_MYSQL, "SELECT 40+2 AS respuesta"]]) {
+      if (!url) continue;
+      await page.locator(".panel .db").fill(url);
+      await page.locator(".panel textarea.q").fill(q);
+      await page.locator(".panel .go").click();
+      await page.waitForFunction(() => /respuesta/.test(document.querySelector(".panel .res")?.innerText ?? "") && /42/.test(document.querySelector(".panel .res").innerText));
+      await page.waitForFunction(() => /1 filas/.test(document.querySelector(".panel .st").innerText));
+    }
+  });
+});
+
+test("editor con teclado Vim y Emacs", async () => {
+  await withApp(async ({ page, act }) => {
+    await act("Nuevo editor");
+    await page.waitForSelector(".monaco-editor");
+    await act("Teclado del editor: Vim");
+    await page.waitForFunction(() => /NORMAL/.test(document.querySelector(".key-status")?.innerText ?? ""));
+    await page.locator(".monaco-editor .view-lines").click();
+    await page.keyboard.type("ihola vim");
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(() => /hola\s+vim/.test(document.querySelector(".monaco-editor .view-lines")?.innerText ?? ""));
+    await page.keyboard.type("0x"); // vim: borra el primer carácter
+    await page.waitForFunction(() => /^ola\s+vim/.test(document.querySelector(".monaco-editor .view-lines").innerText) && !/hola/.test(document.querySelector(".monaco-editor .view-lines").innerText));
+    await act("Teclado del editor: normal");
+    await page.waitForFunction(() => getComputedStyle(document.querySelector(".key-status")).display === "none");
+    await act("Teclado del editor: Emacs");
+    await page.waitForFunction(() => /Emacs/.test(document.querySelector(".key-status")?.innerText ?? ""));
+    await act("Teclado del editor: normal");
+  });
+});

@@ -12,6 +12,8 @@ import { initSidebar } from "./sidebar";
 import { createHttp } from "./panels/http";
 import { createSql } from "./panels/sql";
 import { createDocker } from "./panels/docker";
+import { Links } from "./links";
+import { getKeyMode, setKeyMode } from "./keymode";
 import { createFiles } from "./panels/files";
 import { createStatus } from "./panels/status";
 import { createHistory } from "./panels/history";
@@ -34,8 +36,10 @@ const panels = new Map<string, Panel>();
 let currentLayout = localStorage.getItem("kern.layout") ?? "default";
 let timer: number | undefined;
 
+const links = new Links(canvas.world, panels);
 const snapshot = (): Layout => ({
   panels: [...panels.values()].map((p) => p.state),
+  links: links.list,
   view: { x: canvas.x, y: canvas.y, zoom: canvas.zoom },
 });
 const persist = () => {
@@ -43,6 +47,7 @@ const persist = () => {
   timer = window.setTimeout(() => saveLayout(currentLayout, snapshot()), 300);
 };
 canvas.onChange = persist;
+links.onChange = () => persist();
 
 // ---- zones: members are panels whose center lies inside the zone rect ----
 let dragMembers: Panel[] = [];
@@ -71,7 +76,7 @@ function addPanel(st: PanelState) {
     onMove: (pp, dx, dy) => { if (pp.state.type === "zone") dragMembers.forEach((m) => { m.state.x += dx; m.state.y += dy; m.layout(); }); },
     onCollapse: syncCollapsed,
     onFocus: (pp) => pp.content?.focus?.(),
-    onClose: (pp) => { pp.content?.dispose?.(true); pp.el.remove(); panels.delete(pp.state.id); persist(); },
+    onClose: (pp) => { pp.content?.dispose?.(true); pp.el.remove(); panels.delete(pp.state.id); links.removePanel(pp.state.id); persist(); },
   });
   const c =
     st.type === "terminal" ? createTerminal(st.id, st.props.cwd) :
@@ -120,6 +125,7 @@ async function applyLayout(l: Layout) {
   panels.forEach((p) => { p.content?.dispose?.(); p.el.remove(); });
   panels.clear();
   l.panels.forEach(addPanel);
+  links.set(l.links);
   syncCollapsed();
   canvas.set(l.view.x, l.view.y, l.view.zoom);
   // dejar el foco en el último panel para poder teclear sin hacer clic
@@ -209,7 +215,7 @@ async function actions(q: string): Promise<Action[]> {
     { label: "Configurar webhook de Discord…", run: () => setSecret("discord_webhook", "URL del webhook de Discord") },
     { label: "Probar notificación (Slack/Discord)", run: async () => { const r = await fetch("/api/notify", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: "🔔 Prueba desde Kern" }) }); const j = await r.json(); toast(r.ok ? (j.sent.length ? `Enviado a: ${j.sent.join(", ")}` : "No hay webhooks configurados") : j.error); } },
     { label: "Nuevo cliente HTTP", run: () => newPanel("http", {}, "http") },
-    { label: "Nuevo cliente SQL (SQLite)", run: () => newPanel("sql", {}, "sql") },
+    { label: "Nuevo cliente SQL (SQLite, Postgres, MySQL)", run: () => newPanel("sql", {}, "sql") },
     { label: "Nuevo árbol de archivos", run: () => newPanel("files", { root: "~" }, "archivos") },
     { label: "Nuevo estado del proyecto", run: () => newPanel("status", { cwd: "~" }, "estado") },
     { label: "Historial de terminales (buscar)", run: () => newPanel("history", {}, "historial") },
@@ -220,6 +226,11 @@ async function actions(q: string): Promise<Action[]> {
     { label: "Nueva zona", run: () => { const n = prompt("Nombre de la zona", "zona"); if (n) newPanel("zone", {}, n); } },
     { label: "Modo focus (alternar)", hint: bindingLabel("focus"), run: toggleFocus },
     { label: "Minimapa (alternar)", hint: bindingLabel("minimap"), run: () => minimap.toggle() },
+    ...(["normal", "vim", "emacs"] as const).map((k) => ({ label: `Teclado del editor: ${k === "normal" ? "normal" : k === "vim" ? "Vim" : "Emacs"}`, hint: getKeyMode() === k ? "activo" : "", run: () => { setKeyMode(k); toast(`Editor en modo ${k}`); } })),
+    ...(window.kernDesktop?.checkUpdates ? [{ label: "Buscar actualizaciones de Kern", run: async () => {
+      const r = await window.kernDesktop!.checkUpdates!();
+      toast(!r.ok ? (r.message ?? "No se pudo comprobar") : r.available ? `Hay una versión nueva (${r.latest}); se descarga sola` : `Kern está al día (${r.current})`);
+    } }] : []),
     { label: "Configurar atajos…", run: editBindings },
     ...[...panels.values()].filter((p) => p.state.type === "zone").map((z) => ({ label: `Ir a zona: ${z.state.title}`, run: () => { canvas.fit([z.state]); } })),
     { label: "Abrir archivo en editor…", run: () => { const p = prompt("Ruta del archivo"); if (p) newPanel("editor", { path: p }, p.split("/").pop()); } },
@@ -240,6 +251,16 @@ async function actions(q: string): Promise<Action[]> {
     base.push({ label: `Macro: ejecutar ${n}`, hint: `${macros[n].length} pasos`, run: () => runMacro(n, macros[n]) });
     base.push({ label: `Macro: borrar ${n}`, run: async () => { delete macros[n]; await saveMacros(macros); toast(`Macro "${n}" borrada`); } });
   }
+  const act = focusedPanel();
+  if (/enlaz|link|unir|quitar|conect/i.test(q)) {
+    const name = (id: string) => panels.get(id)?.state.title ?? id;
+    if (!act) base.push({ label: "Enlazar: enfoca primero un panel", run: () => toast("Haz clic en un panel y vuelve a abrir la paleta") });
+    else for (const p of panels.values()) if (p !== act && p.state.type !== "zone" && act.state.type !== "zone") {
+      const on = links.has(act.state.id, p.state.id);
+      base.push({ label: `${on ? "Quitar enlace" : "Enlazar"}: ${act.state.title} ↔ ${p.state.title}`, run: () => { on ? links.remove(act.state.id, p.state.id) : links.add(act.state.id, p.state.id); toast(on ? "Enlace quitado" : "Paneles enlazados"); } });
+    }
+    for (const [a, b] of links.list) base.push({ label: `Quitar enlace: ${name(a)} ↔ ${name(b)}`, run: () => links.remove(a, b) });
+  } else base.push({ label: "Enlazar paneles… (escribe «enlazar»)", hint: "une el panel activo con otro mediante una línea", run: () => palette.open("Enlazar") });
   for (const p of panels.values()) base.push({ label: `Ir a: ${p.state.title}`, hint: p.state.type, run: () => { canvas.centerOn(p.state.x, p.state.y, p.state.w, p.state.h); p.focus(); } });
   if (!q) return base;
   const res = base.filter((a) => fuzzy(q, a.label));
@@ -315,7 +336,7 @@ document.getElementById("empty-input")!.addEventListener("click", () => palette.
 const sidebar = initSidebar({
   panels, actions,
   goTo: (p) => { canvas.centerOn(p.state.x, p.state.y, p.state.w, p.state.h); p.focus(); },
-  closePanel: (p) => { p.content?.dispose?.(true); p.el.remove(); panels.delete(p.state.id); persist(); },
+  closePanel: (p) => { p.content?.dispose?.(true); p.el.remove(); panels.delete(p.state.id); links.removePanel(p.state.id); persist(); },
   currentLayout: () => currentLayout,
 });
 new MutationObserver(() => { syncEmpty(); if (document.body.classList.contains("sb-open")) sidebar.render(); }).observe(canvas.world, { childList: true });
@@ -345,6 +366,7 @@ function mergeLayout(l: Layout) {
     ex.content?.onResize?.();
     ex.content?.update?.(st.props);
   }
+  links.set(l.links);
   syncCollapsed();
 }
 

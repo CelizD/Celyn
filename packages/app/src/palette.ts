@@ -18,7 +18,7 @@ export class Palette {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); e.stopPropagation(); this.el.hidden ? this.open() : this.close(); }
     }, true); // captura: xterm/Monaco no deben tragarse el atajo
   }
-  open() { this.el.hidden = false; this.input.value = ""; this.input.focus(); this.refresh(); }
+  open(q = "") { this.el.hidden = false; this.input.value = q; this.input.focus(); this.refresh(); }
   close() { this.el.hidden = true; }
   async refresh() { this.items = await this.source(this.input.value); this.sel = 0; this.render(); }
   render() {

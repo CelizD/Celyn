@@ -1,4 +1,4 @@
-const { app, BrowserWindow, globalShortcut, Menu, shell, nativeTheme } = require("electron");
+const { app, BrowserWindow, globalShortcut, Menu, shell, nativeTheme, dialog, ipcMain } = require("electron");
 const { spawn } = require("node:child_process");
 const http = require("node:http");
 const fs = require("node:fs");
@@ -55,6 +55,34 @@ function createWindow() {
   win.on("closed", () => (win = null));
 }
 
+// ---- Actualizaciones automáticas (GitHub Releases, gratis). Solo en la app instalada ----
+let updater = null;
+function setupUpdates() {
+  if (!PACKAGED || process.env.KERN_NO_UPDATE) return;
+  try { ({ autoUpdater: updater } = require("electron-updater")); } catch (e) { console.warn("[kern] sin actualizaciones:", e.message); return; }
+  updater.autoDownload = true;
+  updater.autoInstallOnAppQuit = true;
+  updater.on("error", (e) => console.warn("[kern] actualización:", e && e.message));
+  updater.on("update-downloaded", (info) => {
+    dialog.showMessageBox(win ?? undefined, {
+      type: "info", buttons: ["Reiniciar ahora", "Más tarde"], defaultId: 0, cancelId: 1,
+      title: "Actualización lista", message: `Kern ${info.version} está listo para instalarse.`,
+      detail: "Tus terminales y paneles se conservan. También se instalará al cerrar Kern.",
+    }).then((r) => { if (r.response === 0) updater.quitAndInstall(); });
+  });
+  const check = () => updater.checkForUpdates().catch(() => {});
+  setTimeout(check, 10000);
+  setInterval(check, 6 * 3600 * 1000);
+}
+ipcMain.handle("kern:check-updates", async () => {
+  if (!updater) return { ok: false, message: PACKAGED ? "Las actualizaciones no están disponibles" : "Solo en la app instalada" };
+  try {
+    const r = await updater.checkForUpdates();
+    const v = r && r.updateInfo && r.updateInfo.version;
+    return { ok: true, current: app.getVersion(), latest: v, available: !!v && v !== app.getVersion() };
+  } catch (e) { return { ok: false, message: String(e.message || e).split("\n")[0] }; }
+});
+
 function quickCapture() {
   if (!win) createWindow();
   if (win.isMinimized()) win.restore();
@@ -74,6 +102,7 @@ else {
     }
     try { await ensureDaemon(); } catch (e) { console.error(String(e.message)); app.quit(); return; }
     createWindow();
+    setupUpdates();
     if (!globalShortcut.register(QUICK_KEY, quickCapture)) console.warn("[kern] no se pudo registrar el atajo global", QUICK_KEY);
   });
   app.on("will-quit", () => { globalShortcut.unregisterAll(); if (daemon) daemon.kill(); });

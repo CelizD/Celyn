@@ -1,7 +1,7 @@
 import type { PanelContent } from "../panel";
 
 declare global {
-  interface Window { kernDesktop?: { isDesktop: boolean; onQuickCapture(cb: () => void): void } }
+  interface Window { kernDesktop?: { isDesktop: boolean; onQuickCapture(cb: () => void): void; checkUpdates?(): Promise<{ ok: boolean; message?: string; current?: string; latest?: string; available?: boolean }> } }
 }
 
 /** En la app de escritorio usa un <webview> real (con DevTools); en el navegador, un iframe. */
