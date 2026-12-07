@@ -732,3 +732,38 @@ test("paneles de desarrollo: problemas, tests con repetir fallidos, TODO y forma
     assert.equal(fs.readFileSync(`${dir}/src/b.ts`, "utf8"), "const b = 2;\n");
   });
 });
+
+test("cliente HTTP: entornos con {{variables}}, peticiones guardadas y comparar respuestas", async () => {
+  let n = 0;
+  const srv = http.createServer((req, res) => { n++; res.setHeader("content-type", "application/json"); res.end(JSON.stringify({ visita: n, ruta: req.url })); });
+  await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+  const port = srv.address().port;
+  try {
+    await withApp(async ({ page, answers }) => {
+      await page.evaluate(() => window.kern.newPanel("http", {}, "http"));
+      const p = page.locator(".panel", { has: page.locator(".editenv") });
+      await p.locator(".u").fill("{{base}}/uno");
+      await p.locator(".go").click();
+      await page.waitForFunction(() => /faltan variables: base/.test(document.querySelector(".panel .st")?.textContent ?? "") || [...document.querySelectorAll(".panel .st")].some((e) => /faltan variables: base/.test(e.textContent)));
+      answers.push("local", `base=http://127.0.0.1:${port}`);
+      await p.locator(".editenv").click();
+      await page.waitForFunction(() => document.querySelector(".panel .env")?.value === "local");
+      await p.locator(".go").click();
+      await page.waitForFunction(() => [...document.querySelectorAll(".panel .out")].some((e) => /"visita": 1/.test(e.textContent)));
+      assert.match(await p.locator(".out").innerText(), /"ruta": "\/uno"/);
+      await p.locator(".pin").click();
+      await p.locator(".go").click();
+      await page.waitForFunction(() => [...document.querySelectorAll(".panel .out")].some((e) => /"visita": 2/.test(e.textContent)));
+      await p.locator(".cmp").click();
+      const diff = await p.locator(".out").innerText();
+      assert.match(diff, /- {3}"visita": 1/); assert.match(diff, /\+ {3}"visita": 2/);
+      // guardar la petición y recuperarla en otro panel
+      answers.push("mi-peticion");
+      await p.locator(".savereq").click();
+      await page.evaluate(() => window.kern.newPanel("http", {}, "http2"));
+      const p2 = page.locator(".panel", { has: page.locator(".editenv") }).last();
+      await p2.locator(".col").selectOption("mi-peticion");
+      assert.equal(await p2.locator(".u").inputValue(), "{{base}}/uno");
+    });
+  } finally { srv.close(); }
+});
