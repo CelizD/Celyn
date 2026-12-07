@@ -1,13 +1,14 @@
 import { Canvas } from "./canvas";
 import { Panel } from "./panel";
 import { Palette, fuzzy, type Action } from "./palette";
-import { createTerminal } from "./panels/terminal";
+import { createTerminalGroup } from "./panels/terminals";
+import { BUILTIN, instantiate, toTemplate, type Template } from "./templates";
 import { createNotes } from "./panels/notes";
 import { createEditor } from "./panels/editor";
 import { createGit } from "./panels/git";
 import { createZone } from "./panels/zone";
 import { Minimap } from "./minimap";
-import { initTheme, toggleTheme } from "./theme";
+import { initTheme, toggleTheme, setThemeMode, getThemeMode } from "./theme";
 import { initSidebar } from "./sidebar";
 import { createHttp } from "./panels/http";
 import { createSql } from "./panels/sql";
@@ -17,6 +18,8 @@ import { getKeyMode, setKeyMode } from "./keymode";
 import { createFiles } from "./panels/files";
 import { createStatus } from "./panels/status";
 import { createHistory } from "./panels/history";
+import { createSearch } from "./panels/search";
+import { createLogs } from "./panels/logs";
 import { createBrowser } from "./panels/browser";
 import { createGithub, createGitlab, createLinear, createAccounts } from "./panels/lists";
 import { createAgent, lastAgents, pollAgents } from "./panels/agent";
@@ -44,10 +47,18 @@ const snapshot = (): Layout => ({
 });
 const persist = () => {
   clearTimeout(timer);
-  timer = window.setTimeout(() => saveLayout(currentLayout, snapshot()), 300);
+  timer = window.setTimeout(() => { saveLayout(currentLayout, snapshot()); syncChains(); }, 300);
 };
 canvas.onChange = persist;
+const isAgent = (id: string) => panels.get(id)?.state.type === "agent";
+links.directed = (a, b) => isAgent(a) && isAgent(b);
 links.onChange = () => persist();
+/** Avisa al daemon de los encadenados entre agentes (a → b) */
+const syncChains = () => {
+  const aid = (id: string) => panels.get(id)?.state.props.agentId as string | undefined;
+  const pairs = links.list.filter(([a, b]) => isAgent(a) && isAgent(b) && aid(a) && aid(b)).map(([a, b]) => [aid(a)!, aid(b)!]);
+  fetch("/api/agents/chain", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ links: pairs }) }).catch(() => {});
+};
 
 // ---- zones: members are panels whose center lies inside the zone rect ----
 let dragMembers: Panel[] = [];
@@ -79,7 +90,7 @@ function addPanel(st: PanelState) {
     onClose: (pp) => { pp.content?.dispose?.(true); pp.el.remove(); panels.delete(pp.state.id); links.removePanel(pp.state.id); persist(); },
   });
   const c =
-    st.type === "terminal" ? createTerminal(st.id, st.props.cwd) :
+    st.type === "terminal" ? createTerminalGroup(st.id, st.props, persist) :
     st.type === "notes" ? createNotes(st.props, persist) :
     pluginPanels.has(st.type) ? pluginPanels.get(st.type)!(st.props, { persist }) :
     st.type === "github" ? createGithub(st.props, persist) :
@@ -95,10 +106,12 @@ function addPanel(st: PanelState) {
     }) :
     st.type === "agent" ? createAgent(st.props, (t) => { p.setTitle(t); }, () => { p.content?.dispose?.(true); p.el.remove(); panels.delete(st.id); persist(); }) :
     st.type === "files" ? createFiles(st.props, persist, (path) => newPanel("editor", { path }, path.split(/[\\/]/).pop())) :
+    st.type === "search" ? createSearch(st.props, persist, (path, line, column) => newPanel("editor", { path, line, column }, path.split(/[\\/]/).pop()), toast) :
+    st.type === "logs" ? createLogs(st.props, persist) :
     st.type === "status" ? createStatus(st.props, persist) :
     st.type === "history" ? createHistory(st.props, persist, {
-      label: (id) => panels.get(id)?.state.title,
-      goTo: (id) => { const t = panels.get(id); if (!t) return false; canvas.centerOn(t.state.x, t.state.y, t.state.w, t.state.h); t.focus(); return true; },
+      label: (id) => panels.get(id.replace(/-t\d+$/, ""))?.state.title,
+      goTo: (id) => { const t = panels.get(id.replace(/-t\d+$/, "")); if (!t) return false; canvas.centerOn(t.state.x, t.state.y, t.state.w, t.state.h); t.focus(); return true; },
       toast,
     }) :
     st.type === "git" ? createGit(st.props, persist) :
@@ -112,7 +125,7 @@ function addPanel(st: PanelState) {
 }
 
 function newPanel(type: PanelType, props: Record<string, any> = {}, title?: string): Panel {
-  const w = ["terminal", "agent", "browser", "docker", "history"].includes(type) ? 640 : type === "zone" ? 900 : 480, h = type === "terminal" || type === "agent" ? 440 : type === "zone" ? 600 : 360;
+  const w = ["terminal", "agent", "browser", "docker", "history", "search", "logs"].includes(type) ? 640 : type === "zone" ? 900 : 480, h = type === "terminal" || type === "agent" ? 440 : type === "zone" ? 600 : 360;
   const c = canvas.toWorld(window.innerWidth / 2, window.innerHeight / 2);
   const off = panels.size * 24;
   const p = addPanel({ id: uid(), type, x: c.x - w / 2 + off, y: c.y - h / 2 + off, w, h, title: title ?? type, props });
@@ -198,6 +211,13 @@ async function actions(q: string): Promise<Action[]> {
     { label: "Plugins instalados", run: async () => { const p = await (await fetch("/api/plugins")).json(); toast(p.plugins.length ? `Plugins: ${p.plugins.join(", ")}` : `Sin plugins. Carpeta: ${p.dir}`); } },
     { label: "Nueva terminal", run: () => newPanel("terminal") },
     { label: "Cambiar tema claro/oscuro", run: toggleTheme },
+    ...([["system", "seguir al sistema"], ["time", "claro de día y oscuro de noche (7:00–19:00)"], ["manual", "manual"]] as const).map(([k, d]) => ({ label: `Tema automático: ${d}`, hint: getThemeMode() === k ? "activo" : "", run: () => { setThemeMode(k); toast(`Tema: ${d}`); } })),
+    ...BUILTIN.map((t) => ({ label: `Plantilla: ${t.name}`, hint: t.desc, run: () => applyTemplate(t) })),
+    { label: "Guardar el layout actual como plantilla…", run: async () => { const n = prompt("Nombre de la plantilla"); if (!n) return; await saveLayout("tpl-" + n.trim(), { panels: toTemplate(n, snapshot().panels).panels.map((p) => ({ ...p, id: uid() })), view: { x: canvas.x, y: canvas.y, zoom: canvas.zoom } }); toast(`Plantilla «${n}» guardada`); } },
+    { label: "Compartir terminal activa en solo lectura…", hint: "enlace temporal", run: shareTerminal },
+    { label: "Dejar de compartir terminales", run: async () => { await fetch("/api/share/revoke", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }); toast("Enlaces de solo lectura revocados"); } },
+    { label: "Exportar layout a un archivo", run: exportLayout },
+    { label: "Importar layout desde un archivo…", run: importLayout },
     { label: "Abrir menú lateral", hint: "Ctrl+B", run: () => sidebar.toggle() },
     { label: "Nueva nota", run: () => newPanel("notes") },
     { label: "Nuevo editor", run: () => newPanel("editor") },
@@ -218,6 +238,8 @@ async function actions(q: string): Promise<Action[]> {
     { label: "Nuevo cliente SQL (SQLite, Postgres, MySQL)", run: () => newPanel("sql", {}, "sql") },
     { label: "Nuevo árbol de archivos", run: () => newPanel("files", { root: "~" }, "archivos") },
     { label: "Nuevo estado del proyecto", run: () => newPanel("status", { cwd: "~" }, "estado") },
+    { label: "Nuevo buscar y reemplazar en el proyecto", run: () => newPanel("search", { cwd: "~" }, "buscar") },
+    { label: "Nuevo panel de logs (seguir archivo o contenedor)", run: () => newPanel("logs", {}, "logs") },
     { label: "Historial de terminales (buscar)", run: () => newPanel("history", {}, "historial") },
     { label: "Nuevo panel de Docker", run: () => newPanel("docker", {}, "docker") },
     { label: "Nuevo navegador", run: () => newPanel("browser", {}, "navegador") },
@@ -239,8 +261,9 @@ async function actions(q: string): Promise<Action[]> {
     { label: "Zoom 100%", run: () => canvas.zoomAt(window.innerWidth / 2, window.innerHeight / 2, 1) },
   ];
   const all = await listLayouts();
-  for (const n of all.filter((x) => !x.startsWith("snap-"))) base.push({ label: `Cargar layout: ${n}`, run: () => switchLayout(n) });
+  for (const n of all.filter((x) => !x.startsWith("snap-") && !x.startsWith("tpl-"))) base.push({ label: `Cargar layout: ${n}`, run: () => switchLayout(n) });
   base.push({ label: "Guardar snapshot del layout…", hint: "copia con nombre; no cambia de layout", run: async () => { const n = prompt("Nombre del snapshot (ej. review, debug)"); if (n) { await saveLayout("snap-" + n, snapshot()); toast(`Snapshot "${n}" guardado`); } } });
+  for (const n of all.filter((x) => x.startsWith("tpl-"))) base.push({ label: `Plantilla: ${n.slice(4)}`, hint: "plantilla propia", run: async () => { const l = await loadLayout(n); if (l) applyTemplate({ name: n.slice(4), desc: "", panels: l.panels }); } });
   for (const n of all.filter((x) => x.startsWith("snap-"))) base.push({ label: `Snapshot: ${n.slice(5)}`, hint: "aplica sin cerrar terminales", run: async () => { const l = await loadLayout(n); if (l) { mergeLayout(l); canvas.set(l.view.x, l.view.y, l.view.zoom); persist(); } } });
   // macros
   const macros = await loadMacros();
@@ -257,7 +280,8 @@ async function actions(q: string): Promise<Action[]> {
     if (!act) base.push({ label: "Enlazar: enfoca primero un panel", run: () => toast("Haz clic en un panel y vuelve a abrir la paleta") });
     else for (const p of panels.values()) if (p !== act && p.state.type !== "zone" && act.state.type !== "zone") {
       const on = links.has(act.state.id, p.state.id);
-      base.push({ label: `${on ? "Quitar enlace" : "Enlazar"}: ${act.state.title} ↔ ${p.state.title}`, run: () => { on ? links.remove(act.state.id, p.state.id) : links.add(act.state.id, p.state.id); toast(on ? "Enlace quitado" : "Paneles enlazados"); } });
+      const chain = act.state.type === "agent" && p.state.type === "agent";
+      base.push({ label: `${on ? "Quitar enlace" : chain ? "Encadenar agentes" : "Enlazar"}: ${act.state.title} ${chain ? "→" : "↔"} ${p.state.title}`, hint: chain && !on ? "cuando el primero termine, su resultado pasa al segundo" : "", run: () => { on ? links.remove(act.state.id, p.state.id) : links.add(act.state.id, p.state.id); toast(on ? "Enlace quitado" : chain ? "Encadenados: el resultado de uno pasará al otro" : "Paneles enlazados"); } });
     }
     for (const [a, b] of links.list) base.push({ label: `Quitar enlace: ${name(a)} ↔ ${name(b)}`, run: () => links.remove(a, b) });
   } else base.push({ label: "Enlazar paneles… (escribe «enlazar»)", hint: "une el panel activo con otro mediante una línea", run: () => palette.open("Enlazar") });
@@ -353,6 +377,68 @@ function toast(text: string) {
   toasts.append(t);
   setTimeout(() => t.remove(), 6000);
 }
+async function applyTemplate(t: Template) {
+  const dir = prompt(`Carpeta del proyecto para «${t.name}»`, localStorage.getItem("kern.tplDir") ?? "~/");
+  if (!dir) return;
+  localStorage.setItem("kern.tplDir", dir);
+  const base = dir.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || "proyecto";
+  const name = `${t.name}-${base}`.replace(/[^\w .-]/g, "_");
+  await saveLayout(name, { panels: instantiate(t, dir, uid), view: { x: 40, y: 40, zoom: 0.8 } });
+  await switchLayout(name);
+  toast(`Plantilla aplicada: layout «${name}»`);
+}
+
+async function shareTerminal() {
+  const p = focusedPanel();
+  if (!p || p.state.type !== "terminal") { toast("Enfoca antes una terminal"); return; }
+  const props = p.state.props;
+  const tab = props.tabs?.includes(props.active) ? props.active : 0;
+  const mins = Number(prompt("¿Cuántos minutos estará disponible el enlace?", "30"));
+  if (!mins) return;
+  const r = await fetch("/api/share", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: tab === 0 ? p.state.id : `${p.state.id}-t${tab}`, minutes: mins }) });
+  const j = await r.json();
+  if (!r.ok) { toast(j.error); return; }
+  const link = location.origin + j.path;
+  navigator.clipboard?.writeText(link).catch(() => {});
+  toast(`Enlace copiado (solo lectura, caduca en ${mins} min): ${link}`);
+}
+
+/** Layout portable: ids nuevos, sin agentes ni URLs de bases de datos */
+function exportLayout() {
+  const l = snapshot();
+  const map = new Map<string, string>();
+  const panels = l.panels.filter((p) => p.type !== "agent" && p.type !== "accounts").map((p) => {
+    const id = uid(); map.set(p.id, id);
+    const props = JSON.parse(JSON.stringify(p.props));
+    delete props.tabs; delete props.active;
+    if (typeof props.db === "string" && /^[a-z]+:\/\//i.test(props.db)) props.db = "";
+    return { ...p, id, props };
+  });
+  const links = (l.links ?? []).filter(([a, b]) => map.has(a) && map.has(b)).map(([a, b]) => [map.get(a)!, map.get(b)!]);
+  const blob = new Blob([JSON.stringify({ kern: 1, name: currentLayout, panels, links, view: l.view }, null, 2)], { type: "application/json" });
+  const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: `kern-${currentLayout}.json` });
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  toast("Layout exportado (sin agentes ni contraseñas)");
+}
+function importLayout() {
+  const inp = Object.assign(document.createElement("input"), { type: "file", accept: ".json,application/json" });
+  inp.onchange = async () => {
+    try {
+      const j = JSON.parse(await inp.files![0].text());
+      if (!Array.isArray(j.panels)) throw new Error("no es un layout de Kern");
+      const map = new Map<string, string>();
+      const panels: PanelState[] = j.panels.map((p: PanelState) => { const id = uid(); map.set(p.id, id); return { ...p, x: p.x ?? 0, y: p.y ?? 0, w: p.w ?? 480, h: p.h ?? 360, title: p.title ?? p.type, props: p.props ?? {}, id }; });
+      const links = (j.links ?? []).filter(([a, b]: string[]) => map.has(a) && map.has(b)).map(([a, b]: string[]) => [map.get(a), map.get(b)]);
+      const name = prompt("Nombre para el layout importado", String(j.name ?? "importado").replace(/[^\w .-]/g, "_"));
+      if (!name) return;
+      await saveLayout(name, { panels, links, view: j.view ?? { x: 0, y: 0, zoom: 1 } });
+      await switchLayout(name);
+      toast(`Layout «${name}» importado`);
+    } catch (e) { toast("No se pudo importar: " + (e as Error).message); }
+  };
+  inp.click();
+}
+
 function mergeLayout(l: Layout) {
   if (document.body.classList.contains("dragging")) return;
   const ids = new Set(l.panels.map((p) => p.id));

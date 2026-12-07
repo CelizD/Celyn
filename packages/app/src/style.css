@@ -113,3 +113,4 @@ body.sb-open #sb-veil { opacity:1; pointer-events:auto; }
 .md-view a { color:var(--accent); }
 .md-view hr { border:0; border-top:1px solid var(--border); }
 .md-view li.task { list-style:none; margin-left:-1.2em; }
+.kern-hit-line { background:var(--accent-soft); }

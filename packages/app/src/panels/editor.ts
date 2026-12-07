@@ -1,10 +1,22 @@
 import * as monaco from "monaco-editor";
 import EditorWorker from "monaco-editor/esm/vs/editor/editor.worker?worker";
+import TsWorker from "monaco-editor/esm/vs/language/typescript/ts.worker?worker";
+import JsonWorker from "monaco-editor/esm/vs/language/json/json.worker?worker";
+import CssWorker from "monaco-editor/esm/vs/language/css/css.worker?worker";
+import HtmlWorker from "monaco-editor/esm/vs/language/html/html.worker?worker";
 import type { PanelContent } from "../panel";
 import { getTheme, onTheme } from "../theme";
 import { attachKeyMode } from "../keymode";
+import { renderMarkdown } from "../markdown";
 
-(self as any).MonacoEnvironment = { getWorker: () => new EditorWorker() };
+(self as any).MonacoEnvironment = {
+  getWorker: (_id: string, label: string) =>
+    label === "typescript" || label === "javascript" ? new TsWorker()
+    : label === "json" ? new JsonWorker()
+    : ["css", "scss", "less"].includes(label) ? new CssWorker()
+    : ["html", "handlebars", "razor"].includes(label) ? new HtmlWorker()
+    : new EditorWorker(),
+};
 
 export function createEditor(props: Record<string, any>, onChange: () => void, setTitle: (t: string) => void): PanelContent {
   const el = document.createElement("div");
@@ -14,7 +26,15 @@ export function createEditor(props: Record<string, any>, onChange: () => void, s
   const status = document.createElement("div");
   status.className = "key-status";
   status.style.cssText = "display:none;flex:none;padding:2px 10px;font:12px ui-monospace,monospace;background:var(--panel-2);border-top:1px solid var(--border);color:var(--dim)";
-  el.append(host, status);
+  const view = document.createElement("div");
+  view.className = "md-view md-editor-view";
+  view.style.cssText = "display:none;flex:1;min-height:0;overflow:auto;padding:10px 18px";
+  const prevBtn = document.createElement("button");
+  prevBtn.className = "md-edit-toggle";
+  prevBtn.textContent = "👁 Vista previa";
+  prevBtn.style.cssText = "display:none;position:absolute;top:6px;right:18px;z-index:5;padding:1px 10px;font-size:12px";
+  el.style.position = "relative";
+  el.append(prevBtn, host, view, status);
   const ed = monaco.editor.create(host, {
     value: props.text ?? "",
     language: props.language ?? "plaintext",
@@ -27,6 +47,20 @@ export function createEditor(props: Record<string, any>, onChange: () => void, s
   const detachKeys = attachKeyMode(ed, status);
   onTheme((t) => monaco.editor.setTheme(t === "dark" ? "vs-dark" : "vs"));
 
+  let previewing = !!props.preview;
+  const isMd = () => /\.(md|markdown)$/i.test(String(props.path ?? ""));
+  const syncPreview = () => {
+    const on = isMd() && previewing;
+    prevBtn.style.display = isMd() ? "block" : "none";
+    prevBtn.textContent = on ? "✎ Editar" : "👁 Vista previa";
+    host.style.display = on ? "none" : "block";
+    view.style.display = on ? "block" : "none";
+    if (on) view.innerHTML = renderMarkdown(ed.getValue());
+    props.preview = previewing; 
+  };
+  prevBtn.onclick = () => { previewing = !previewing; syncPreview(); onChange(); if (!previewing) ed.focus(); };
+  ed.onDidChangeModelContent(() => { if (previewing && isMd()) view.innerHTML = renderMarkdown(ed.getValue()); });
+
   const load = async () => {
     if (!props.path) return;
     const r = await fetch(`/api/file?path=${encodeURIComponent(props.path)}`);
@@ -34,7 +68,9 @@ export function createEditor(props: Record<string, any>, onChange: () => void, s
     const ext = String(props.path).split(".").pop();
     const lang = monaco.languages.getLanguages().find((l) => l.extensions?.includes("." + ext));
     if (lang) monaco.editor.setModelLanguage(ed.getModel()!, lang.id);
-    setTitle(String(props.path).split("/").pop()!);
+    setTitle(String(props.path).split(/[\\/]/).pop()!);
+    syncPreview();
+    if (props.line) { const n = Number(props.line); ed.revealLineInCenter(n); ed.setPosition({ lineNumber: n, column: Number(props.column) || 1 }); const dec = ed.createDecorationsCollection([{ range: new monaco.Range(n, 1, n, 1), options: { isWholeLine: true, className: "kern-hit-line" } }]); setTimeout(() => dec.clear(), 2500); }
   };
   load();
 

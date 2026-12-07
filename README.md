@@ -159,6 +159,21 @@ Tres paneles nuevos (☰ → Crear, o `Ctrl+K`):
 
 Pruebas con bases reales: `KERN_TEST_PG=postgres://… KERN_TEST_MYSQL=mysql://… npm test` (se omiten si no están definidas).
 
+## Más herramientas del día a día
+
+- **Plantillas**: `Ctrl+K` → «Plantilla: Proyecto web / Revisión de código / Backend y base de datos». Pide la carpeta del proyecto, crea un layout nuevo con los paneles colocados y arranca los comandos iniciales (por ejemplo `npm run dev`; solo la primera vez, nunca al reconectar). «Guardar el layout actual como plantilla…» crea las tuyas.
+- **Exportar / importar layouts**: a un archivo `.json` con ids nuevos; no incluye agentes ni URLs de bases de datos con contraseña.
+- **Terminal con pestañas y vista dividida**: botón **+** dentro del panel y **⫿ Dividir**. Cada pestaña es una sesión persistente.
+- **Markdown en el editor**: al abrir un `.md` aparece **👁 Vista previa** (mismo renderizado seguro que las notas).
+- **Buscar y reemplazar en el proyecto**: panel con resultados agrupados por archivo; un clic abre el editor en la línea exacta. Filtro por archivos (`*.ts,*.md`), mayúsculas y regex. Reemplazar actúa solo en los archivos marcados y no se puede deshacer (usa git).
+- **Panel de logs**: sigue un archivo (`tail -f`, detecta rotaciones) o un contenedor (`docker:nombre`), con filtro, solo errores y colores por nivel.
+- **Tema automático**: `Ctrl+K` → «Tema automático»: seguir al sistema, o claro de día (7:00–19:00) y oscuro de noche.
+- **Agentes encadenados**: con un agente activo, «Encadenar agentes: A → B» dibuja una flecha. Cuando A termina, su resultado (última salida y archivos cambiados) se escribe en el agente B y se envía. Queda en el registro de auditoría.
+- **Compartir una terminal en solo lectura**: «Compartir terminal activa en solo lectura…» crea un enlace temporal (1 min–24 h) que muestra esa terminal en directo, sin poder escribir ni ver nada más; «Dejar de compartir» lo revoca. Para que otra persona llegue al enlace, Kern debe ser accesible desde su red (`KERN_HOST=0.0.0.0` y `KERN_TOKEN`), o usa un túnel. Quien tenga el enlace ve todo lo que muestre esa terminal: no lo compartas si hay secretos en pantalla.
+- **Inicio de sesión con GitHub/GitLab sin pegar tokens**: en el panel de cuentas, «Iniciar sesión» muestra un código que escribes en la web del servicio (flujo de dispositivo). Es gratis, pero necesita registrar una vez tu propia app OAuth y pegar su *Client ID* (no hay secreto):
+  - GitHub: *Settings → Developer settings → OAuth Apps → New*, activa **Enable Device Flow**.
+  - GitLab: *Preferences → Applications*, scope `read_api`, y activa el *device authorization grant* (GitLab 17.9 o superior).
+
 ## Aspecto (tema claro y oscuro)
 - **Tema claro cálido** por defecto (crema, acento terracota, títulos con serif) y **oscuro cálido**. Sigue el tema del sistema hasta que lo cambies (paleta → "Cambiar tema claro/oscuro", o en la barra lateral); la elección se recuerda.
 - **Menú ☰** (arriba a la izquierda, o `Ctrl+B`): barra lateral con **Crear** (terminal, nota, editor, git, navegador, HTTP, SQL, Docker, GitHub, GitLab, zona, agente), **Paneles abiertos** (clic para ir al panel, × para cerrarlo), **Layouts** y snapshots, y **Cuentas y ajustes** (cuentas, atajos, hooks, plugins, auditoría, webhooks, tema). Reutiliza las acciones de la paleta.

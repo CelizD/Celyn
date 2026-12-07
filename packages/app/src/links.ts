@@ -17,6 +17,8 @@ export class Links {
   private svg = document.createElementNS(NS, "svg");
   private sig = "\0";
   onChange: () => void = () => {};
+  /** enlaces dirigidos (a → b): se dibuja una flecha en b */
+  directed: (a: string, b: string) => boolean = () => false;
 
   constructor(world: HTMLElement, private panels: Map<string, Panel>) {
     this.svg.setAttribute("id", "links");
@@ -38,7 +40,7 @@ export class Links {
     const parts: string[] = [];
     for (const [a, b] of this.list) {
       const pa = this.panels.get(a)?.state, pb = this.panels.get(b)?.state;
-      if (pa && pb) parts.push(`${a}:${pa.x},${pa.y},${pa.w},${pa.h}|${b}:${pb.x},${pb.y},${pb.w},${pb.h}`);
+      if (pa && pb) parts.push(`${this.directed(a, b) ? ">" : ""}${a}:${pa.x},${pa.y},${pa.w},${pa.h}|${b}:${pb.x},${pb.y},${pb.w},${pb.h}`);
     }
     const sig = parts.join(";");
     if (sig === this.sig) return;
@@ -51,7 +53,9 @@ export class Links {
       const mx = (p1.x + p2.x) / 2, my = (p1.y + p2.y) / 2, bend = Math.min(80, Math.hypot(p2.x - p1.x, p2.y - p1.y) / 5);
       const g = document.createElementNS(NS, "g");
       g.dataset.a = a; g.dataset.b = b;
-      const d = `M${p1.x},${p1.y} Q${mx + (p1.y - p2.y) / Math.hypot(p2.x - p1.x, p2.y - p1.y || 1) * bend},${my + (p2.x - p1.x) / Math.hypot(p2.x - p1.x || 1, p2.y - p1.y) * bend} ${p2.x},${p2.y}`;
+      const len = Math.hypot(p2.x - p1.x, p2.y - p1.y) || 1;
+      const cx = mx + ((p1.y - p2.y) / len) * bend, cy = my + ((p2.x - p1.x) / len) * bend;
+      const d = `M${p1.x},${p1.y} Q${cx},${cy} ${p2.x},${p2.y}`;
       const line = document.createElementNS(NS, "path");
       line.setAttribute("d", d); line.setAttribute("fill", "none"); line.setAttribute("stroke", "var(--accent)"); line.setAttribute("stroke-width", "2.5"); line.setAttribute("stroke-dasharray", "7 5"); line.setAttribute("stroke-linecap", "round");
       const hit = document.createElementNS(NS, "path"); // zona de clic más ancha
@@ -60,6 +64,13 @@ export class Links {
       const t = document.createElementNS(NS, "title"); t.textContent = "Doble clic para quitar el enlace";
       hit.append(t);
       g.append(line, hit);
+      if (this.directed(a, b)) {
+        const ang = Math.atan2(p2.y - cy, p2.x - cx), s = 13;
+        const tri = document.createElementNS(NS, "polygon");
+        tri.setAttribute("points", `${p2.x},${p2.y} ${p2.x - s * Math.cos(ang - 0.45)},${p2.y - s * Math.sin(ang - 0.45)} ${p2.x - s * Math.cos(ang + 0.45)},${p2.y - s * Math.sin(ang + 0.45)}`);
+        tri.setAttribute("fill", "var(--accent)");
+        g.append(tri);
+      }
       for (const p of [p1, p2]) {
         const c = document.createElementNS(NS, "circle");
         c.setAttribute("cx", String(p.x)); c.setAttribute("cy", String(p.y)); c.setAttribute("r", "5"); c.setAttribute("fill", "var(--accent)");

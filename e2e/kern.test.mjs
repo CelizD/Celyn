@@ -357,3 +357,207 @@ test("editor con teclado Vim y Emacs", async () => {
     await act("Teclado del editor: normal");
   });
 });
+
+test("tema automático (sistema) y modo manual", async () => {
+  await withApp(async ({ page, act }) => {
+    await page.emulateMedia({ colorScheme: "light" });
+    await act("Tema automático: seguir al sistema");
+    const theme = () => page.evaluate(() => document.documentElement.dataset.theme);
+    assert.equal(await theme(), "light");
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.waitForFunction(() => document.documentElement.dataset.theme === "dark");
+    await act("Tema automático: manual");
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.waitForTimeout(400);
+    assert.equal(await theme(), "dark", "en manual ya no sigue al sistema");
+  });
+});
+
+test("terminal con pestañas y vista dividida", async () => {
+  await withApp(async ({ page, act }) => {
+    await act("Nueva terminal");
+    await page.waitForSelector(".xterm");
+    await page.waitForTimeout(800);
+    await page.keyboard.type("echo UNO-$((1+0))\n");
+    await waitTerm(page, /UNO-1/);
+    await page.locator(".tadd").click();
+    await page.waitForFunction(() => document.querySelectorAll(".ttab").length === 2);
+    await page.waitForTimeout(900);
+    await page.keyboard.type("echo DOS-$((1+1))\n");
+    await waitTerm(page, /DOS-2/);
+    const visible = () => page.evaluate(() => [...document.querySelectorAll(".xterm-rows")].filter((e) => e.offsetParent).map((e) => e.innerText).join("|"));
+    assert.ok(!/UNO-1/.test(await visible()), "la pestaña 2 no muestra la 1");
+    await page.locator(".ttab").first().click();
+    await page.waitForFunction(() => /UNO-1/.test([...document.querySelectorAll(".xterm-rows")].filter((e) => e.offsetParent).map((e) => e.innerText).join("")));
+    await page.locator(".tsplit").click();
+    await page.waitForFunction(() => { const v = [...document.querySelectorAll(".xterm-rows")].filter((e) => e.offsetParent).map((e) => e.innerText).join("|"); return /UNO-1/.test(v) && /DOS-2/.test(v); });
+  });
+});
+
+test("plantillas, exportar e importar layouts", async () => {
+  const dir = tempRepo();
+  await withApp(async ({ page, act, answers }) => {
+    answers.push(dir);
+    await act("Plantilla: Proyecto web");
+    await page.waitForFunction(() => document.querySelectorAll(".panel").length === 5);
+    await waitTerm(page, /npm run dev/);                       // el comando inicial se ejecutó
+    const before = await page.evaluate(() => [...document.querySelectorAll(".panel")].map((p) => p.dataset.id));
+    // exportar
+    const dl = page.waitForEvent("download");
+    await act("Exportar layout a un archivo");
+    const file = await (await dl).path();
+    const j = JSON.parse(fs.readFileSync(file, "utf8"));
+    assert.equal(j.panels.length, 5);
+    assert.ok(j.panels.every((p) => !before.includes(p.id)), "el archivo lleva ids nuevos");
+    // importar como otro layout: sus terminales no comparten sesión con las originales
+    answers.push("copia");
+    const fc = page.waitForEvent("filechooser");
+    await act("Importar layout desde un archivo");
+    await (await fc).setFiles(file);
+    await page.waitForFunction(() => localStorage.getItem("kern.layout") === "copia");
+    await page.waitForFunction(() => document.querySelectorAll(".panel").length === 5);
+    const after = await page.evaluate(() => [...document.querySelectorAll(".panel")].map((p) => p.dataset.id));
+    assert.ok(after.every((id) => !before.includes(id)));
+  });
+});
+
+test("editor: vista previa de Markdown y buscar/reemplazar en el proyecto", async () => {
+  const dir = tempRepo();
+  fs.writeFileSync(`${dir}/LEEME.md`, "# Titulo\n\nTexto **fuerte** foo\n");
+  fs.writeFileSync(`${dir}/codigo.js`, "const a = 1;\nconst foo = 2;\n");
+  await withApp(async ({ page, act, answers }) => {
+    answers.push(`${dir}/LEEME.md`);
+    await act("Abrir archivo en editor");
+    await page.waitForSelector(".md-edit-toggle", { state: "visible" });
+    await page.locator(".md-edit-toggle").click();
+    await page.waitForSelector(".md-editor-view strong");
+    assert.equal(await page.locator(".md-editor-view h1").innerText(), "Titulo");
+    // buscar y reemplazar
+    await act("Nuevo buscar y reemplazar");
+    const sp = page.locator(".panel", { has: page.locator(".doRep") });
+    await sp.locator(".cwd").fill(dir);
+    await sp.locator(".q").fill("foo");
+    await sp.locator(".q").press("Enter");
+    await sp.locator(".sr-hit").first().waitFor();
+    assert.equal(await sp.locator(".sr-hit").count(), 2);
+    await sp.locator(".sr-hit[data-file='codigo.js']").click();      // abre el editor en la línea 2
+    await page.waitForFunction(() => [...document.querySelectorAll(".panel .name")].some((e) => e.textContent === "codigo.js"));
+    await sp.locator(".rep").fill("bar");
+    await sp.locator(".doRep").evaluate((b) => b.click());        // confirm() lo acepta el helper
+    await page.waitForTimeout(800);
+    assert.match(fs.readFileSync(`${dir}/codigo.js`, "utf8"), /const bar = 2;/);
+    assert.match(fs.readFileSync(`${dir}/LEEME.md`, "utf8"), /bar/);
+  });
+});
+
+test("panel de logs: sigue un archivo, resalta errores y filtra", async () => {
+  const dir = tempRepo();
+  const log = `${dir}/app.log`;
+  fs.writeFileSync(log, "INFO arranca\n");
+  await withApp(async ({ page, act }) => {
+    await act("Nuevo panel de logs");
+    await page.locator(".panel .src").fill(log);
+    await page.locator(".panel .src").press("Enter");
+    await page.waitForFunction(() => /arranca/.test(document.querySelector(".panel .out").innerText));
+    fs.appendFileSync(log, "ERROR algo fallo\nDEBUG detalle\nWARN ojo\n");
+    await page.waitForFunction(() => /algo fallo/.test(document.querySelector(".panel .out").innerText), null, { timeout: 8000 });
+    const color = await page.evaluate(() => [...document.querySelectorAll(".panel .out div")].find((d) => /ERROR/.test(d.textContent)).style.color);
+    assert.match(color, /danger/);
+    await page.locator(".panel .lvl").click();
+    await page.waitForFunction(() => !/arranca/.test(document.querySelector(".panel .out").innerText) && /ojo/.test(document.querySelector(".panel .out").innerText));
+    await page.locator(".panel .lvl").click();
+    await page.locator(".panel .flt").fill("detalle");
+    await page.waitForFunction(() => document.querySelectorAll(".panel .out div").length === 1);
+  });
+});
+
+test("agentes encadenados: al terminar A, su resultado llega a B", async () => {
+  const repo = tempRepo();
+  const post = (p, b) => fetch(d.url + p, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b) }).then((r) => r.json());
+  const b = await post("/api/agents", { id: "chainB", repo, prompt: "x", command: "cat" });
+  const a = await post("/api/agents", { id: "chainA", repo, prompt: "x", command: "sleep 4; echo RESULTADO-DE-A; echo nuevo > nuevo.txt" });
+  assert.ok(a.worktree && b.worktree, a.error ?? b.error);
+  await post("/api/agents/chain", { links: [["chainA", "chainB"]] });
+  const deadline = Date.now() + 25000;
+  let txt = "";
+  while (Date.now() < deadline) {
+    const ev = (await (await fetch(d.url + "/api/agent/chainB/replay")).json()).events ?? [];
+    txt = ev.map((e) => e.d).join("");
+    if (/Resultado del agente/.test(txt)) break;
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  assert.match(txt, /Resultado del agente/);
+  assert.match(txt, /RESULTADO-DE-A/);
+  assert.match(txt, /nuevo\.txt/);
+  await post("/api/agents/chain", { links: [] });
+});
+
+test("compartir terminal en solo lectura: enlace temporal, sin escritura y revocable", async () => {
+  const WebSocket = (await import("ws")).default;
+  const s = await startDaemon({ port: 7813, token: "secreto" });
+  const H = { authorization: "Bearer secreto", "content-type": "application/json" };
+  try {
+    const owner = new WebSocket(s.url.replace("http", "ws") + "/ws?token=secreto");
+    await new Promise((r) => owner.on("open", r));
+    owner.send(JSON.stringify({ type: "create", id: "shr", cols: 80, rows: 24, cwd: "/tmp" }));
+    await new Promise((r) => setTimeout(r, 900));
+    owner.send(JSON.stringify({ type: "input", id: "shr", data: "echo VISIBLE-$((40+2))\r" }));
+    await new Promise((r) => setTimeout(r, 600));
+    const sh = await (await fetch(s.url + "/api/share", { method: "POST", headers: H, body: JSON.stringify({ id: "shr", minutes: 5 }) })).json();
+    assert.match(sh.path, /^\/s\/[\w-]+$/);
+    assert.equal((await fetch(s.url + "/api/layouts")).status, 401, "sin token la API sigue cerrada");
+    const page = await fetch(s.url + sh.path);                                  // sin token: el enlace basta
+    assert.equal(page.status, 200); assert.match(await page.text(), /solo lectura/i);
+    const token = sh.path.split("/").pop();
+    const viewer = new WebSocket(s.url.replace("http", "ws") + "/ws?share=" + token);
+    const got = [];
+    viewer.on("message", (m) => got.push(JSON.parse(m.toString())));
+    await new Promise((r) => viewer.on("open", r));
+    await new Promise((r) => setTimeout(r, 500));
+    assert.match(got.find((m) => m.type === "ready")?.replay ?? "", /VISIBLE-42/);
+    viewer.send(JSON.stringify({ type: "input", id: "shr", data: "echo HACK-$((1+1))\r" }));   // el visor no puede escribir
+    owner.send(JSON.stringify({ type: "input", id: "shr", data: "echo EN-VIVO-$((5+5))\r" }));
+    await new Promise((r) => setTimeout(r, 900));
+    const all = got.map((m) => m.data ?? m.replay ?? "").join("");
+    assert.match(all, /EN-VIVO-10/); assert.ok(!/HACK-2/.test(all));
+    assert.equal((await fetch(s.url + "/s/inventado")).status, 404);
+    // un token de enlace no vale para la API ni para el ws normal
+    await assert.rejects(() => new Promise((res, rej) => { const w = new WebSocket(s.url.replace("http", "ws") + "/ws?token=" + token); w.on("open", res); w.on("error", rej); }));
+    await fetch(s.url + "/api/share/revoke", { method: "POST", headers: H, body: JSON.stringify({ token }) });
+    assert.equal((await fetch(s.url + sh.path)).status, 404);
+    viewer.close(); owner.close();
+  } finally { s.stop(); }
+});
+
+test("inicio de sesión con código de dispositivo (GitHub y GitLab simulados)", async () => {
+  let polls = 0;
+  const mock = http.createServer((req, res) => {
+    let body = ""; req.on("data", (c) => (body += c)); req.on("end", () => {
+      const j = (o) => { res.writeHead(200, { "content-type": "application/json" }); res.end(JSON.stringify(o)); };
+      if (req.url === "/login/device/code") return j({ device_code: "DEV1", user_code: "ABCD-1234", verification_uri: "http://127.0.0.1:7821/device", interval: 1, expires_in: 60 });
+      if (req.url === "/login/oauth/access_token") return j(++polls < 2 ? { error: "authorization_pending" } : { access_token: "gho_secreto_de_prueba" });
+      if (req.url === "/user") return j({ login: "oauth-user" });
+      res.writeHead(404); res.end("{}");
+    });
+  });
+  await new Promise((r) => mock.listen(7821, r));
+  const s = await startDaemon({ port: 7814, env: { KERN_GITHUB_OAUTH: "http://127.0.0.1:7821", KERN_GITHUB_API: "http://127.0.0.1:7821", GITHUB_TOKEN: "" } });
+  const post = (p, b) => fetch(s.url + p, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b) }).then(async (r) => ({ ok: r.ok, j: await r.json() }));
+  try {
+    assert.match((await post("/api/oauth/start", { provider: "github" })).j.error, /Client ID/);
+    await fetch(s.url + "/api/secrets", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ key: "github_client_id", value: "Iv1.test" }) });
+    const st = (await post("/api/oauth/start", { provider: "github" })).j;
+    assert.equal(st.user_code, "ABCD-1234");
+    assert.equal((await post("/api/oauth/poll", { id: st.id })).j.status, "pending");
+    assert.equal((await post("/api/oauth/poll", { id: st.id })).j.status, "ok");
+    const raw = await (await fetch(s.url + "/api/connections")).text();
+    assert.match(raw, /oauth-user/); assert.ok(!raw.includes("gho_secreto_de_prueba"), "el token nunca se devuelve");
+    assert.equal((await post("/api/oauth/poll", { id: st.id })).j.status, "error", "la sesión de inicio se consume");
+    // la interfaz muestra el flujo con el código
+    const app = await openApp(s.url);
+    try {
+      await app.act("Conectar cuentas");
+      await app.page.waitForSelector("button[data-o='GitHub']");
+    } finally { await app.browser.close(); }
+  } finally { s.stop(); mock.close(); }
+});

@@ -1,0 +1,82 @@
+import fs from "node:fs/promises";
+import path from "node:path";
+import { expand } from "./project.js";
+
+const SKIP = new Set([".git", "node_modules", "dist", ".next", "build", "coverage", "__pycache__", ".venv", "target"]);
+const MAX_FILE = 1_000_000;
+
+export interface SearchOpts { regex?: boolean; caseSensitive?: boolean; include?: string; max?: number }
+export interface Match { file: string; path: string; line: number; col: number; text: string }
+
+function matcher(q: string, o: SearchOpts) {
+  if (!q) throw new Error("Escribe qué buscar");
+  const src = o.regex ? q : q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(src, o.caseSensitive ? "g" : "gi");
+}
+const globRe = (inc?: string) => {
+  const parts = (inc ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+  if (!parts.length) return null;
+  return new RegExp("^(" + parts.map((g) => g.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\?/g, ".")).join("|") + ")$", "i");
+};
+
+async function* walk(dir: string): AsyncGenerator<string> {
+  let ents;
+  try { ents = await fs.readdir(dir, { withFileTypes: true }); } catch { return; }
+  for (const e of ents.sort((a, b) => a.name.localeCompare(b.name))) {
+    if (e.isDirectory()) { if (!SKIP.has(e.name) && !e.name.startsWith(".git")) yield* walk(path.join(dir, e.name)); }
+    else if (e.isFile()) yield path.join(dir, e.name);
+  }
+}
+
+async function readText(file: string): Promise<string | null> {
+  try {
+    const st = await fs.stat(file);
+    if (st.size > MAX_FILE) return null;
+    const buf = await fs.readFile(file);
+    if (buf.subarray(0, 4096).includes(0)) return null; // binario
+    return buf.toString("utf8");
+  } catch { return null; }
+}
+
+export async function searchFiles(cwd: string, q: string, o: SearchOpts = {}) {
+  const root = expand(cwd || "~");
+  const re = matcher(q, o);
+  const inc = globRe(o.include);
+  const max = Math.min(o.max ?? 500, 2000);
+  const matches: Match[] = [];
+  let files = 0, truncated = false;
+  outer: for await (const file of walk(root)) {
+    if (inc && !inc.test(path.basename(file))) continue;
+    const text = await readText(file);
+    if (text === null) continue;
+    const lines = text.split("\n");
+    let hit = false;
+    for (let i = 0; i < lines.length; i++) {
+      re.lastIndex = 0;
+      const m = re.exec(lines[i]);
+      if (!m) continue;
+      hit = true;
+      matches.push({ file: path.relative(root, file), path: file, line: i + 1, col: m.index + 1, text: lines[i].trim().slice(0, 300) });
+      if (matches.length >= max) { truncated = true; break outer; }
+    }
+    if (hit) files++;
+  }
+  return { root, matches, files, truncated };
+}
+
+/** Reemplaza en los archivos indicados (rutas relativas a cwd; nunca fuera de cwd) */
+export async function replaceFiles(cwd: string, q: string, repl: string, o: SearchOpts, files: string[]) {
+  const root = expand(cwd || "~");
+  const re = matcher(q, o);
+  let changed = 0, replacements = 0;
+  for (const rel of files) {
+    const file = path.resolve(root, rel);
+    if (file !== root && !file.startsWith(root + path.sep)) throw new Error("Archivo fuera del proyecto: " + rel);
+    const text = await readText(file);
+    if (text === null) continue;
+    let n = 0;
+    const out = text.replace(re, (...a) => { n++; return o.regex ? repl.replace(/\$(\d+|&)/g, (_, g) => (g === "&" ? a[0] : a[+g] ?? "")) : repl; });
+    if (n) { await fs.writeFile(file, out); changed++; replacements += n; }
+  }
+  return { changed, replacements };
+}

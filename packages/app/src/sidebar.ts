@@ -4,7 +4,7 @@ import { getTheme, toggleTheme, onTheme } from "./theme";
 
 const ICON: Record<string, string> = {
   terminal: "⌨️", notes: "📝", editor: "📄", git: "🌿", github: "🐙", gitlab: "🦊", linear: "📐", http: "🌐", sql: "🗄️", docker: "🐳",
-  browser: "🧭", files: "🗂️", status: "🚦", history: "🕘", agent: "🤖", zone: "▭", accounts: "🔑", clock: "🕐",
+  browser: "🧭", files: "🗂️", status: "🚦", history: "🕘", search: "🔎", logs: "📜", agent: "🤖", zone: "▭", accounts: "🔑", clock: "🕐",
 };
 
 interface Deps {
@@ -61,7 +61,7 @@ export function initSidebar(d: Deps) {
       ["⌨️", "Terminal", /^Nueva terminal$/], ["📝", "Nota", /^Nueva nota$/], ["📄", "Editor", /^Nuevo editor$/], ["🌿", "Git", /^Nuevo panel de git$/],
       ["🧭", "Navegador", /^Nuevo navegador$/], ["🌐", "HTTP", /^Nuevo cliente HTTP$/], ["🗄️", "SQL", /^Nuevo cliente SQL/], ["🐳", "Docker", /^Nuevo panel de Docker$/],
       ["🐙", "GitHub", /^Nuevo panel de GitHub/], ["🦊", "GitLab", /^Nuevo panel de GitLab/], ["▭", "Zona", /^Nueva zona$/], ["🤖", "Agente", /^Lanzar agente…$/],
-      ["🗂️", "Archivos", /^Nuevo árbol de archivos$/], ["🚦", "Estado", /^Nuevo estado del proyecto$/], ["🕘", "Historial", /^Historial de terminales/],
+      ["🗂️", "Archivos", /^Nuevo árbol de archivos$/], ["🚦", "Estado", /^Nuevo estado del proyecto$/], ["🕘", "Historial", /^Historial de terminales/], ["🔎", "Buscar", /^Nuevo buscar y reemplazar/], ["📜", "Logs", /^Nuevo panel de logs/],
     ];
     for (const [ico, name, re] of create) {
       const a = acts.find((x) => re.test(x.label));

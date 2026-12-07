@@ -132,6 +132,16 @@ export class AgentManager {
     return a;
   }
 
+  /** Resumen para pasar a otro agente: cola de la salida y archivos cambiados en el worktree */
+  async summary(id: string) {
+    const a = this.get(id);
+    let out = "";
+    try { out = (await fs.readFile(path.join(REPLAYS, id + ".jsonl"), "utf8")).split("\n").filter(Boolean).slice(-200).map((l) => { try { return JSON.parse(l).d as string; } catch { return ""; } }).join(""); } catch {}
+    const plain = out.replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, "").replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, "").replace(/\r/g, "").replace(/[\x00-\x08\x0b-\x1f]/g, "").trim();
+    const files = (await git(a.worktree, ["status", "--porcelain"]).catch(() => "")).split("\n").filter(Boolean).map((l) => l.slice(3)).slice(0, 30);
+    return { name: a.name, branch: a.branch, worktree: a.worktree, tail: plain.slice(-1500), files };
+  }
+
   async diff(id: string) {
     const a = this.get(id);
     await git(a.worktree, ["add", "-N", "."]).catch(() => {});

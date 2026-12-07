@@ -96,24 +96,62 @@ export function createAccounts(toast: (t: string) => void): PanelContent {
     await put("gitlab_token", t.trim()); toast(t.trim() ? "Token de GitLab guardado" : "Desconectado de GitLab"); refresh();
   };
 
+  let configured: string[] = [];
+  const post = (url: string, body: unknown) => fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).then(async (r) => ({ ok: r.ok, j: await r.json() }));
+  let flow: { name: string; html: string } | null = null;
+  let flowTimer: number | undefined;
+
+  /** Inicio de sesión con código de dispositivo: sin pegar tokens */
+  const login = async (provider: "github" | "gitlab", name: string) => {
+    clearTimeout(flowTimer);
+    if (!configured.includes(`${provider}_client_id`)) {
+      const id = prompt(`Client ID de tu app OAuth de ${name}\n\nRegístrala una vez (gratis) y activa «Device flow» (GitHub) o «Device authorization grant» (GitLab). Ver el README.`);
+      if (!id) return;
+      await put(`${provider}_client_id`, id.trim()); configured.push(`${provider}_client_id`);
+    }
+    const { ok, j } = await post("/api/oauth/start", { provider });
+    if (!ok) { toast(j.error); return refresh(); }
+    window.open(j.verification_uri, "_blank");
+    flow = { name, html: `Abre <b>${esc(j.verification_uri)}</b> e introduce el código:<div style="font:600 24px ui-monospace,monospace;letter-spacing:3px;margin:6px 0" class="usercode">${esc(j.user_code)}</div><span style="color:var(--dim)">Esperando a que lo autorices…</span> <button data-cancel>Cancelar</button>` };
+    paint();
+    let every = Math.max(j.interval, 2) * 1000;
+    const tick = async () => {
+      const r = await post("/api/oauth/poll", { id: j.id });
+      if (r.j.status === "ok") { flow = null; toast(`${name}: sesión iniciada`); return refresh(); }
+      if (r.j.status === "error") { flow = null; toast(r.j.message ?? "Error"); return refresh(); }
+      if (r.j.status === "slow") every += 5000;
+      flowTimer = window.setTimeout(tick, every);
+    };
+    flowTimer = window.setTimeout(tick, every);
+  };
+
   const card = (name: string, c: any, extra: string) => `
     <div style="border:1px solid var(--border);border-radius:8px;padding:12px;margin-bottom:12px">
       <div style="font-size:15px;margin-bottom:6px"><b>${name}</b> ${c.connected ? `<span style="color:var(--ok)">● conectado como ${esc(c.user)}</span>` : c.hasToken ? `<span style="color:var(--danger)">● token inválido</span>` : `<span style="color:var(--dim)">○ sin conectar</span>`}</div>
       <div style="color:var(--dim);margin-bottom:8px">${extra}${c.source ? ` · token desde ${esc(c.source)}` : ""}${c.error ? `<br><span style="color:var(--danger)">${esc(c.error)}</span>` : ""}</div>
-      <button data-a="${name}">${c.hasToken ? "Cambiar token" : "Conectar"}</button>
+      ${flow?.name === name ? `<div class="flow" style="margin:8px 0;padding:8px;background:var(--accent-soft);border-radius:8px">${flow.html}</div>` : `<button data-o="${name}">${c.hasToken ? "Volver a iniciar sesión" : "Iniciar sesión"}</button> `}
+      <button data-a="${name}">${c.hasToken ? "Cambiar token" : "Pegar un token"}</button>
       ${c.hasToken && c.source === "Kern" ? ` <button data-d="${name}">Desconectar</button>` : ""}
     </div>`;
 
-  const refresh = async () => {
-    el.innerHTML = `<div style="color:var(--dim)">Comprobando cuentas…</div>`;
-    const c = await (await fetch("/api/connections")).json();
+  let lastC: any = null;
+  const paint = () => {
+    const c = lastC;
     el.innerHTML = `<div style="color:var(--dim);margin-bottom:12px">Los tokens se guardan solo en tu equipo (<code>~/.kern/secrets.json</code>) y Kern nunca los muestra.</div>` +
       card("GitHub", c.github, "github.com") + card("GitLab", c.gitlab, esc(c.gitlab.host));
+    el.querySelector('[data-o="GitHub"]')?.addEventListener("click", () => login("github", "GitHub"));
+    el.querySelector('[data-o="GitLab"]')?.addEventListener("click", () => login("gitlab", "GitLab"));
+    el.querySelector("[data-cancel]")?.addEventListener("click", () => { clearTimeout(flowTimer); flow = null; paint(); });
     el.querySelector('[data-a="GitHub"]')!.addEventListener("click", connectGithub);
     el.querySelector('[data-a="GitLab"]')!.addEventListener("click", () => connectGitlab(c.gitlab.host === "gitlab.com" ? undefined : c.gitlab.host));
     el.querySelector('[data-d="GitHub"]')?.addEventListener("click", async () => { await put("github_token", ""); refresh(); });
     el.querySelector('[data-d="GitLab"]')?.addEventListener("click", async () => { await put("gitlab_token", ""); await put("gitlab_url", ""); refresh(); });
   };
+  const refresh = async () => {
+    if (!lastC) el.innerHTML = `<div style="color:var(--dim)">Comprobando cuentas…</div>`;
+    [lastC, configured] = await Promise.all([fetch("/api/connections").then((r) => r.json()), fetch("/api/secrets").then((r) => r.json()).then((j) => j.configured as string[])]);
+    paint();
+  };
   refresh();
-  return { el, searchText: () => "cuentas github gitlab" };
+  return { el, dispose: () => clearTimeout(flowTimer), searchText: () => "cuentas github gitlab" };
 }

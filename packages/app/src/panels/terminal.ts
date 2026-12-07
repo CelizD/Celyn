@@ -6,7 +6,7 @@ import { socket } from "../ws";
 import { onTheme, xtermTheme } from "../theme";
 import type { PanelContent } from "../panel";
 
-export function createTerminal(id: string, cwd?: string): PanelContent {
+export function createTerminal(id: string, cwd?: string, run?: string): PanelContent {
   const el = document.createElement("div");
   el.style.cssText = "width:100%;height:100%";
   const term = new Terminal({ fontFamily: "ui-monospace, Menlo, monospace", fontSize: 13, theme: xtermTheme(), cursorBlink: true });
@@ -16,12 +16,17 @@ export function createTerminal(id: string, cwd?: string): PanelContent {
   term.loadAddon(fit); term.loadAddon(ser);
   term.open(el);
 
+  let ran = false;
   const start = () => {
     try { fit.fit(); } catch {}
     socket.send({ type: "create", id, cols: term.cols, rows: term.rows, cwd });
   };
   socket.subscribe(id, (m) => {
-    if (m.type === "ready") { if (m.replay) { term.reset(); term.write(m.replay); } }
+    if (m.type === "ready") {
+      if (m.replay) { term.reset(); term.write(m.replay); }
+      // comando inicial (plantillas): solo la primera vez, nunca al reconectar a una sesión que ya existía
+      if (run && !m.existed && !ran) { ran = true; setTimeout(() => socket.send({ type: "input", id, data: run + "\r" }), 700); }
+    }
     else if (m.type === "output") term.write(m.data);
     else if (m.type === "exit") term.write(`\r\n[proceso terminado: ${m.code}]\r\n`);
   });

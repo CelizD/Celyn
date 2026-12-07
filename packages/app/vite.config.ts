@@ -17,4 +17,5 @@ export default defineConfig({
     },
   },
   worker: { format: "es" },
+  build: { rollupOptions: { input: { main: "index.html", share: "share.html" } } },
 });

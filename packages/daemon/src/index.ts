@@ -10,6 +10,10 @@ import { AgentManager, ROLES, MEMORY_FILE, run } from "./agents.js";
 import { httpRequest, dockerPs, dockerLogs, dockerAction, sqlQuery, loadHooks, HOOKS_FILE } from "./tools.js";
 import YAML from "yaml";
 import { listDir, detectChecks, runCheck } from "./project.js";
+import { searchFiles, replaceFiles } from "./search.js";
+import { readLog } from "./logs.js";
+import { oauthStart, oauthPoll } from "./oauth.js";
+import { createShare, getShare, revokeShare, listShares } from "./share.js";
 import { listSessions, searchHistory, exportSession, clearHistory } from "./history.js";
 import { secretNames, setSecret, dbConnectionNames, dbConnectionUrl, githubOverview, gitlabOverview, connections, linearIssues, notify } from "./integrations.js";
 import { TOKEN, HOST, authed, setCookie, audit, readAudit, AUDIT_FILE, APP_DIST, serveStatic, listPlugins, servePlugin, PLUGINS_DIR } from "./security.js";
@@ -44,7 +48,15 @@ const server = http.createServer(async (req, res) => {
   };
   const ip = req.socket.remoteAddress ?? "";
   try {
-    if (!authed(req, url)) {
+    // enlaces de solo lectura: la página y sus recursos estáticos son públicos; lo sensible (el ws) exige el token del enlace
+    const shareMatch = req.method === "GET" && url.pathname.match(/^\/s\/([\w-]+)$/);
+    if (shareMatch) {
+      if (!getShare(shareMatch[1])) { res.writeHead(404, { "content-type": "text/plain; charset=utf-8" }); return void res.end("Este enlace ha caducado o no existe."); }
+      audit("share.view", {}, ip);
+      if (await serveStatic("/share.html", res)) return;
+    }
+    const publicAsset = req.method === "GET" && (url.pathname.startsWith("/assets/") || url.pathname === "/favicon.svg");
+    if (!publicAsset && !authed(req, url)) {
       audit("auth.fail", { path: url.pathname }, ip);
       res.writeHead(401, { "content-type": "text/plain; charset=utf-8" });
       return void res.end("Kern: token requerido. Abre la URL con ?token=...");
@@ -61,6 +73,15 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === "/api/audit") return send(200, { file: AUDIT_FILE, events: await readAudit(Number(url.searchParams.get("n") ?? 200)) });
     if (url.pathname === "/api/plugins") return send(200, { plugins: await listPlugins(), dir: PLUGINS_DIR });
     if (url.pathname.startsWith("/plugins/")) { if (await servePlugin(url.pathname.slice(9), res)) return; return send(404, { error: "not found" }); }
+    if (url.pathname === "/api/share" && req.method === "POST") {
+      const b = await body(req);
+      if (!manager.get(String(b.id))) return send(404, { error: "Esa terminal no está activa" });
+      const s = createShare(String(b.id), Number(b.minutes));
+      audit("share.create", { id: s.id, expires: new Date(s.expires).toISOString() }, ip);
+      return send(200, { path: `/s/${s.token}`, expires: s.expires });
+    }
+    if (url.pathname === "/api/share" && req.method === "GET") return send(200, { shares: listShares() });
+    if (url.pathname === "/api/share/revoke" && req.method === "POST") { const b = await body(req); audit("share.revoke", { all: !b.token }, ip); return send(200, { ok: revokeShare(b.token) }); }
     if (url.pathname === "/api/info") return send(200, { clients: clients.size, auth: !!TOKEN });
     if (url.pathname === "/api/layouts" && req.method === "GET") return send(200, await listLayouts());
     const m = url.pathname.match(/^\/api\/layout\/([^/]+)$/);
@@ -73,6 +94,12 @@ const server = http.createServer(async (req, res) => {
       await saveLayout(lname, await body(req));
       broadcast({ type: "command", action: "layout-updated", name: lname, from: req.headers["x-kern-client"] ?? "" });
       return send(200, { ok: true });
+    }
+    if (url.pathname === "/api/agents/chain" && req.method === "POST") {
+      const b = await body(req);
+      chains = (Array.isArray(b.links) ? b.links : []).filter((l: unknown) => Array.isArray(l) && l.length === 2).map((l: string[]) => [String(l[0]), String(l[1])] as [string, string]);
+      await fs.mkdir(KERN_HOME, { recursive: true }); await fs.writeFile(CHAINS, JSON.stringify(chains));
+      return send(200, { ok: true, links: chains.length });
     }
     if (url.pathname === "/api/agents" && req.method === "GET") return send(200, { agents: agents.list(), roles: Object.keys(ROLES), memory: MEMORY_FILE });
     if (url.pathname === "/api/agents" && req.method === "POST") {
@@ -105,6 +132,14 @@ const server = http.createServer(async (req, res) => {
       } catch (e) { return send(400, { error: String((e as Error).message) }); }
     }
     if (url.pathname === "/api/sql/connections") return send(200, { names: await dbConnectionNames() });
+    if (url.pathname === "/api/oauth/start" && req.method === "POST") {
+      try { const b = await body(req); const r = await oauthStart(b.provider === "gitlab" ? "gitlab" : "github"); audit("oauth.start", { provider: b.provider }, ip); return send(200, r); }
+      catch (e) { return send(400, { error: String((e as Error).message) }); }
+    }
+    if (url.pathname === "/api/oauth/poll" && req.method === "POST") {
+      try { const b = await body(req); const r = await oauthPoll(String(b.id)); if (r.status === "ok") audit("oauth.ok", {}, ip); return send(200, r); }
+      catch (e) { return send(200, { status: "error", message: String((e as Error).message) }); }
+    }
     if (url.pathname === "/api/secrets") {
       if (req.method === "PUT") { const b = await body(req); try { await setSecret(b.key, String(b.value ?? "")); audit("secret.set", { key: b.key, cleared: !b.value }, ip); return send(200, { ok: true }); } catch (e) { return send(400, { error: String((e as Error).message) }); } }
       return send(200, { configured: await secretNames() }); // nunca se devuelven los valores
@@ -124,6 +159,22 @@ const server = http.createServer(async (req, res) => {
     }
     if (url.pathname === "/api/fs/list") {
       try { return send(200, await listDir(url.searchParams.get("path") ?? "~")); } catch (e) { return send(400, { error: String((e as Error).message) }); }
+    }
+    if (url.pathname === "/api/search" && req.method === "POST") {
+      try { const b = await body(req); return send(200, await searchFiles(String(b.cwd ?? "~"), String(b.q ?? ""), { regex: !!b.regex, caseSensitive: !!b.caseSensitive, include: b.include, max: b.max })); }
+      catch (e) { return send(400, { error: String((e as Error).message) }); }
+    }
+    if (url.pathname === "/api/replace" && req.method === "POST") {
+      try {
+        const b = await body(req);
+        const r = await replaceFiles(String(b.cwd ?? "~"), String(b.q ?? ""), String(b.replace ?? ""), { regex: !!b.regex, caseSensitive: !!b.caseSensitive }, Array.isArray(b.files) ? b.files.map(String) : []);
+        audit("replace", { cwd: b.cwd, q: String(b.q).slice(0, 80), files: r.changed, replacements: r.replacements }, ip);
+        return send(200, r);
+      } catch (e) { return send(400, { error: String((e as Error).message) }); }
+    }
+    if (url.pathname === "/api/logs/read") {
+      try { return send(200, await readLog(url.searchParams.get("path") ?? "", Number(url.searchParams.get("offset") ?? -1))); }
+      catch (e) { return send(400, { error: String((e as Error).message) }); }
     }
     if (url.pathname === "/api/project/detect") return send(200, { checks: await detectChecks(url.searchParams.get("cwd") ?? "~") });
     if (url.pathname === "/api/run" && req.method === "POST") {
@@ -223,7 +274,9 @@ const wss = new WebSocketServer({
   server,
   path: "/ws",
   verifyClient: (info: { req: http.IncomingMessage }) => {
-    const ok = authed(info.req, new URL(info.req.url ?? "/", "http://x"));
+    const u = new URL(info.req.url ?? "/", "http://x");
+    if (u.searchParams.get("share")) return !!getShare(u.searchParams.get("share")!);
+    const ok = authed(info.req, u);
     if (!ok) audit("auth.fail", { path: "/ws" }, info.req.socket.remoteAddress ?? "");
     return ok;
   },
@@ -231,6 +284,22 @@ const wss = new WebSocketServer({
 const presence = () => broadcast({ type: "command", action: "presence", count: clients.size });
 
 wss.on("connection", (ws: WebSocket, req: http.IncomingMessage) => {
+  const shareTok = new URL(req.url ?? "/", "http://x").searchParams.get("share");
+  if (shareTok) {
+    // visor de solo lectura: ve una sola terminal; no recibe difusiones ni puede escribir
+    const sh = getShare(shareTok);
+    if (!sh) return ws.close();
+    audit("share.connect", { id: sh.id }, req.socket.remoteAddress ?? "");
+    const sess = manager.get(sh.id);
+    if (!sess) { ws.send(JSON.stringify({ type: "exit", code: "terminal cerrada" })); return ws.close(); }
+    const l = (ev: any) => ws.readyState === ws.OPEN && ws.send(JSON.stringify({ ...ev, id: sh.id }));
+    ws.send(JSON.stringify({ type: "ready", id: sh.id, replay: sess.buffer, cols: sess.proc.cols, rows: sess.proc.rows }));
+    sess.listeners.add(l);
+    const t = setTimeout(() => ws.close(), Math.max(0, sh.expires - Date.now()));
+    ws.on("close", () => { sess.listeners.delete(l); clearTimeout(t); });
+    ws.on("message", () => {}); // se ignora todo lo que envíe el visor
+    return;
+  }
   clients.add(ws);
   presence();
   audit("ws.connect", {}, req.socket.remoteAddress ?? "");
@@ -280,6 +349,23 @@ wss.on("connection", (ws: WebSocket, req: http.IncomingMessage) => {
   ws.on("close", () => { clients.delete(ws); presence(); attached.forEach((d) => d()); });
 });
 
+// ---- encadenado de agentes: cuando A termina, su resultado se envía al agente B enlazado ----
+const CHAINS = path.join(KERN_HOME, "chains.json");
+let chains: [string, string][] = [];
+fs.readFile(CHAINS, "utf8").then((t) => { chains = JSON.parse(t); }).catch(() => {});
+async function handoff(from: string) {
+  for (const [a, b] of chains) {
+    if (a !== from || !agents.agents.has(b) || agents.status(b) === "done") continue;
+    try {
+      const s = await agents.summary(from);
+      const text = `[Resultado del agente «${s.name}» (rama ${s.branch})]\n${s.files.length ? "Archivos cambiados: " + s.files.join(", ") + "\n" : ""}Última salida:\n${s.tail}\n[Fin del resultado] Continúa a partir de esto.`;
+      manager.write(b, text.replace(/\r?\n/g, " ⏎ ").slice(0, 3500) + "\r");
+      audit("agent.handoff", { from, to: b }, "");
+      broadcast({ type: "command", action: "toast", text: `«${s.name}» terminó: resultado enviado a ${agents.agents.get(b)!.name}` });
+    } catch (e) { broadcast({ type: "command", action: "toast", text: `Encadenado falló: ${String((e as Error).message).slice(0, 100)}` }); }
+  }
+}
+
 // ---- hooks: fire on agent status transitions ----
 const lastStatus = new Map<string, string>();
 setInterval(async () => {
@@ -287,6 +373,7 @@ setInterval(async () => {
     const prev = lastStatus.get(a.id);
     lastStatus.set(a.id, a.status);
     if (!prev || prev === a.status) continue;
+    if (a.status === "done") handoff(a.id);
     const ev = a.status === "done" ? "agent.done" : a.status === "waiting" ? "agent.waiting" : null;
     if (!ev) continue;
     for (const h of await loadHooks()) {

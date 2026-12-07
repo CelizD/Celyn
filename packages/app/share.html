@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Kern — terminal compartida</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="stylesheet" href="/src/style.css" />
+  <style>
+    html, body { overflow: auto; }
+    #bar { position: sticky; top: 0; z-index: 2; display: flex; gap: 10px; align-items: center; padding: 8px 14px; background: var(--panel-2); border-bottom: 1px solid var(--border); }
+    #bar b { color: var(--accent); }
+    #state { margin-left: auto; color: var(--dim); }
+    #term { padding: 10px; width: max-content; min-width: 100%; }
+  </style>
+</head>
+<body>
+  <div id="bar"><b>Kern</b><span>Terminal compartida · solo lectura</span><span id="state">conectando…</span></div>
+  <div id="term"></div>
+  <script type="module" src="/src/share.ts"></script>
+</body>
+</html>

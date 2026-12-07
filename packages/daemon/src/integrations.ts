@@ -5,7 +5,7 @@ import path from "node:path";
 import { KERN_HOME } from "./layouts.js";
 
 // ---------- secretos (solo escritura desde la UI) ----------
-export const SECRET_KEYS = ["github_token", "gitlab_token", "gitlab_url", "linear_key", "slack_webhook", "discord_webhook"] as const;
+export const SECRET_KEYS = ["github_token", "gitlab_token", "gitlab_url", "github_client_id", "gitlab_client_id", "linear_key", "slack_webhook", "discord_webhook"] as const;
 const FILE = path.join(KERN_HOME, "secrets.json");
 
 async function readSecrets(): Promise<Record<string, string>> {
@@ -33,7 +33,7 @@ export async function setSecret(key: string, value: string) {
   await fs.mkdir(KERN_HOME, { recursive: true });
   await fs.writeFile(FILE, JSON.stringify(s, null, 2), { mode: 0o600 });
 }
-const secret = async (k: string) => (await readSecrets())[k] ?? "";
+export const secret = async (k: string) => (await readSecrets())[k] ?? "";
 
 const exec = (cmd: string, args: string[], cwd?: string) =>
   new Promise<string>((res, rej) => execFile(cmd, args, { cwd, timeout: 8000 }, (e, o, er) => (e ? rej(new Error(er.trim() || e.message)) : res(o))));
@@ -123,7 +123,7 @@ export async function notify(text: string): Promise<string[]> {
 }
 
 // ---------- GitLab (gitlab.com o instancia propia) ----------
-async function gitlabBase() {
+export async function gitlabBase() {
   const u = process.env.KERN_GITLAB_API || (await secret("gitlab_url")) || "https://gitlab.com";
   return u.replace(/\/+$/, "").replace(/\/api\/v4$/, "");
 }

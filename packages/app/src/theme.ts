@@ -9,13 +9,35 @@ export function setTheme(t: Theme, save = true) {
   if (save) localStorage.setItem(KEY, t);
   window.dispatchEvent(new CustomEvent("kern:theme", { detail: t }));
 }
-export const toggleTheme = () => setTheme(getTheme() === "dark" ? "light" : "dark");
+export type ThemeMode = "manual" | "system" | "time";
+const MODE = "kern.themeMode";
+export const getThemeMode = (): ThemeMode => {
+  const m = localStorage.getItem(MODE);
+  return m === "system" || m === "time" || m === "manual" ? m : localStorage.getItem(KEY) ? "manual" : "system";
+};
+/** Claro de 7:00 a 19:00 */
+const byClock = (): Theme => { const h = new Date().getHours(); return h >= 7 && h < 19 ? "light" : "dark"; };
+const bySystem = (): Theme => (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
 
-/** Tema guardado, o el del sistema si nunca se eligió */
+function applyMode() {
+  const m = getThemeMode();
+  if (m === "system") setTheme(bySystem(), false);
+  else if (m === "time") setTheme(byClock(), false);
+}
+export function setThemeMode(m: ThemeMode) {
+  localStorage.setItem(MODE, m);
+  if (m === "manual") localStorage.setItem(KEY, getTheme()); else applyMode();
+}
+/** Alternar a mano pasa a modo manual */
+export const toggleTheme = () => { localStorage.setItem(MODE, "manual"); setTheme(getTheme() === "dark" ? "light" : "dark"); };
+
+/** Tema guardado, o automático (sistema / horario) según el modo elegido */
 export function initTheme() {
+  const m = getThemeMode();
   const saved = localStorage.getItem(KEY) as Theme | null;
-  setTheme(saved ?? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"), false);
-  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", (e) => { if (!localStorage.getItem(KEY)) setTheme(e.matches ? "dark" : "light", false); });
+  setTheme(m === "manual" ? saved ?? bySystem() : m === "time" ? byClock() : bySystem(), false);
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { if (getThemeMode() === "system") applyMode(); });
+  setInterval(() => { if (getThemeMode() === "time") applyMode(); }, 60_000);
 }
 
 export const onTheme = (cb: (t: Theme) => void) => window.addEventListener("kern:theme", (e) => cb((e as CustomEvent<Theme>).detail));
