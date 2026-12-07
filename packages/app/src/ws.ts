@@ -3,6 +3,7 @@ type Handler = (msg: any) => void;
 class Socket {
   private ws!: WebSocket;
   private handlers = new Map<string, Handler>();
+  private commandHandler: Handler = () => {};
   private queue: string[] = [];
   private onOpen: Array<() => void> = [];
 
@@ -18,7 +19,8 @@ class Socket {
     };
     this.ws.onmessage = (e) => {
       const m = JSON.parse(e.data);
-      this.handlers.get(m.id)?.(m);
+      if (m.type === "command") this.commandHandler(m);
+      else this.handlers.get(m.id)?.(m);
     };
     this.ws.onclose = () => setTimeout(() => this.connect(), 1000);
   }
@@ -28,6 +30,7 @@ class Socket {
     if (this.ws.readyState === WebSocket.OPEN) this.ws.send(s);
     else this.queue.push(s);
   }
+  onCommand(h: Handler) { this.commandHandler = h; }
   subscribe(id: string, h: Handler) { this.handlers.set(id, h); }
   unsubscribe(id: string) { this.handlers.delete(id); }
   /** called on every (re)connection */

@@ -7,6 +7,10 @@ import { createEditor } from "./panels/editor";
 import { createGit } from "./panels/git";
 import { createZone } from "./panels/zone";
 import { Minimap } from "./minimap";
+import { createHttp } from "./panels/http";
+import { createSql } from "./panels/sql";
+import { createDocker } from "./panels/docker";
+import { createBrowser } from "./panels/browser";
 import { createAgent, lastAgents, pollAgents } from "./panels/agent";
 import { socket } from "./ws";
 import { uid, saveLayout, loadLayout, listLayouts, type Layout, type PanelState, type PanelType } from "./state";
@@ -50,8 +54,15 @@ function addPanel(st: PanelState) {
     onClose: (pp) => { pp.content?.dispose?.(); pp.el.remove(); panels.delete(pp.state.id); persist(); },
   });
   const c =
-    st.type === "terminal" ? createTerminal(st.id) :
+    st.type === "terminal" ? createTerminal(st.id, st.props.cwd) :
     st.type === "notes" ? createNotes(st.props, persist) :
+    st.type === "http" ? createHttp(st.props, persist) :
+    st.type === "sql" ? createSql(st.props, persist) :
+    st.type === "browser" ? createBrowser(st.props, persist) :
+    st.type === "docker" ? createDocker(st.props, persist, (cid, cname) => {
+      const t = newPanel("terminal", {}, `docker: ${cname}`);
+      setTimeout(() => socketSend({ type: "input", id: t.state.id, data: `docker exec -it ${cid} sh\r` }), 800);
+    }) :
     st.type === "agent" ? createAgent(st.props, (t) => { p.setTitle(t); }, () => { p.content?.dispose?.(); p.el.remove(); panels.delete(st.id); persist(); }) :
     st.type === "git" ? createGit(st.props, persist) :
     st.type === "zone" ? createZone() :
@@ -62,13 +73,14 @@ function addPanel(st: PanelState) {
   return p;
 }
 
-function newPanel(type: PanelType, props: Record<string, any> = {}, title?: string) {
-  const w = type === "terminal" || type === "agent" ? 640 : type === "zone" ? 900 : 480, h = type === "terminal" || type === "agent" ? 440 : type === "zone" ? 600 : 360;
+function newPanel(type: PanelType, props: Record<string, any> = {}, title?: string): Panel {
+  const w = ["terminal", "agent", "browser", "docker"].includes(type) ? 640 : type === "zone" ? 900 : 480, h = type === "terminal" || type === "agent" ? 440 : type === "zone" ? 600 : 360;
   const c = canvas.toWorld(window.innerWidth / 2, window.innerHeight / 2);
   const off = panels.size * 24;
   const p = addPanel({ id: uid(), type, x: c.x - w / 2 + off, y: c.y - h / 2 + off, w, h, title: title ?? type, props });
   p.focus();
   persist();
+  return p;
 }
 
 async function applyLayout(l: Layout) {
@@ -138,6 +150,11 @@ async function actions(q: string): Promise<Action[]> {
     { label: "Lanzar varios agentes en paralelo…", run: () => { const n = Number(prompt("¿Cuántos?", "3")); if (n > 0) launchAgent({ count: Math.min(n, 8) }); } },
     { label: "Memoria compartida de agentes", run: async () => { const meta = await (await fetch("/api/agents")).json(); newPanel("editor", { path: meta.memory }, "memoria.md"); } },
     ...lastAgents.map((a) => ({ label: `Enviar contexto del panel activo a: ${a.name}`, run: () => sendContext(a.id) })),
+    { label: "Nuevo cliente HTTP", run: () => newPanel("http", {}, "http") },
+    { label: "Nuevo cliente SQL (SQLite)", run: () => newPanel("sql", {}, "sql") },
+    { label: "Nuevo panel de Docker", run: () => newPanel("docker", {}, "docker") },
+    { label: "Nuevo navegador", run: () => newPanel("browser", {}, "navegador") },
+    { label: "Editar hooks…", run: async () => { const h = await (await fetch("/api/hooks")).json(); newPanel("editor", { path: h.file }, "hooks.json"); } },
     { label: "Nuevo panel de git", run: () => newPanel("git", { cwd: "~" }, "git") },
     { label: "Nueva zona", run: () => { const n = prompt("Nombre de la zona", "zona"); if (n) newPanel("zone", {}, n); } },
     { label: "Modo focus (alternar)", hint: bindingLabel("focus"), run: toggleFocus },
@@ -205,6 +222,23 @@ window.addEventListener("keydown", (e) => {
   if (e.key === "Escape") return;
 });
 window.addEventListener("keydown", (e) => { if (e.key === "Escape" && document.body.classList.contains("focus-mode")) toggleFocus(); });
+
+// ---- toasts + commands from the CLI / hooks ----
+const toasts = document.createElement("div");
+toasts.id = "toasts";
+document.body.append(toasts);
+function toast(text: string) {
+  const t = document.createElement("div");
+  t.className = "toast";
+  t.textContent = text;
+  toasts.append(t);
+  setTimeout(() => t.remove(), 6000);
+}
+socket.onCommand((m) => {
+  if (m.action === "toast") toast(m.text);
+  else if (m.action === "layout") switchLayout(m.name);
+  else if (m.action === "new") newPanel(m.panel, m.props ?? {}, m.panel);
+});
 
 const minimap = new Minimap(canvas, panels);
 new Palette(actions);

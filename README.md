@@ -27,3 +27,31 @@ Paleta (`Ctrl+K`):
 - **Memoria compartida**: `~/.kern/memory.md` (variable `$KERN_MEMORY`); se abre desde la paleta y se indica a cada agente en su prompt.
 - **Contexto por panel**: "Enviar contexto del panel activo a: <agente>" escribe en su terminal el archivo/nota/terminal que estás mirando.
 - Comando por defecto: `KERN_AGENT_CMD` (por defecto `claude "$KERN_PROMPT"`). El repo necesita al menos un commit.
+
+## Fase 4 — Integraciones y automatización
+Paneles nuevos (paleta): **cliente HTTP** (la petición sale desde el daemon, sin CORS), **cliente SQL** (SQLite, requiere Node ≥ 22.5), **Docker** (lista, logs, start/stop/restart y terminal `docker exec`; requiere `docker` en el PATH) y **navegador** (iframe; los sitios que bloquean iframes no cargan, el WebView real llega con Electron).
+
+**Hooks** (`~/.kern/hooks.json`, paleta → "Editar hooks…"):
+```json
+[
+  { "event": "agent.done",    "run": "npm test", "note": "{name} terminó" },
+  { "event": "agent.waiting", "note": "{name} espera aprobación" }
+]
+```
+`run` se ejecuta en el worktree del agente; `note` se añade a la memoria compartida y sale como aviso en pantalla. Placeholders: `{name}`, `{id}`, `{branch}`.
+
+**Layouts como código** (YAML o JSON):
+```yaml
+panels:
+  - { type: terminal, title: server, x: 0, y: 0 }
+  - { type: http, title: api, x: 700, y: 0, props: { url: "http://localhost:3000" } }
+```
+
+**CLI** (con la UI abierta; desde la raíz usa `npx kern …`):
+```bash
+kern up
+kern layout apply layout.yaml
+kern layout debug
+kern new terminal --cwd ~/mi-app
+kern open --layout debug --project ~/mi-app
+```

@@ -54,10 +54,11 @@ export class Panel {
       if ((e.target as HTMLElement).tagName === "BUTTON") return;
       e.preventDefault(); e.stopPropagation();
       this.focus();
+      document.body.classList.add("dragging");
       handle.setPointerCapture(e.pointerId);
       let lx = e.clientX, ly = e.clientY;
       const move = (m: PointerEvent) => { fn((m.clientX - lx) / this.canvas.zoom, (m.clientY - ly) / this.canvas.zoom); lx = m.clientX; ly = m.clientY; };
-      const up = () => { handle.removeEventListener("pointermove", move); handle.removeEventListener("pointerup", up); this.cb.onChange(); };
+      const up = () => { document.body.classList.remove("dragging"); handle.removeEventListener("pointermove", move); handle.removeEventListener("pointerup", up); this.cb.onChange(); };
       handle.addEventListener("pointermove", move);
       handle.addEventListener("pointerup", up);
     });

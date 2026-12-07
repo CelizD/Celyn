@@ -6,7 +6,9 @@ import { execFile } from "node:child_process";
 import { WebSocketServer, WebSocket } from "ws";
 import { PtyManager } from "./pty.js";
 import { saveLayout, loadLayout, listLayouts } from "./layouts.js";
-import { AgentManager, ROLES, MEMORY_FILE } from "./agents.js";
+import { AgentManager, ROLES, MEMORY_FILE, run } from "./agents.js";
+import { httpRequest, dockerPs, dockerLogs, dockerAction, sqlQuery, loadHooks, HOOKS_FILE } from "./tools.js";
+import YAML from "yaml";
 
 const PORT = Number(process.env.KERN_PORT ?? 7777);
 const manager = new PtyManager();
@@ -24,6 +26,9 @@ const git = (cwd: string, args: string[]) =>
   new Promise<string>((resolve, reject) =>
     execFile("git", args, { cwd, maxBuffer: 10_000_000 }, (err, out, errout) => (err ? reject(new Error(errout || String(err))) : resolve(out))),
   );
+
+const clients = new Set<WebSocket>();
+const broadcast = (o: unknown) => clients.forEach((c) => c.readyState === c.OPEN && c.send(JSON.stringify(o)));
 
 const resolveFile = (p: string) => path.resolve(p.startsWith("~") ? path.join(os.homedir(), p.slice(1)) : p);
 
@@ -59,6 +64,43 @@ const server = http.createServer(async (req, res) => {
         if (op === "commit") { await agents.commit(aid, b.message); return send(200, { ok: true }); }
         if (op === "remove") { await agents.remove(aid); return send(200, { ok: true }); }
       } catch (e) { return send(400, { error: String((e as Error).message) }); }
+    }
+    if (url.pathname === "/api/http" && req.method === "POST") {
+      try { return send(200, await httpRequest(await body(req))); } catch (e) { return send(400, { error: String((e as Error).message) }); }
+    }
+    if (url.pathname === "/api/sql" && req.method === "POST") {
+      try { const b = await body(req); return send(200, await sqlQuery(b.db, b.query)); } catch (e) { return send(400, { error: String((e as Error).message) }); }
+    }
+    if (url.pathname.startsWith("/api/docker/")) {
+      try {
+        if (url.pathname === "/api/docker/ps") return send(200, { containers: await dockerPs() });
+        if (url.pathname === "/api/docker/logs") return send(200, { logs: await dockerLogs(url.searchParams.get("id") ?? "", 300) });
+        if (url.pathname === "/api/docker/action") { const b = await body(req); await dockerAction(b.id, b.action); return send(200, { ok: true }); }
+      } catch (e) { return send(400, { error: String((e as Error).message) }); }
+    }
+    if (url.pathname === "/api/hooks") {
+      if (req.method === "PUT") { await fs.writeFile(HOOKS_FILE, JSON.stringify(await body(req), null, 2)); return send(200, { ok: true }); }
+      return send(200, { hooks: await loadHooks(), file: HOOKS_FILE });
+    }
+    // Layouts as code: JSON or YAML text -> saved layout
+    if (url.pathname === "/api/layout-code" && req.method === "POST") {
+      const b = await body(req);
+      try {
+        const spec = b.format === "json" ? JSON.parse(b.text) : YAML.parse(b.text);
+        const panels = (spec.panels ?? []).map((p: any, i: number) => ({
+          id: p.id ?? `p${i}-${Math.random().toString(36).slice(2, 6)}`, type: p.type, title: p.title ?? p.type,
+          x: p.x ?? i * 40, y: p.y ?? i * 40, w: p.w ?? 560, h: p.h ?? 380, props: p.props ?? {},
+        }));
+        const name = b.name ?? spec.name ?? "default";
+        await saveLayout(name, { panels, view: spec.view ?? { x: 40, y: 40, zoom: 1 } });
+        if (b.apply) broadcast({ type: "command", action: "layout", name });
+        return send(200, { ok: true, name, panels: panels.length });
+      } catch (e) { return send(400, { error: String((e as Error).message) }); }
+    }
+    // Remote commands for the CLI -> connected UIs
+    if (url.pathname === "/api/command" && req.method === "POST") {
+      broadcast({ ...(await body(req)), type: "command" });
+      return send(200, { ok: true, clients: clients.size });
     }
     if (url.pathname === "/api/git/status") {
       const cwd = resolveFile(url.searchParams.get("cwd") ?? "~");
@@ -107,6 +149,7 @@ const server = http.createServer(async (req, res) => {
 const wss = new WebSocketServer({ server, path: "/ws" });
 
 wss.on("connection", (ws: WebSocket) => {
+  clients.add(ws);
   const attached = new Map<string, () => void>();
   const sendJson = (o: unknown) => ws.readyState === ws.OPEN && ws.send(JSON.stringify(o));
 
@@ -148,8 +191,32 @@ wss.on("connection", (ws: WebSocket) => {
         break;
     }
   });
-  ws.on("close", () => attached.forEach((d) => d()));
+  ws.on("close", () => { clients.delete(ws); attached.forEach((d) => d()); });
 });
+
+// ---- hooks: fire on agent status transitions ----
+const lastStatus = new Map<string, string>();
+setInterval(async () => {
+  for (const a of agents.list()) {
+    const prev = lastStatus.get(a.id);
+    lastStatus.set(a.id, a.status);
+    if (!prev || prev === a.status) continue;
+    const ev = a.status === "done" ? "agent.done" : a.status === "waiting" ? "agent.waiting" : null;
+    if (!ev) continue;
+    for (const h of await loadHooks()) {
+      if (h.event !== ev) continue;
+      const fill = (t: string) => t.replace(/\{name\}/g, a.name).replace(/\{id\}/g, a.id).replace(/\{branch\}/g, a.branch);
+      if (h.note) {
+        const text = fill(h.note);
+        await fs.appendFile(MEMORY_FILE, `\n- [${new Date().toISOString()}] ${text}\n`).catch(() => {});
+        broadcast({ type: "command", action: "toast", text });
+      }
+      if (h.run) run(a.worktree, process.platform === "win32" ? "cmd" : "bash", process.platform === "win32" ? ["/c", fill(h.run)] : ["-lc", fill(h.run)])
+        .then((out) => broadcast({ type: "command", action: "toast", text: `hook ${ev}: ${out.trim().slice(0, 120) || "ok"}` }))
+        .catch((e) => broadcast({ type: "command", action: "toast", text: `hook ${ev} falló: ${String(e.message).slice(0, 120)}` }));
+    }
+  }
+}, 2000);
 
 server.listen(PORT, "127.0.0.1", () => console.log(`kern daemon on :${PORT}`));
 process.on("SIGINT", () => process.exit(0));
