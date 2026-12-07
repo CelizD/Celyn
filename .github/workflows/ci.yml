@@ -70,3 +70,8 @@ jobs:
         run: npm test
       - name: Compilar la interfaz
         run: npm run build
+      - name: Prueba de la app de escritorio (Electron)
+        continue-on-error: true
+        run: |
+          npm ci --prefix desktop
+          npm run e2e:desktop

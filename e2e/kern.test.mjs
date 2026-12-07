@@ -1071,3 +1071,23 @@ test("editor: F12 en un símbolo importado abre su definición en otro archivo",
     assert.ok(pos.path.endsWith("/b.ts"));
   });
 });
+
+test("carga: una terminal que escupe 300 mil líneas no congela la interfaz y termina entera", async () => {
+  await withApp(async ({ page, act }) => {
+    await act("Nueva terminal");
+    await page.waitForSelector(".xterm");
+    await page.click(".xterm");
+    await page.waitForTimeout(800);
+    // mide los fotogramas de la página mientras la terminal recibe el torrente
+    await page.evaluate(() => { window.__gaps = []; let last = performance.now(); const f = (n) => { window.__gaps.push(n - last); last = n; requestAnimationFrame(f); }; requestAnimationFrame(f); });
+    await page.keyboard.type("yes ruido-de-prueba | head -n 300000; echo FIN-$((40+2))\n");
+    await waitTerm(page, /FIN-42/, 60000);
+    const { max, n } = await page.evaluate(() => ({ max: Math.max(...window.__gaps.slice(3)), n: window.__gaps.length }));
+    assert.ok(n > 20, "la página siguió pintando durante la salida (" + n + " fotogramas)");
+    assert.ok(max < 2500, "ningún fotograma tardó más de 2,5 s (peor: " + Math.round(max) + " ms)");
+    // la interfaz responde: se puede abrir la paleta con la terminal aún enfocada
+    await page.keyboard.press("Control+k");
+    await page.waitForSelector("#palette:not([hidden])");
+    await page.keyboard.press("Escape");
+  });
+});
