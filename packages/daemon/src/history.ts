@@ -108,9 +108,16 @@ export async function searchHistory(q: string, limit = 100) {
 
 const stamp = (t: number) => new Date(t).toISOString().replace("T", " ").slice(0, 19);
 
-export async function exportSession(id: string, format: "txt" | "json") {
+export async function exportSession(id: string, format: "txt" | "json" | "md") {
   if (!safeId(id)) throw new Error("id inválido");
   const lines = toLines(await readEvents(id));
+  if (format === "md") {
+    // Markdown listo para pegar en una incidencia o un PR: la salida va en un bloque de código con valla segura
+    const body = lines.map((l) => `[${stamp(l.t).slice(11)}] ${l.text}`).join("\n");
+    const fence = "`".repeat(Math.max(3, ...[...body.matchAll(/`+/g)].map((m) => m[0].length + 1)));
+    const when = lines.length ? `${stamp(lines[0].t)} a ${stamp(lines[lines.length - 1].t)}` : "sin actividad";
+    return `# Sesión de terminal ${id}\n\n- Periodo: ${when}\n- Líneas: ${lines.length}\n\n${fence}text\n${body}\n${fence}\n`;
+  }
   return format === "json"
     ? JSON.stringify(lines.map((l) => ({ time: new Date(l.t).toISOString(), text: l.text })), null, 2)
     : lines.map((l) => `[${stamp(l.t)}] ${l.text}`).join("\n") + "\n";

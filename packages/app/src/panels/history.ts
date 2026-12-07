@@ -15,7 +15,7 @@ export function createHistory(props: Record<string, any>, onChange: () => void, 
     </div>
     <div style="display:flex;gap:6px;padding:6px;border-bottom:1px solid var(--border);align-items:center">
       <select class="sess" style="flex:1;background:var(--code-bg);border:1px solid var(--border);border-radius:8px;padding:3px"></select>
-      <button class="txt">${withIcon("download", ".txt", 14)}</button><button class="json">${withIcon("download", ".json", 14)}</button><button class="clr" title="Borrar el historial de la sesión elegida (o todo)" aria-label="Borrar historial">${icon("trash", 15)}</button>
+      <button class="txt">${withIcon("download", ".txt", 14)}</button><button class="json">${withIcon("download", ".json", 14)}</button><button class="md" title="Markdown listo para pegar en una incidencia">${withIcon("download", ".md", 14)}</button><button class="clr" title="Borrar el historial de la sesión elegida (o todo)" aria-label="Borrar historial">${icon("trash", 15)}</button>
     </div>
     <div class="res" style="flex:1;overflow:auto"></div>`;
   const q = <T extends HTMLElement>(s: string) => el.querySelector<T>(s)!;
@@ -43,7 +43,7 @@ export function createHistory(props: Record<string, any>, onChange: () => void, 
       res.append(d);
     }
   };
-  const download = (fmtName: "txt" | "json") => {
+  const download = (fmtName: "txt" | "json" | "md") => {
     if (!sess.value) { deps.toast("Elige una sesión para exportar"); return; }
     const a = document.createElement("a");
     a.href = `/api/history/export?id=${encodeURIComponent(sess.value)}&format=${fmtName}`;
@@ -54,6 +54,7 @@ export function createHistory(props: Record<string, any>, onChange: () => void, 
   input.onkeydown = (e) => { if (e.key === "Enter") search(); e.stopPropagation(); };
   q(".txt").onclick = () => download("txt");
   q(".json").onclick = () => download("json");
+  q(".md").onclick = () => download("md");
   q(".clr").onclick = async () => {
     const what = sess.value ? `el historial de «${name(sess.value)}»` : "TODO el historial de terminales";
     if (!confirm(`¿Borrar ${what}?`)) return;

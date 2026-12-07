@@ -239,10 +239,10 @@ const server = http.createServer(async (req, res) => {
         if (url.pathname === "/api/history/sessions") return send(200, { sessions: await listSessions() });
         if (url.pathname === "/api/history/search") return send(200, { hits: await searchHistory(url.searchParams.get("q") ?? "", 150) });
         if (url.pathname === "/api/history/export") {
-          const fmt = url.searchParams.get("format") === "json" ? "json" : "txt";
+          const f0 = url.searchParams.get("format"); const fmt = f0 === "json" ? "json" : f0 === "md" ? "md" : "txt";
           const id = url.searchParams.get("id") ?? "";
           const text = await exportSession(id, fmt);
-          res.writeHead(200, { "content-type": fmt === "json" ? "application/json" : "text/plain; charset=utf-8", "content-disposition": `attachment; filename="kern-${id}.${fmt}"` });
+          res.writeHead(200, { "content-type": fmt === "json" ? "application/json" : fmt === "md" ? "text/markdown; charset=utf-8" : "text/plain; charset=utf-8", "content-disposition": `attachment; filename="kern-${id}.${fmt}"` });
           return void res.end(text);
         }
         if (url.pathname === "/api/history/clear" && req.method === "POST") { const b = await body(req); const n = await clearHistory(b.id); audit("history.clear", { id: b.id ?? "all", files: n }, ip); return send(200, { removed: n }); }
