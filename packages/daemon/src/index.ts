@@ -2,6 +2,7 @@ import http from "node:http";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { execFile } from "node:child_process";
 import { WebSocketServer, WebSocket } from "ws";
 import { PtyManager } from "./pty.js";
 import { saveLayout, loadLayout, listLayouts } from "./layouts.js";
@@ -15,6 +16,11 @@ async function body(req: http.IncomingMessage): Promise<any> {
   const t = Buffer.concat(chunks).toString();
   return t ? JSON.parse(t) : {};
 }
+
+const git = (cwd: string, args: string[]) =>
+  new Promise<string>((resolve, reject) =>
+    execFile("git", args, { cwd, maxBuffer: 10_000_000 }, (err, out, errout) => (err ? reject(new Error(errout || String(err))) : resolve(out))),
+  );
 
 const resolveFile = (p: string) => path.resolve(p.startsWith("~") ? path.join(os.homedir(), p.slice(1)) : p);
 
@@ -34,6 +40,29 @@ const server = http.createServer(async (req, res) => {
     if (m && req.method === "PUT") {
       await saveLayout(decodeURIComponent(m[1]), await body(req));
       return send(200, { ok: true });
+    }
+    if (url.pathname === "/api/git/status") {
+      const cwd = resolveFile(url.searchParams.get("cwd") ?? "~");
+      try {
+        const branch = (await git(cwd, ["rev-parse", "--abbrev-ref", "HEAD"]).catch(() => "")).trim();
+        const out = await git(cwd, ["status", "--porcelain=v1"]);
+        const files = out.split("\n").filter(Boolean).map((l) => ({ status: l.slice(0, 2), path: l.slice(3) }));
+        const log = (await git(cwd, ["log", "--oneline", "-n", "10"]).catch(() => "")).split("\n").filter(Boolean);
+        return send(200, { branch, files, log });
+      } catch (e) {
+        return send(400, { error: String((e as Error).message) });
+      }
+    }
+    if (url.pathname === "/api/git/diff") {
+      const cwd = resolveFile(url.searchParams.get("cwd") ?? "~");
+      const file = url.searchParams.get("path");
+      try {
+        let diff = await git(cwd, ["diff", "HEAD", ...(file ? ["--", file] : [])]).catch(() => git(cwd, ["diff", ...(file ? ["--", file] : [])]));
+        if (!diff && file) diff = await git(cwd, ["diff", "--no-index", "/dev/null", file]).catch((e) => String(e.message));
+        return send(200, { diff });
+      } catch (e) {
+        return send(400, { error: String((e as Error).message) });
+      }
     }
     if (url.pathname === "/api/file") {
       const file = resolveFile(url.searchParams.get("path") ?? "");

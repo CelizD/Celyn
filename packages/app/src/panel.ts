@@ -17,7 +17,7 @@ export class Panel {
   content!: PanelContent;
   static z = 1;
 
-  constructor(public state: PanelState, private canvas: Canvas, private cb: { onChange(): void; onClose(p: Panel): void; onFocus(p: Panel): void }) {
+  constructor(public state: PanelState, private canvas: Canvas, private cb: { onChange(): void; onClose(p: Panel): void; onFocus(p: Panel): void; onDragStart?(p: Panel): void; onMove?(p: Panel, dx: number, dy: number): void; onCollapse?(p: Panel): void }) {
     this.el.className = "panel";
     this.el.dataset.id = state.id;
     const bar = document.createElement("div");
@@ -27,7 +27,16 @@ export class Panel {
     const close = document.createElement("button");
     close.textContent = "×";
     close.onclick = () => cb.onClose(this);
-    bar.append(this.titleEl, close);
+    if (state.type === "zone") {
+      this.el.classList.add("zone");
+      const col = document.createElement("button");
+      col.className = "collapse";
+      col.textContent = "▾";
+      col.onclick = () => { state.props.collapsed = !state.props.collapsed; this.applyCollapsed(); cb.onCollapse?.(this); cb.onChange(); };
+      bar.append(this.titleEl, col, close);
+      this.titleEl.ondblclick = () => { const n = prompt("Nombre de la zona", state.title); if (n) { this.setTitle(n); cb.onChange(); } };
+      this.applyCollapsed();
+    } else bar.append(this.titleEl, close);
     this.body.className = "panel-body";
     const rz = document.createElement("div");
     rz.className = "resize";
@@ -35,7 +44,8 @@ export class Panel {
     this.layout();
 
     this.el.addEventListener("pointerdown", () => this.focus(), true);
-    this.drag(bar, (dx, dy) => { state.x += dx; state.y += dy; this.layout(); });
+    bar.addEventListener("pointerdown", () => cb.onDragStart?.(this));
+    this.drag(bar, (dx, dy) => { state.x += dx; state.y += dy; this.layout(); cb.onMove?.(this, dx, dy); });
     this.drag(rz, (dx, dy) => { state.w = Math.max(240, state.w + dx); state.h = Math.max(120, state.h + dy); this.layout(); this.content?.onResize?.(); });
   }
 
@@ -58,12 +68,18 @@ export class Panel {
     Object.assign(this.el.style, { left: s.x + "px", top: s.y + "px", width: s.w + "px", height: s.h + "px" });
   }
 
+  applyCollapsed() {
+    this.el.classList.toggle("collapsed", !!this.state.props.collapsed);
+    const b = this.el.querySelector(".collapse");
+    if (b) b.textContent = this.state.props.collapsed ? "▸" : "▾";
+  }
+
   setTitle(t: string) { this.state.title = t; this.titleEl.textContent = t; }
 
   focus() {
     document.querySelectorAll(".panel.focused").forEach((p) => p.classList.remove("focused"));
     this.el.classList.add("focused");
-    this.el.style.zIndex = String(++Panel.z);
+    if (this.state.type !== "zone") this.el.style.zIndex = String(++Panel.z);
     this.cb.onFocus(this);
   }
 

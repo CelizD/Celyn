@@ -1,4 +1,4 @@
-export type PanelType = "terminal" | "notes" | "editor";
+export type PanelType = "terminal" | "notes" | "editor" | "git" | "zone";
 
 export interface PanelState {
   id: string;
