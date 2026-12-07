@@ -3,6 +3,7 @@ export class Canvas {
   viewport = document.getElementById("viewport")!;
   world = document.getElementById("world")!;
   onChange: () => void = () => {};
+  onTransform: () => void = () => {};
 
   constructor() {
     this.viewport.addEventListener("wheel", (e) => {
@@ -57,6 +58,7 @@ export class Canvas {
 
   apply(notify = true) {
     this.world.style.transform = `translate(${this.x}px, ${this.y}px) scale(${this.zoom})`;
+    this.onTransform();
     document.getElementById("zoomlabel")!.textContent = Math.round(this.zoom * 100) + "%";
     if (notify) this.onChange();
   }

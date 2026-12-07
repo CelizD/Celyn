@@ -4,6 +4,7 @@ import { Palette, fuzzy, type Action } from "./palette";
 import { createTerminalGroup } from "./panels/terminals";
 import { BUILTIN, instantiate, collectVars, toTemplate, type Template } from "./templates";
 import { createNotes } from "./panels/notes";
+import { initBackdrop, setBackdrop, getBackdrop, BACKDROPS } from "./backdrop";
 import { parseSsh, sshCommand } from "./ssh";
 import { createEditor } from "./panels/editor";
 import { createGit } from "./panels/git";
@@ -43,6 +44,7 @@ initTheme();
 
 const socketSend = (o: unknown) => socket.send(o);
 const canvas = new Canvas();
+initBackdrop(canvas);
 const panels = new Map<string, Panel>();
 let currentLayout = localStorage.getItem("kern.layout") ?? "default";
 let timer: number | undefined;
@@ -259,6 +261,7 @@ async function actions(q: string): Promise<Action[]> {
       newPanel("terminal", { run: sshCommand(t, /win/i.test(navigator.platform)) }, `ssh ${t.host}`);
     } },
     { label: "Cambiar tema claro/oscuro", run: toggleTheme },
+    ...BACKDROPS.map((b) => ({ label: `Fondo del lienzo: ${b.label}`, hint: getBackdrop() === b.id ? "activo" : "", run: () => { setBackdrop(b.id); toast(`Fondo: ${b.label}`); } })),
     { label: "Alto contraste (alternar)", hint: getContrast() ? "activo" : "", run: () => { setContrast(!getContrast()); toast(getContrast() ? "Alto contraste activado" : "Alto contraste desactivado"); } },
     ...([["system", "seguir al sistema"], ["time", "claro de día y oscuro de noche (7:00–19:00)"], ["manual", "manual"]] as const).map(([k, d]) => ({ label: `Tema automático: ${d}`, hint: getThemeMode() === k ? "activo" : "", run: () => { setThemeMode(k); toast(`Tema: ${d}`); } })),
     ...BUILTIN.map((t) => ({ label: `Plantilla: ${t.name}`, hint: t.desc, run: () => applyTemplate(t) })),

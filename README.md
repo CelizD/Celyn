@@ -182,6 +182,7 @@ Pruebas con bases reales: `KERN_TEST_PG=postgres://… KERN_TEST_MYSQL=mysql://�
 ## Aspecto (tema claro y oscuro)
 - **Tema claro cálido** por defecto (crema, acento terracota, títulos con serif) y **oscuro cálido**. Sigue el tema del sistema hasta que lo cambies (paleta → "Cambiar tema claro/oscuro", o en la barra lateral); la elección se recuerda.
 - **Menú lateral** (arriba a la izquierda, o `Ctrl+B`): barra lateral con **Crear** (terminal, nota, editor, git, navegador, HTTP, SQL, Docker, GitHub, GitLab, zona, agente), **Paneles abiertos** (clic para ir al panel, × para cerrarlo), **Layouts** y snapshots, y **Cuentas y ajustes** (cuentas, atajos, hooks, plugins, auditoría, webhooks, tema). Reutiliza las acciones de la paleta.
+- **Fondo del lienzo**: puntos (por defecto), **griego** (greca o meandro), **azteca** (rombos escalonados) o liso. Paleta → «Fondo del lienzo: …» o el menú lateral (cambia en ciclo). El dibujo se mueve y se escala con el lienzo, sigue el tema claro u oscuro y se recuerda.
 - **Bienvenida** con saludo según la hora, campo "Escribe un comando…" que abre la paleta y botones rápidos.
 - Terminal y editor cambian de tema a la vez (paleta ANSI legible en ambos).
 - Se imita el *estilo* general de aplicaciones de chat modernas; Kern no usa nombres, logos ni marcas de terceros.

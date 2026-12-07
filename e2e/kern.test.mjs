@@ -1219,3 +1219,23 @@ test("alto contraste: se activa desde la paleta, se recuerda al recargar y Monac
     assert.equal(await page.evaluate(() => document.documentElement.dataset.contrast ?? "no"), "no");
   });
 });
+
+test("fondo del lienzo: griego y azteca desde la paleta, se mueven con el lienzo y se recuerdan", async () => {
+  await withApp(async ({ page, act }) => {
+    await page.evaluate(() => localStorage.removeItem("kern.backdrop"));
+    await act("Fondo del lienzo: Griego");
+    const bg = () => page.evaluate(() => { const v = document.getElementById("viewport"); return { img: v.style.backgroundImage, size: v.style.backgroundSize, pos: v.style.backgroundPosition, kind: v.dataset.backdrop }; });
+    let b = await bg();
+    assert.equal(b.kind, "griego"); assert.match(b.img, /data:image\/svg\+xml/); assert.equal(b.size, "48px 48px");
+    await page.evaluate(() => window.kern.canvas.set(100, 50, 0.5));
+    b = await bg();
+    assert.equal(b.size, "24px 24px"); assert.equal(b.pos, "100px 50px");
+    await act("Fondo del lienzo: Azteca");
+    assert.equal((await bg()).kind, "azteca");
+    await page.reload(); await page.waitForFunction(() => window.kern);
+    assert.equal((await bg()).kind, "azteca", "se recuerda al recargar");
+    await act("Fondo del lienzo: Puntos");
+    b = await bg();
+    assert.equal(b.kind, "puntos"); assert.equal(b.img, "");
+  });
+});

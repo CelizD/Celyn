@@ -1,5 +1,6 @@
 import type { Action } from "./palette";
 import type { Panel } from "./panel";
+import { BACKDROPS, getBackdrop, setBackdrop } from "./backdrop";
 import { getTheme, toggleTheme, onTheme, getContrast, setContrast } from "./theme";
 import { icon } from "./icons";
 
@@ -103,6 +104,7 @@ export function initSidebar(d: Deps) {
       ["memory", /^Memoria compartida/], ["bell", /^Configurar webhook de Slack/], ["bell", /^Configurar webhook de Discord/],
     ];
     for (const [ico, re] of settings) { const a = acts.find((x) => re.test(x.label)); if (a) scroll.append(item(ico, a.label.replace("…", ""), run(a))); }
+    scroll.append(item("layout", `Fondo: ${BACKDROPS.find((b) => b.id === getBackdrop())!.label} (cambiar)`, () => { const i = BACKDROPS.findIndex((b) => b.id === getBackdrop()); setBackdrop(BACKDROPS[(i + 1) % BACKDROPS.length].id); render(); }));
     scroll.append(item("eye", getContrast() ? "Quitar el alto contraste" : "Activar alto contraste", () => { setContrast(!getContrast()); }));
     scroll.append(item(getTheme() === "dark" ? "sun" : "moon", getTheme() === "dark" ? "Cambiar a tema claro" : "Cambiar a tema oscuro", () => { toggleTheme(); }));
   }
