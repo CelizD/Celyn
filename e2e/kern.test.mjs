@@ -1234,6 +1234,12 @@ test("fondo del lienzo: griego y azteca desde la paleta, se mueven con el lienzo
     assert.equal((await bg()).kind, "azteca");
     await page.reload(); await page.waitForFunction(() => window.kern);
     assert.equal((await bg()).kind, "azteca", "se recuerda al recargar");
+    // cada motivo con figuras genera un mosaico de 96 px y no rompe nada
+    for (const [label, kind] of [["Azteca (sol)", "sol"], ["Azteca (pirámides)", "piramides"], ["Azteca (serpiente)", "serpiente"], ["Griego (columnas)", "columnas"], ["Maya (números)", "maya"]]) {
+      await act("Fondo del lienzo: " + label);
+      b = await bg();
+      assert.equal(b.kind, kind); assert.match(b.img, /data:image\/svg\+xml/); assert.equal(b.size, "96px 96px");
+    }
     await act("Fondo del lienzo: Puntos");
     b = await bg();
     assert.equal(b.kind, "puntos"); assert.equal(b.img, "");

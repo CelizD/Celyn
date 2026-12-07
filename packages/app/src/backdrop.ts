@@ -1,26 +1,64 @@
-// Fondo decorativo del lienzo: puntos (por defecto), greca griega, escalonado azteca o liso.
+// Fondo decorativo del lienzo: puntos (por defecto), motivos griegos, aztecas y mayas, o liso.
 // Se dibuja como mosaico SVG y se mueve y escala con el lienzo.
 import { cssVar, onTheme } from "./theme";
 import type { Canvas } from "./canvas";
 
-export type Backdrop = "puntos" | "griego" | "azteca" | "ninguno";
+const f = (n: number) => n.toFixed(1);
+const SW = 2.5;
+const line = (c: string, d: string, w = SW) => `<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linejoin="miter" stroke-linecap="square"/>`;
+const ring = (c: string, x: number, y: number, r: number, w = SW) => `<circle cx="${x}" cy="${y}" r="${r}" fill="none" stroke="${c}" stroke-width="${w}"/>`;
+const dotc = (c: string, x: number, y: number, r: number) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${c}"/>`;
+const rectc = (c: string, x: number, y: number, w: number, h: number, rx = 0, fill = false) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx}" ${fill ? `fill="${c}"` : `fill="none" stroke="${c}" stroke-width="${SW}"`}/>`;
+
+/** Cada dibujo ocupa un mosaico cuadrado que encaja con sus vecinos */
+const SHAPES = {
+  // espiral cuadrada de la greca (meandro): cada mosaico es una llave, y juntas forman la cenefa clásica
+  griego: { tile: 48, draw: (c: string) => line(c, "M4 44V4H44V36H12V12H36V28H20V20", 3) },
+  // columnas jónicas: capitel con volutas, fuste acanalado y base
+  columnas: { tile: 96, draw: (c: string) =>
+    ring(c, 36, 20, 5) + ring(c, 60, 20, 5) + rectc(c, 30, 26, 36, 5) + rectc(c, 34, 31, 28, 44) +
+    [41, 48, 55].map((x) => line(c, `M${x} 35V71`, 1.5)).join("") + rectc(c, 30, 75, 36, 5) + rectc(c, 26, 80, 44, 5) },
+  // rombos escalonados (xicalcoliuhqui)
+  azteca: { tile: 48, draw: (c: string) => line(c, "M0 24H8V16H16V8H24V0M24 0H32V8H40V16H48V24M0 24H8V32H16V40H24V48M24 48H32V40H40V32H48V24", 3) + rectc(c, 21, 21, 6, 6, 0, true) },
+  // piedra del sol: disco central, anillo y dieciséis rayos largos y cortos
+  sol: { tile: 96, draw: (c: string) => {
+    const rays = Array.from({ length: 16 }, (_, i) => {
+      const a = (i * Math.PI) / 8, r2 = i % 2 === 0 ? 38 : 31, w = i % 2 === 0 ? 0.16 : 0.12;
+      const p = (r: number, da: number) => `${f(48 + Math.cos(a + da) * r)} ${f(48 + Math.sin(a + da) * r)}`;
+      return `M${p(22, -w)}L${p(r2, 0)}L${p(22, w)}Z`;
+    }).join("");
+    return dotc(c, 48, 48, 9) + ring(c, 48, 48, 16) + line(c, rays, 2);
+  } },
+  // templo escalonado con un sol encima
+  piramides: { tile: 96, draw: (c: string) => {
+    const ticks = Array.from({ length: 8 }, (_, i) => { const a = (i * Math.PI) / 4; return `M${f(48 + Math.cos(a) * 9)} ${f(16 + Math.sin(a) * 9)}L${f(48 + Math.cos(a) * 13)} ${f(16 + Math.sin(a) * 13)}`; }).join("");
+    return line(c, "M10 86H86M18 86V74H78V86M26 74V62H70V74M34 62V50H62V62M42 50V38H54V50") + ring(c, 48, 16, 5) + line(c, ticks, 1.5);
+  } },
+  // serpiente emplumada: cuerpo ondulado con plumas en las crestas, cabeza con ojo y lengua bífida
+  serpiente: { tile: 96, draw: (c: string) =>
+    [0, 48].map((y) =>
+      line(c, `M0 ${36 + y}Q11 ${14 + y} 22 ${36 + y}T44 ${36 + y}T62 ${36 + y}`, 4.5) +
+      line(c, `M11 ${22 + y}V${14 + y}M33 ${50 + y}V${58 + y}`, 2) +
+      `<path d="M60 ${28 + y}L84 ${36 + y}L60 ${44 + y}Z" fill="${c}"/>` +
+      line(c, `M84 ${36 + y}H90M90 ${36 + y}L94 ${33 + y}M90 ${36 + y}L94 ${39 + y}`, 1.5) +
+      dotc(cssVar("--bg") || "#fff", 69, 36 + y, 1.6)).join("") },
+  // numeral maya trece: tres puntos y dos barras
+  maya: { tile: 96, draw: (c: string) => [34, 48, 62].map((x) => dotc(c, x, 24, 4.5)).join("") + rectc(c, 24, 38, 48, 10, 5, true) + rectc(c, 24, 54, 48, 10, 5, true) + line(c, "M8 78H88", 1.5) },
+} as const;
+
+export type Backdrop = "puntos" | keyof typeof SHAPES | "ninguno";
 export const BACKDROPS: { id: Backdrop; label: string }[] = [
-  { id: "puntos", label: "Puntos" }, { id: "griego", label: "Griego (greca)" }, { id: "azteca", label: "Azteca (escalonado)" }, { id: "ninguno", label: "Liso" },
+  { id: "puntos", label: "Puntos" },
+  { id: "griego", label: "Griego (greca)" }, { id: "columnas", label: "Griego (columnas)" },
+  { id: "azteca", label: "Azteca (escalonado)" }, { id: "sol", label: "Azteca (sol)" }, { id: "piramides", label: "Azteca (pirámides)" }, { id: "serpiente", label: "Azteca (serpiente)" },
+  { id: "maya", label: "Maya (números)" },
+  { id: "ninguno", label: "Liso" },
 ];
 const KEY = "kern.backdrop";
-const TILE = 48;
-
-/** Cada dibujo ocupa un mosaico de 48×48 que encaja con sus vecinos */
-const SHAPES: Record<"griego" | "azteca", (c: string) => string> = {
-  // espiral cuadrada de la greca (meandro): cada mosaico es una llave, y juntas forman la cenefa clásica
-  griego: (c) => `<path d="M4 44V4H44V36H12V12H36V28H20V20" fill="none" stroke="${c}" stroke-width="3" stroke-linejoin="miter" stroke-linecap="square"/>`,
-  // rombos escalonados (xicalcoliuhqui): cuatro escaleras que se unen con las de los mosaicos vecinos
-  azteca: (c) => `<path d="M0 24H8V16H16V8H24V0M24 0H32V8H40V16H48V24M0 24H8V32H16V40H24V48M24 48H32V40H40V32H48V24" fill="none" stroke="${c}" stroke-width="3" stroke-linejoin="miter"/><rect x="21" y="21" width="6" height="6" fill="${c}"/>`,
-};
 
 export const getBackdrop = (): Backdrop => {
   const v = localStorage.getItem(KEY);
-  return v === "griego" || v === "azteca" || v === "ninguno" ? v : "puntos";
+  return BACKDROPS.some((b) => b.id === v) ? (v as Backdrop) : "puntos";
 };
 
 let canvasRef: Canvas | null = null;
@@ -32,9 +70,10 @@ const paint = () => {
   if (kind === "puntos") { vp.style.backgroundImage = vp.style.backgroundSize = vp.style.backgroundPosition = ""; return; }
   if (kind === "ninguno") { vp.style.backgroundImage = "none"; vp.style.backgroundSize = vp.style.backgroundPosition = ""; return; }
   const color = cssVar("--dot") || "#ccc";
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${TILE}" height="${TILE}" viewBox="0 0 ${TILE} ${TILE}">${SHAPES[kind](color)}</svg>`;
+  const { tile, draw } = SHAPES[kind];
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${tile}" height="${tile}" viewBox="0 0 ${tile} ${tile}">${draw(color)}</svg>`;
   vp.style.backgroundImage = `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
-  const s = TILE * c.zoom;
+  const s = tile * c.zoom;
   vp.style.backgroundSize = `${s}px ${s}px`;
   vp.style.backgroundPosition = `${c.x}px ${c.y}px`;
 };
