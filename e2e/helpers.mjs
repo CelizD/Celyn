@@ -8,12 +8,12 @@ import { chromium } from "playwright";
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
-export async function startDaemon({ port, token = "" }) {
+export async function startDaemon({ port, token = "", env = {} }) {
   if (!fs.existsSync(path.join(ROOT, "packages/app/dist/index.html"))) throw new Error("Falta compilar la interfaz: npm run build");
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "kern-e2e-"));
   const proc = spawn(process.execPath, [path.join(ROOT, "node_modules/tsx/dist/cli.mjs"), path.join(ROOT, "packages/daemon/src/index.ts")], {
     cwd: ROOT, stdio: "ignore",
-    env: { ...process.env, KERN_HOME: home, KERN_PORT: String(port), KERN_HOST: "127.0.0.1", KERN_TOKEN: token },
+    env: { ...process.env, KERN_HOME: home, KERN_PORT: String(port), KERN_HOST: "127.0.0.1", KERN_TOKEN: token, ...env },
   });
   const url = `http://127.0.0.1:${port}`;
   for (let i = 0; i < 80; i++) {

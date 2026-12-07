@@ -5,7 +5,7 @@ import path from "node:path";
 import { KERN_HOME } from "./layouts.js";
 
 // ---------- secretos (solo escritura desde la UI) ----------
-export const SECRET_KEYS = ["github_token", "linear_key", "slack_webhook", "discord_webhook"] as const;
+export const SECRET_KEYS = ["github_token", "gitlab_token", "gitlab_url", "linear_key", "slack_webhook", "discord_webhook"] as const;
 const FILE = path.join(KERN_HOME, "secrets.json");
 
 async function readSecrets(): Promise<Record<string, string>> {
@@ -109,4 +109,78 @@ export async function notify(text: string): Promise<string[]> {
   if (slack) { await post(slack, { text }); sent.push("slack"); }
   if (discord) { await post(discord, { content: text.slice(0, 1900) }); sent.push("discord"); }
   return sent;
+}
+
+// ---------- GitLab (gitlab.com o instancia propia) ----------
+async function gitlabBase() {
+  const u = process.env.KERN_GITLAB_API || (await secret("gitlab_url")) || "https://gitlab.com";
+  return u.replace(/\/+$/, "").replace(/\/api\/v4$/, "");
+}
+async function gitlabToken() {
+  return process.env.GITLAB_TOKEN || (await secret("gitlab_token"));
+}
+
+/** Ruta del proyecto (grupo/sub/nombre) a partir del remoto, si es del host indicado */
+export function parseGitlabProject(remote: string, host: string): string | null {
+  const r = remote.trim().replace(/\.git$/, "");
+  const m = r.match(/^(?:[a-z+]+:\/\/)?(?:[^@/]+@)?([^/:]+)(?::\d+)?[:/](.+)$/i);
+  if (!m || m[1].toLowerCase() !== host.toLowerCase() || !m[2].includes("/")) return null;
+  return m[2];
+}
+
+async function gl<T>(base: string, p: string, token: string): Promise<T> {
+  const r = await fetch(`${base}/api/v4${p}`, { headers: { ...(token ? { "private-token": token } : {}), "user-agent": "kern" }, signal: AbortSignal.timeout(15000) });
+  if (!r.ok) throw new Error(`GitLab ${r.status}: ${(await r.text()).slice(0, 160)}`);
+  return r.json() as Promise<T>;
+}
+
+export function gitlabCi(status: string | undefined): string {
+  if (!status) return "none";
+  if (status === "success") return "success";
+  if (status === "failed" || status === "canceled") return "failure";
+  if (status === "skipped" || status === "manual") return "none";
+  return "pending";
+}
+
+export async function gitlabOverview(o: { repo?: string; cwd?: string }) {
+  const base = await gitlabBase();
+  let project = o.repo?.trim();
+  if (!project) {
+    const cwd = (o.cwd ?? "~").replace(/^~/, os.homedir());
+    const remote = await exec("git", ["remote", "get-url", "origin"], cwd).catch(() => "");
+    project = parseGitlabProject(remote, new URL(base).hostname) ?? "";
+  }
+  if (!project || !project.includes("/")) throw new Error("Indica el proyecto como grupo/proyecto (o una carpeta cuyo remoto sea de tu GitLab)");
+  const token = await gitlabToken();
+  const id = encodeURIComponent(project);
+  const [mrs, issues] = await Promise.all([
+    gl<any[]>(base, `/projects/${id}/merge_requests?state=opened&per_page=15`, token),
+    gl<any[]>(base, `/projects/${id}/issues?state=opened&per_page=30`, token),
+  ]);
+  const prs = await Promise.all(mrs.map(async (m) => {
+    let ci = "none";
+    try { ci = gitlabCi((await gl<any[]>(base, `/projects/${id}/pipelines?sha=${m.sha}&per_page=1`, token))[0]?.status); } catch {}
+    return { number: m.iid, title: m.title, author: m.author?.username, url: m.web_url, draft: !!(m.draft ?? m.work_in_progress), ci };
+  }));
+  return {
+    repo: project, authenticated: !!token, prs,
+    issues: issues.map((i) => ({ number: i.iid, title: i.title, author: i.author?.username, url: i.web_url, labels: i.labels ?? [] })),
+  };
+}
+
+// ---------- Cuentas conectadas ----------
+export async function connections() {
+  const ghTok = await githubToken();
+  const glTok = await gitlabToken();
+  const base = await gitlabBase();
+  const probe = async <T>(f: () => Promise<T>) => { try { return await f(); } catch (e) { return { error: String((e as Error).message).slice(0, 120) } as const; } };
+  const [ghUser, glUser] = await Promise.all([
+    ghTok ? probe(() => gh<any>("/user", ghTok)) : Promise.resolve(null),
+    glTok ? probe(() => gl<any>(base, "/user", glTok)) : Promise.resolve(null),
+  ]);
+  const ok = (u: any, name: string) => (u && !u.error ? { connected: true, user: u[name] } : { connected: false, error: u?.error });
+  return {
+    github: { ...ok(ghUser, "login"), hasToken: !!ghTok, source: process.env.GITHUB_TOKEN ? "variable de entorno" : (await secret("github_token")) ? "Kern" : ghTok ? "gh (CLI)" : "" },
+    gitlab: { ...ok(glUser, "username"), hasToken: !!glTok, host: new URL(base).host, source: process.env.GITLAB_TOKEN ? "variable de entorno" : glTok ? "Kern" : "" },
+  };
 }

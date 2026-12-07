@@ -1,6 +1,7 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import http from "node:http";
 import { startDaemon, openApp, tempRepo, waitTerm, termText } from "./helpers.mjs";
 
 let d;
@@ -141,4 +142,49 @@ test("seguridad: con token todo exige autenticación y los secretos no se devuel
     const audit = await (await fetch(s.url + "/api/audit", { headers: h })).json();
     assert.ok(audit.events.some((e) => e.event === "auth.fail"));
   } finally { s.stop(); }
+});
+
+test("cuentas: conectar GitHub y GitLab (servidores simulados) y ver PRs/MRs con su CI", async () => {
+  const seen = { gitlabToken: "", githubAuth: "" };
+  const mock = http.createServer((req, res) => {
+    const j = (o) => { res.writeHead(200, { "content-type": "application/json" }); res.end(JSON.stringify(o)); };
+    const u = req.url;
+    if (u.startsWith("/api/v4")) {
+      seen.gitlabToken = req.headers["private-token"] ?? "";
+      if (u === "/api/v4/user") return j({ username: "dani-gl" });
+      if (u.includes("/merge_requests")) return j([{ iid: 5, title: "MR uno", author: { username: "x" }, web_url: "http://x/mr/5", draft: false, sha: "s1" }]);
+      if (u.includes("/pipelines?sha=s1")) return j([{ status: "failed" }]);
+      if (u.includes("/issues")) return j([{ iid: 2, title: "Issue dos", author: { username: "y" }, web_url: "http://x/i/2", labels: ["bug"] }]);
+    } else {
+      seen.githubAuth = req.headers.authorization ?? "";
+      if (u === "/user") return j({ login: "octo-gh" });
+    }
+    res.writeHead(404); res.end("{}");
+  });
+  await new Promise((r) => mock.listen(7820, r));
+  const s = await startDaemon({ port: 7812, env: { KERN_GITHUB_API: "http://127.0.0.1:7820", KERN_GITLAB_API: "http://127.0.0.1:7820", GITHUB_TOKEN: "", GITLAB_TOKEN: "" } });
+  const put = (key, value) => fetch(s.url + "/api/secrets", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ key, value }) });
+  try {
+    let c = await (await fetch(s.url + "/api/connections")).json();
+    assert.equal(c.gitlab.connected, false);
+    await put("gitlab_token", "glpat-test");
+    await put("github_token", "ghp-test");
+    c = await (await fetch(s.url + "/api/connections")).json();
+    assert.equal(c.gitlab.user, "dani-gl"); assert.equal(c.github.user, "octo-gh");
+    assert.equal(seen.gitlabToken, "glpat-test"); assert.equal(seen.githubAuth, "Bearer ghp-test");
+    const g = await (await fetch(s.url + "/api/gitlab?repo=" + encodeURIComponent("grp/proj"))).json();
+    assert.equal(g.prs[0].title, "MR uno"); assert.equal(g.prs[0].ci, "failure"); assert.deepEqual(g.issues[0].labels, ["bug"]);
+    // la UI muestra las cuentas conectadas sin revelar tokens
+    const app = await openApp(s.url);
+    try {
+      await app.act("Conectar cuentas");
+      await app.page.waitForFunction(() => document.body.innerText.includes("conectado como dani-gl") && document.body.innerText.includes("conectado como octo-gh"));
+      assert.ok(!(await app.page.evaluate(() => document.body.innerText)).includes("glpat-test"));
+      await app.act("Nuevo panel de GitLab");
+      await app.page.fill(".panel:last-child .in", "grp/proj");
+      await app.page.keyboard.press("Enter");
+      await app.page.waitForFunction(() => document.body.innerText.includes("Merge requests (1)") && document.body.innerText.includes("🔴 #5"));
+      assert.deepEqual(app.errors, []);
+    } finally { await app.browser.close(); }
+  } finally { s.stop(); mock.close(); }
 });

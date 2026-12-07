@@ -11,7 +11,7 @@ import { createHttp } from "./panels/http";
 import { createSql } from "./panels/sql";
 import { createDocker } from "./panels/docker";
 import { createBrowser } from "./panels/browser";
-import { createGithub, createLinear } from "./panels/lists";
+import { createGithub, createGitlab, createLinear, createAccounts } from "./panels/lists";
 import { createAgent, lastAgents, pollAgents } from "./panels/agent";
 import { socket } from "./ws";
 import { clientId, uid, saveLayout, loadLayout, listLayouts, type Layout, type PanelState, type PanelType } from "./state";
@@ -71,6 +71,8 @@ function addPanel(st: PanelState) {
     st.type === "notes" ? createNotes(st.props, persist) :
     pluginPanels.has(st.type) ? pluginPanels.get(st.type)!(st.props, { persist }) :
     st.type === "github" ? createGithub(st.props, persist) :
+    st.type === "gitlab" ? createGitlab(st.props, persist) :
+    st.type === "accounts" ? createAccounts(toast) :
     st.type === "linear" ? createLinear(st.props, persist) :
     st.type === "http" ? createHttp(st.props, persist) :
     st.type === "sql" ? createSql(st.props, persist) :
@@ -183,6 +185,8 @@ async function actions(q: string): Promise<Action[]> {
     ...lastAgents.map((a) => ({ label: `Enviar contexto del panel activo a: ${a.name}`, run: () => sendContext(a.id) })),
     { label: "Nuevo panel de GitHub (PRs, issues, CI)", run: () => newPanel("github", {}, "github") },
     { label: "Nuevo panel de Linear", run: () => newPanel("linear", {}, "linear") },
+    { label: "Conectar cuentas (GitHub y GitLab)…", run: () => newPanel("accounts", {}, "cuentas") },
+    { label: "Nuevo panel de GitLab (MRs, issues, pipelines)", run: () => newPanel("gitlab", {}, "gitlab") },
     { label: "Configurar token de GitHub…", run: () => setSecret("github_token", "Token de GitHub (permiso de lectura de repos)") },
     { label: "Configurar clave de Linear…", run: () => setSecret("linear_key", "API key de Linear") },
     { label: "Configurar webhook de Slack…", run: () => setSecret("slack_webhook", "URL del webhook entrante de Slack") },

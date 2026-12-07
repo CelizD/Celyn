@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { ciState, parseRepo } from "./integrations.js";
+import { ciState, parseRepo, parseGitlabProject, gitlabCi } from "./integrations.js";
 
 describe("integrations", () => {
   it("parseRepo", () => {
@@ -13,5 +13,17 @@ describe("integrations", () => {
     expect(ciState("none", [{ status: "completed", conclusion: "success" }, { status: "in_progress", conclusion: null }])).toBe("pending");
     expect(ciState("success", [{ status: "completed", conclusion: "failure" }])).toBe("failure");
     expect(ciState("failure", [])).toBe("failure");
+  });
+  it("parseGitlabProject", () => {
+    expect(parseGitlabProject("https://gitlab.com/grp/sub/proj.git\n", "gitlab.com")).toBe("grp/sub/proj");
+    expect(parseGitlabProject("git@gitlab.com:grp/proj.git", "gitlab.com")).toBe("grp/proj");
+    expect(parseGitlabProject("git@git.empresa.com:eq/app.git", "git.empresa.com")).toBe("eq/app");
+    expect(parseGitlabProject("https://github.com/a/b.git", "gitlab.com")).toBeNull();
+  });
+  it("gitlabCi", () => {
+    expect(gitlabCi("success")).toBe("success");
+    expect(gitlabCi("failed")).toBe("failure");
+    expect(gitlabCi("running")).toBe("pending");
+    expect(gitlabCi(undefined)).toBe("none");
   });
 });

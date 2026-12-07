@@ -119,7 +119,7 @@ Desde la paleta (`Ctrl+K`):
   ```
 - Los tokens se guardan en `~/.kern/secrets.json` (permiso 600 en Linux/Mac) y **nunca se devuelven a la interfaz**; solo se puede sobrescribirlos o borrarlos. En Windows el archivo queda con los permisos de tu carpeta de usuario. Al escribir un token en el diálogo se ve en pantalla.
 - Variables para GitHub Enterprise o pruebas: `KERN_GITHUB_API`, `KERN_LINEAR_API`.
-- Sin hacer: Notion y GitLab.
+- Sin hacer: Notion.
 
 ## Pruebas
 - `npm run check` — tipos, tests del daemon y compilación.
@@ -130,3 +130,11 @@ Desde la paleta (`Ctrl+K`):
 - Icono propio (dos paneles con el "kern" entre ellos) para el instalador, la ventana y la pestaña del navegador.
 - Pantalla de bienvenida con los atajos cuando el lienzo está vacío; desaparece al crear el primer panel.
 - Al cargar un layout, el foco queda en el último panel (puedes teclear en la terminal sin hacer clic).
+
+## Conectar tu cuenta de GitHub y GitLab
+Paleta (`Ctrl+K`) → **Conectar cuentas (GitHub y GitLab)…**: un panel que muestra con qué usuario estás conectado en cada servicio (se comprueba contra su API), con botones para conectar, cambiar o desconectar el token.
+- **GitHub**: token personal (github.com/settings/tokens). Si no hay token, usa la variable `GITHUB_TOKEN` o tu sesión de `gh`.
+- **GitLab**: token de acceso personal con scope `read_api`. Sirve también para **instancias propias** (la app pide la dirección, p. ej. `https://git.empresa.com`). Variable alternativa: `GITLAB_TOKEN`.
+- Paneles **GitHub** y **GitLab** (paleta): PRs/MRs abiertos con el estado de CI (🟢🔴🟡) e issues; escribe `dueño/repo`, `grupo/proyecto` o una carpeta cuyo remoto sea de ese servicio.
+- Cada persona conecta su propia cuenta en su propio equipo; los tokens no se envían a ningún sitio salvo a GitHub/GitLab.
+- No es un "Iniciar sesión con GitHub" (OAuth): eso exige registrar una aplicación y, para GitLab, un servidor de callback. Con tokens personales todo funciona sin cuentas ni servidores de pago.

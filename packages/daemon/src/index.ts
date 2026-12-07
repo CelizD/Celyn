@@ -9,7 +9,7 @@ import { saveLayout, loadLayout, listLayouts, KERN_HOME } from "./layouts.js";
 import { AgentManager, ROLES, MEMORY_FILE, run } from "./agents.js";
 import { httpRequest, dockerPs, dockerLogs, dockerAction, sqlQuery, loadHooks, HOOKS_FILE } from "./tools.js";
 import YAML from "yaml";
-import { secretNames, setSecret, githubOverview, linearIssues, notify } from "./integrations.js";
+import { secretNames, setSecret, githubOverview, gitlabOverview, connections, linearIssues, notify } from "./integrations.js";
 import { TOKEN, HOST, authed, setCookie, audit, readAudit, AUDIT_FILE, APP_DIST, serveStatic, listPlugins, servePlugin, PLUGINS_DIR } from "./security.js";
 
 const PORT = Number(process.env.KERN_PORT ?? 7777);
@@ -109,6 +109,10 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === "/api/github") {
       try { return send(200, await githubOverview({ repo: url.searchParams.get("repo") ?? "", cwd: url.searchParams.get("cwd") ?? "" })); } catch (e) { return send(400, { error: String((e as Error).message) }); }
     }
+    if (url.pathname === "/api/gitlab") {
+      try { return send(200, await gitlabOverview({ repo: url.searchParams.get("repo") ?? "", cwd: url.searchParams.get("cwd") ?? "" })); } catch (e) { return send(400, { error: String((e as Error).message) }); }
+    }
+    if (url.pathname === "/api/connections") return send(200, await connections());
     if (url.pathname === "/api/linear") {
       try { return send(200, await linearIssues()); } catch (e) { return send(400, { error: String((e as Error).message) }); }
     }
