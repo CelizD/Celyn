@@ -201,9 +201,11 @@ Todo se crea desde la paleta (`Ctrl+K`) o el menú lateral.
 - **Historial a Markdown**: el botón `.md` del panel Historial exporta la sesión lista para pegar en una incidencia (con los secretos ya tachados).
 - **Visita guiada** la primera vez (paleta → «Ver la visita guiada» para repetirla) y **aviso de conexión** con reintentos si el daemon se cae.
 
+- **Enlaces en la terminal**: `Ctrl`/`Cmd` + clic en una URL o en `ruta:línea:col` (también `ruta(línea,col)`, como escribe `tsc`) de la salida. Las rutas se resuelven desde la carpeta **actual** de la terminal (Linux y macOS; en Windows, la inicial) y se abren en el editor en esa línea. Solo se enlazan archivos que existen.
+- **Revisión de PR y MR**: en los paneles de GitHub y GitLab, un clic en un PR abre su revisión: archivos cambiados con `+`/`−`, diff, comentarios en línea bajo su línea y la conversación. Clic en el número de línea para comentar ahí; botones para comentar, aprobar y (GitHub) pedir cambios. Todo lo que publica pide confirmación y usa tu cuenta conectada; GitLab solo permite aprobar desde aquí.
+
 ## Seguridad en red
 - El daemon rechaza peticiones y WebSockets cuyo `Origin` no sea el propio sitio (una página web ajena no puede usar tu shell) y, sin token y en local, solo atiende al host `localhost`/`127.0.0.1`/`[::1]` (defensa contra *DNS rebinding*). Otros nombres de host se permiten con `KERN_ALLOWED_HOSTS=a.local,b.local`.
 - Tras 10 intentos fallidos de token en un minuto, esa IP queda bloqueada 5 minutos (el propio equipo nunca se bloquea). Los bloqueos y rechazos quedan en `~/.kern/audit.log`.
 - Todas las respuestas llevan `X-Content-Type-Options`, `X-Frame-Options: DENY` y `Referrer-Policy`, y las de `/api/*` no se guardan en caché.
 - Los layouts guardan su versión y los antiguos o dañados se reparan al abrirlos.
-

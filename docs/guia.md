@@ -20,6 +20,8 @@ Escribe `Ctrl+K` (o pulsa el campo grande) y empieza a teclear lo que quieres ha
 |---|---|
 | Un proyecto listo | `Ctrl+K` → **Plantilla: Proyecto web** (pide la carpeta y arranca `npm run dev`) |
 | Revisar y confirmar cambios | Panel **git**: prepara por archivo o por fragmento, escribe el mensaje y pulsa **Confirmar**; ramas, historial y conflictos están ahí mismo |
+| Revisar un PR | Panel **GitHub** o **GitLab**: clic en el PR; clic en un número de línea para comentar |
+| Abrir el archivo de un error de la terminal | `Ctrl` + clic en `src/a.ts:12:5` |
 | Ver errores de tipos y lint | Panel **Problemas**: un clic salta a la línea |
 | Ver qué test falla | Panel **Tests**: **Repetir fallidos** vuelve a lanzar solo esos |
 | Parar un programa de Node a mitad | Panel **Depurador**: clic en el número de línea y **Depurar** |

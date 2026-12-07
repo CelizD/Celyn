@@ -5,8 +5,11 @@ import "@xterm/xterm/css/xterm.css";
 import { socket } from "../ws";
 import { onTheme, xtermTheme } from "../theme";
 import type { PanelContent } from "../panel";
+import { findLinks } from "../termlinks";
 
-export function createTerminal(id: string, cwd?: string, run?: string, envFile?: string): PanelContent {
+export interface TerminalHooks { openAt?: (path: string, line: number, col: number) => void; toast?: (m: string) => void }
+
+export function createTerminal(id: string, cwd?: string, run?: string, envFile?: string, hooks: TerminalHooks = {}): PanelContent {
   const el = document.createElement("div");
   el.style.cssText = "width:100%;height:100%";
   const term = new Terminal({ fontFamily: "ui-monospace, Menlo, monospace", fontSize: 13, theme: xtermTheme(), cursorBlink: true });
@@ -15,6 +18,28 @@ export function createTerminal(id: string, cwd?: string, run?: string, envFile?:
   const ser = new SerializeAddon();
   term.loadAddon(fit); term.loadAddon(ser);
   term.open(el);
+
+  // Ctrl/Cmd + clic en una URL o en «ruta:línea:col» de la salida: abre el navegador o el editor en esa línea
+  term.registerLinkProvider({
+    provideLinks(y, cb) {
+      const text = term.buffer.active.getLine(y - 1)?.translateToString(true) ?? "";
+      const hits = findLinks(text);
+      cb(hits.length ? hits.map((h) => ({
+        range: { start: { x: h.start + 1, y }, end: { x: h.end, y } },
+        text: h.text,
+        decorations: { underline: true, pointerCursor: true },
+        activate: async (ev: MouseEvent) => {
+          if (!(ev.ctrlKey || ev.metaKey)) { hooks.toast?.("Mantén Ctrl (o Cmd) y haz clic para abrir el enlace"); return; }
+          if (h.kind === "url") { window.open(h.text, "_blank", "noopener"); return; }
+          try {
+            const j = await (await fetch(`/api/terminal/resolve?id=${encodeURIComponent(id)}&path=${encodeURIComponent(h.path!)}`)).json();
+            if (j.path) hooks.openAt?.(j.path, h.line ?? 1, h.col ?? 1);
+            else hooks.toast?.(`No encontré «${h.path}» desde la carpeta de esta terminal`);
+          } catch { hooks.toast?.("No se pudo resolver la ruta"); }
+        },
+      })) : undefined);
+    },
+  });
 
   let ran = false;
   const start = () => {

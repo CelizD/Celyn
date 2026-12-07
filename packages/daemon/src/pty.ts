@@ -24,6 +24,7 @@ export interface Session {
   id: string;
   proc: pty.IPty;
   buffer: string;
+  cwd: string;
   exited: boolean;
   listeners: Set<(ev: { type: "output"; data: string } | { type: "exit"; code: number }) => void>;
 }
@@ -43,7 +44,7 @@ export class PtyManager {
       cwd: cwd || os.homedir(),
       env: { ...(process.env as Record<string, string>), ...env },
     });
-    const s: Session = { id, proc, buffer: "", exited: false, listeners: new Set() };
+    const s: Session = { id, proc, buffer: "", cwd: cwd || os.homedir(), exited: false, listeners: new Set() };
     const rec = this.opts.history === false ? null : makeRecorder(id);
     proc.onData((data) => {
       rec?.write(data);

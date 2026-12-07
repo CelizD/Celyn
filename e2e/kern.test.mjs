@@ -938,3 +938,40 @@ test("revisión de PR: archivos, diff con comentarios, comentar una línea y apr
     } finally { await app.browser.close(); }
   } finally { s2.stop(); fake.close(); }
 });
+
+test("enlaces en la terminal: Ctrl+clic en ruta:línea:col abre el editor en esa línea", async () => {
+  const dir = fs.mkdtempSync(`${os.tmpdir()}/kern-tlink-`);
+  fs.mkdirSync(`${dir}/src`);
+  fs.writeFileSync(`${dir}/src/x.ts`, "uno\ndos\ntres\ncuatro\n");
+  await withApp(async ({ page }) => {
+    await page.evaluate((cwd) => window.kern.newPanel("terminal", { cwd }, "t"), dir);
+    await page.waitForSelector(".xterm");
+    await page.waitForTimeout(800);
+    await page.keyboard.type("echo FALLO en src/x.ts:3:2 y mira https://example.com/doc. fin");
+    await page.keyboard.press("Enter");
+    await waitTerm(page, /FALLO en src\/x\.ts:3:2/);
+    // centro del texto «src/x.ts:3:2» en la fila de salida
+    const spot = async (needle) => page.evaluate((needle) => {
+      const rows = [...document.querySelectorAll(".xterm-rows > div")].filter((r) => r.textContent.startsWith("FALLO"));
+      for (const row of rows) {
+        const w = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
+        for (let n = w.nextNode(); n; n = w.nextNode()) {
+          const i = n.textContent.indexOf(needle);
+          if (i >= 0) { const r = document.createRange(); r.setStart(n, i + 2); r.setEnd(n, i + 3); const b = r.getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; }
+        }
+      }
+      return null;
+    }, needle);
+    const p = await spot("src/x.ts:3:2");
+    assert.ok(p, "se encuentra el texto en pantalla");
+    await page.mouse.move(p.x, p.y);
+    await page.waitForTimeout(250);
+    await page.keyboard.down("Control"); await page.mouse.click(p.x, p.y); await page.keyboard.up("Control");
+    await page.waitForFunction(() => [...document.querySelectorAll(".panel .name")].some((e) => e.textContent === "x.ts"), null, { timeout: 8000 });
+    const pos = await page.evaluate(() => { const e = [...window.kern.panels.values()].find((p) => p.state.type === "editor"); return { line: e.state.props.line, column: e.state.props.column, path: e.state.props.path }; });
+    assert.deepEqual(pos, { line: 3, column: 2, path: `${dir}/src/x.ts` });
+    // sin Ctrl solo avisa
+    await page.mouse.click(p.x, p.y);
+    await page.waitForFunction(() => /Mantén Ctrl/.test(document.querySelector("#toasts")?.textContent ?? ""));
+  });
+});

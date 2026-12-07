@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { execFile } from "node:child_process";
 import * as gitops from "./gitops.js";
+import { liveCwd, resolveTerminalPath } from "./termlinks.js";
 import { reviewDetail, postComment, submitReview, withHeader } from "./reviews.js";
 import { startDebug, debugState, debugCommand, stopAllDebug } from "./debugger.js";
 import { runProblems, runTests, findTodos, runAudit, formatFile } from "./diagnostics.js";
@@ -237,6 +238,14 @@ const server = http.createServer(async (req, res) => {
         if (op === "cmd") return send(200, await debugCommand(String(b.id ?? ""), String(b.action ?? ""), b));
         return send(404, { error: "operación de depuración desconocida" });
       } catch (e) { return send(400, { error: String((e as Error).message) }); }
+    }
+    if (url.pathname === "/api/terminal/resolve") {
+      const s = manager.get(String(url.searchParams.get("id") ?? ""));
+      if (!s) return send(404, { error: "La sesión ya no existe" });
+      const bases = [await liveCwd(s.proc.pid, s.cwd)];
+      if (s.cwd && !bases.includes(s.cwd)) bases.push(s.cwd);
+      const found = await resolveTerminalPath(bases, String(url.searchParams.get("path") ?? ""));
+      return send(200, { path: found });
     }
     if (url.pathname === "/api/problems" && req.method === "POST") {
       try { const b = await body(req); audit("problems", { cwd: b.cwd }, ip); return send(200, await runProblems(String(b.cwd ?? "~"))); }

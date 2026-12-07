@@ -1,9 +1,9 @@
 import type { PanelContent } from "../panel";
-import { createTerminal } from "./terminal";
+import { createTerminal, type TerminalHooks } from "./terminal";
 import { icon, withIcon, dot } from "../icons";
 
 /** Un panel de terminal con pestañas y vista dividida. La primera pestaña usa el id del panel (compatible con layouts antiguos). */
-export function createTerminalGroup(panelId: string, props: Record<string, any>, onChange: () => void): PanelContent {
+export function createTerminalGroup(panelId: string, props: Record<string, any>, onChange: () => void, hooks: TerminalHooks = {}): PanelContent {
   const tabsKey = (n: number) => (n === 0 ? panelId : `${panelId}-t${n}`);
   // props.tabs: números de pestaña vivos (0 = la original)
   if (!Array.isArray(props.tabs) || !props.tabs.length) props.tabs = [0];
@@ -20,7 +20,7 @@ export function createTerminalGroup(panelId: string, props: Record<string, any>,
     const box = document.createElement("div");
     box.style.cssText = "flex:1;min-width:0;min-height:0;position:relative";
     box.dataset.tab = String(n);
-    const c = createTerminal(tabsKey(n), props.cwd, n === 0 ? props.run : undefined, props.envFile);
+    const c = createTerminal(tabsKey(n), props.cwd, n === 0 ? props.run : undefined, props.envFile, hooks);
     box.append(c.el);
     body.append(box);
     terms.set(n, { c, box });

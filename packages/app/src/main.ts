@@ -97,7 +97,7 @@ function addPanel(st: PanelState) {
     onClose: (pp) => { pp.content?.dispose?.(true); pp.el.remove(); panels.delete(pp.state.id); links.removePanel(pp.state.id); persist(); },
   });
   const c =
-    st.type === "terminal" ? createTerminalGroup(st.id, st.props, persist) :
+    st.type === "terminal" ? createTerminalGroup(st.id, st.props, persist, { openAt: (path, line, column) => newPanel("editor", { path, line, column }, path.split(/[\\/]/).pop()), toast }) :
     st.type === "notes" ? createNotes(st.props, persist) :
     pluginPanels.has(st.type) ? pluginPanels.get(st.type)!(st.props, { persist }) :
     st.type === "github" ? createGithub(st.props, persist, openReview) :
