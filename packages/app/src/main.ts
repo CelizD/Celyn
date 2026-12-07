@@ -7,8 +7,11 @@ import { createEditor } from "./panels/editor";
 import { createGit } from "./panels/git";
 import { createZone } from "./panels/zone";
 import { Minimap } from "./minimap";
+import { createAgent, lastAgents, pollAgents } from "./panels/agent";
+import { socket } from "./ws";
 import { uid, saveLayout, loadLayout, listLayouts, type Layout, type PanelState, type PanelType } from "./state";
 
+const socketSend = (o: unknown) => socket.send(o);
 const canvas = new Canvas();
 const panels = new Map<string, Panel>();
 let currentLayout = localStorage.getItem("kern.layout") ?? "default";
@@ -49,6 +52,7 @@ function addPanel(st: PanelState) {
   const c =
     st.type === "terminal" ? createTerminal(st.id) :
     st.type === "notes" ? createNotes(st.props, persist) :
+    st.type === "agent" ? createAgent(st.props, (t) => { p.setTitle(t); }, () => { p.content?.dispose?.(); p.el.remove(); panels.delete(st.id); persist(); }) :
     st.type === "git" ? createGit(st.props, persist) :
     st.type === "zone" ? createZone() :
     createEditor(st.props, persist, (t) => { p.setTitle(t); persist(); });
@@ -59,7 +63,7 @@ function addPanel(st: PanelState) {
 }
 
 function newPanel(type: PanelType, props: Record<string, any> = {}, title?: string) {
-  const w = type === "terminal" ? 640 : type === "zone" ? 900 : 480, h = type === "terminal" ? 400 : type === "zone" ? 600 : 360;
+  const w = type === "terminal" || type === "agent" ? 640 : type === "zone" ? 900 : 480, h = type === "terminal" || type === "agent" ? 440 : type === "zone" ? 600 : 360;
   const c = canvas.toWorld(window.innerWidth / 2, window.innerHeight / 2);
   const off = panels.size * 24;
   const p = addPanel({ id: uid(), type, x: c.x - w / 2 + off, y: c.y - h / 2 + off, w, h, title: title ?? type, props });
@@ -83,11 +87,57 @@ async function switchLayout(name: string) {
   else await applyLayout({ panels: [], view: { x: 0, y: 0, zoom: 1 } });
 }
 
+// ---- agents ----
+const focusedPanel = () => {
+  const el = document.querySelector<HTMLElement>(".panel.focused");
+  return el ? panels.get(el.dataset.id!) : undefined;
+};
+
+async function launchAgent(opts?: { count?: number }) {
+  const meta = await (await fetch("/api/agents")).json();
+  const repo = prompt("Ruta del repositorio git", localStorage.getItem("kern.repo") ?? "~/");
+  if (!repo) return;
+  localStorage.setItem("kern.repo", repo);
+  const role = prompt(`Rol (${meta.roles.join(", ")})`, "implementacion");
+  if (role === null) return;
+  const preset = prompt("Agente: claude, codex, aider o un comando propio ($KERN_PROMPT contiene la tarea)", "claude");
+  if (preset === null) return;
+  const cmd = ({ claude: 'claude "$KERN_PROMPT"', codex: 'codex "$KERN_PROMPT"', aider: 'aider --message "$KERN_PROMPT"' } as Record<string, string>)[preset] ?? preset;
+  const task = prompt("Tarea para el agente", "");
+  if (task === null) return;
+  const n = opts?.count ?? 1;
+  for (let i = 0; i < n; i++) {
+    const id = uid();
+    const r = await fetch("/api/agents", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id, repo, role, command: cmd, prompt: task }) });
+    const j = await r.json();
+    if (!r.ok) { alert(j.error); return; }
+    const c = canvas.toWorld(window.innerWidth / 2, window.innerHeight / 2);
+    const p = addPanel({ id, type: "agent", x: c.x - 320 + i * 40, y: c.y - 220 + i * 40, w: 640, h: 440, title: j.name, props: { agentId: id, name: j.name, role: j.role, repo: j.repo, worktree: j.worktree } });
+    p.focus();
+  }
+  persist();
+  pollAgents();
+}
+
+async function sendContext(agentId: string) {
+  const p = focusedPanel();
+  if (!p || p.state.type === "agent") { alert("Enfoca antes un panel que no sea el agente (editor, terminal o nota)."); return; }
+  let ctx = `[Contexto Kern] Panel activo: ${p.state.title} (${p.state.type}).`;
+  if (p.state.props.path) ctx += ` Archivo: ${p.state.props.path}.`;
+  const t = (p.content?.searchText?.() ?? "").trim();
+  if (t) ctx += `\n${t.split("\n").slice(-30).join("\n").slice(-2000)}`;
+  socketSend({ type: "input", id: agentId, data: ctx.replace(/\\n/g, "\n") });
+}
+
 async function actions(q: string): Promise<Action[]> {
   const base: Action[] = [
     { label: "Nueva terminal", run: () => newPanel("terminal") },
     { label: "Nueva nota", run: () => newPanel("notes") },
     { label: "Nuevo editor", run: () => newPanel("editor") },
+    { label: "Lanzar agente…", run: () => launchAgent() },
+    { label: "Lanzar varios agentes en paralelo…", run: () => { const n = Number(prompt("¿Cuántos?", "3")); if (n > 0) launchAgent({ count: Math.min(n, 8) }); } },
+    { label: "Memoria compartida de agentes", run: async () => { const meta = await (await fetch("/api/agents")).json(); newPanel("editor", { path: meta.memory }, "memoria.md"); } },
+    ...lastAgents.map((a) => ({ label: `Enviar contexto del panel activo a: ${a.name}`, run: () => sendContext(a.id) })),
     { label: "Nuevo panel de git", run: () => newPanel("git", { cwd: "~" }, "git") },
     { label: "Nueva zona", run: () => { const n = prompt("Nombre de la zona", "zona"); if (n) newPanel("zone", {}, n); } },
     { label: "Modo focus (alternar)", hint: bindingLabel("focus"), run: toggleFocus },

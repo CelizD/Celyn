@@ -6,9 +6,12 @@ import { execFile } from "node:child_process";
 import { WebSocketServer, WebSocket } from "ws";
 import { PtyManager } from "./pty.js";
 import { saveLayout, loadLayout, listLayouts } from "./layouts.js";
+import { AgentManager, ROLES, MEMORY_FILE } from "./agents.js";
 
 const PORT = Number(process.env.KERN_PORT ?? 7777);
 const manager = new PtyManager();
+const agents = new AgentManager(manager);
+await agents.load();
 
 async function body(req: http.IncomingMessage): Promise<any> {
   const chunks: Buffer[] = [];
@@ -40,6 +43,22 @@ const server = http.createServer(async (req, res) => {
     if (m && req.method === "PUT") {
       await saveLayout(decodeURIComponent(m[1]), await body(req));
       return send(200, { ok: true });
+    }
+    if (url.pathname === "/api/agents" && req.method === "GET") return send(200, { agents: agents.list(), roles: Object.keys(ROLES), memory: MEMORY_FILE });
+    if (url.pathname === "/api/agents" && req.method === "POST") {
+      try { return send(200, await agents.create(await body(req))); }
+      catch (e) { return send(400, { error: String((e as Error).message) }); }
+    }
+    const am = url.pathname.match(/^\/api\/agent\/([^/]+)\/(diff|hunk|commit|remove)$/);
+    if (am) {
+      try {
+        const [, aid, op] = am;
+        if (op === "diff") return send(200, { diff: await agents.diff(aid) });
+        const b = await body(req);
+        if (op === "hunk") { await agents.hunk(aid, b.action, b.patch, b.file, !!b.isNew); return send(200, { ok: true }); }
+        if (op === "commit") { await agents.commit(aid, b.message); return send(200, { ok: true }); }
+        if (op === "remove") { await agents.remove(aid); return send(200, { ok: true }); }
+      } catch (e) { return send(400, { error: String((e as Error).message) }); }
     }
     if (url.pathname === "/api/git/status") {
       const cwd = resolveFile(url.searchParams.get("cwd") ?? "~");
