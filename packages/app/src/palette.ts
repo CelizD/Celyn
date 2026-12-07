@@ -32,7 +32,8 @@ export class Palette {
     this.items.slice(0, 50).forEach((a, i) => {
       const li = document.createElement("li");
       li.textContent = a.label + (a.hint ? "  — " + a.hint : "");
-      if (i === this.sel) li.className = "sel";
+      li.id = "pal-" + i; li.setAttribute("role", "option"); li.tabIndex = -1; li.setAttribute("aria-selected", String(i === this.sel));
+      if (i === this.sel) { li.className = "sel"; this.input.setAttribute("aria-activedescendant", li.id); }
       li.onclick = () => this.run(a);
       this.list.append(li);
     });

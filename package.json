@@ -19,6 +19,7 @@
     "perf": "node scripts/perf.mjs"
   },
   "devDependencies": {
+    "axe-core": "^4.14.1",
     "concurrently": "^9.0.0",
     "esbuild": "^0.28.2",
     "playwright": "^1.63.0",

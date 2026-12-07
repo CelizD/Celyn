@@ -1,6 +1,6 @@
 import type { Action } from "./palette";
 import type { Panel } from "./panel";
-import { getTheme, toggleTheme, onTheme } from "./theme";
+import { getTheme, toggleTheme, onTheme, getContrast, setContrast } from "./theme";
 import { icon } from "./icons";
 
 /** Tipo de panel -> nombre de icono (ver icons.ts) */
@@ -103,6 +103,7 @@ export function initSidebar(d: Deps) {
       ["memory", /^Memoria compartida/], ["bell", /^Configurar webhook de Slack/], ["bell", /^Configurar webhook de Discord/],
     ];
     for (const [ico, re] of settings) { const a = acts.find((x) => re.test(x.label)); if (a) scroll.append(item(ico, a.label.replace("…", ""), run(a))); }
+    scroll.append(item("eye", getContrast() ? "Quitar el alto contraste" : "Activar alto contraste", () => { setContrast(!getContrast()); }));
     scroll.append(item(getTheme() === "dark" ? "sun" : "moon", getTheme() === "dark" ? "Cambiar a tema claro" : "Cambiar a tema oscuro", () => { toggleTheme(); }));
   }
 

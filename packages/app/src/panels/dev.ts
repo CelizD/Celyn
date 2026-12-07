@@ -105,7 +105,7 @@ export function createTests(props: Record<string, any>, onChange: () => void): P
 
 // ---------------------------------------------------------------- TODO / FIXME
 export function createTodos(props: Record<string, any>, onChange: () => void, openAt: OpenAt): PanelContent {
-  const { el, q, cwd, st, res } = shell(`<select class="kind" style="${field}"><option value="">Todos</option><option>TODO</option><option>FIXME</option><option>HACK</option><option>XXX</option></select><button class="run" title="Buscar de nuevo" aria-label="Buscar de nuevo">${icon("refresh", 15)}</button>`);
+  const { el, q, cwd, st, res } = shell(`<select class="kind" aria-label="Tipo de marca" style="${field}"><option value="">Todos</option><option>TODO</option><option>FIXME</option><option>HACK</option><option>XXX</option></select><button class="run" title="Buscar de nuevo" aria-label="Buscar de nuevo">${icon("refresh", 15)}</button>`);
   cwd.value = props.cwd ?? "~";
   const kindSel = q<HTMLSelectElement>(".kind");
   kindSel.value = props.kind ?? "";

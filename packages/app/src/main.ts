@@ -9,7 +9,7 @@ import { createEditor } from "./panels/editor";
 import { createGit } from "./panels/git";
 import { createZone } from "./panels/zone";
 import { Minimap } from "./minimap";
-import { initTheme, toggleTheme, setThemeMode, getThemeMode } from "./theme";
+import { initTheme, toggleTheme, setThemeMode, getThemeMode, getContrast, setContrast } from "./theme";
 import { initSidebar } from "./sidebar";
 import { createHttp } from "./panels/http";
 import { createSql } from "./panels/sql";
@@ -259,6 +259,7 @@ async function actions(q: string): Promise<Action[]> {
       newPanel("terminal", { run: sshCommand(t, /win/i.test(navigator.platform)) }, `ssh ${t.host}`);
     } },
     { label: "Cambiar tema claro/oscuro", run: toggleTheme },
+    { label: "Alto contraste (alternar)", hint: getContrast() ? "activo" : "", run: () => { setContrast(!getContrast()); toast(getContrast() ? "Alto contraste activado" : "Alto contraste desactivado"); } },
     ...([["system", "seguir al sistema"], ["time", "claro de día y oscuro de noche (7:00–19:00)"], ["manual", "manual"]] as const).map(([k, d]) => ({ label: `Tema automático: ${d}`, hint: getThemeMode() === k ? "activo" : "", run: () => { setThemeMode(k); toast(`Tema: ${d}`); } })),
     ...BUILTIN.map((t) => ({ label: `Plantilla: ${t.name}`, hint: t.desc, run: () => applyTemplate(t) })),
     { label: "Guardar el layout actual como plantilla…", run: async () => { const n = prompt("Nombre de la plantilla"); if (!n) return; await saveLayout("tpl-" + n.trim(), { panels: toTemplate(n, snapshot().panels).panels.map((p) => ({ ...p, id: uid() })), view: { x: canvas.x, y: canvas.y, zoom: canvas.zoom } }); toast(`Plantilla «${n}» guardada`); } },

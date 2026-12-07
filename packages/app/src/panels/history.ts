@@ -14,7 +14,7 @@ export function createHistory(props: Record<string, any>, onChange: () => void, 
       <button class="go">Buscar</button>
     </div>
     <div style="display:flex;gap:6px;padding:6px;border-bottom:1px solid var(--border);align-items:center">
-      <select class="sess" style="flex:1;background:var(--code-bg);border:1px solid var(--border);border-radius:8px;padding:3px"></select>
+      <select class="sess" aria-label="Sesión de terminal" style="flex:1;background:var(--code-bg);border:1px solid var(--border);border-radius:8px;padding:3px"></select>
       <button class="txt">${withIcon("download", ".txt", 14)}</button><button class="json">${withIcon("download", ".json", 14)}</button><button class="md" title="Markdown listo para pegar en una incidencia">${withIcon("download", ".md", 14)}</button><button class="clr" title="Borrar el historial de la sesión elegida (o todo)" aria-label="Borrar historial">${icon("trash", 15)}</button>
     </div>
     <div class="res" style="flex:1;overflow:auto"></div>`;

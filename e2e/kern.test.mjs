@@ -4,6 +4,7 @@ import fs from "node:fs";
 import { execSync } from "node:child_process";
 import os from "node:os";
 import http from "node:http";
+import { createRequire } from "node:module";
 import { startDaemon, openApp, tempRepo, waitTerm, termText } from "./helpers.mjs";
 
 let d;
@@ -1153,4 +1154,68 @@ test("terminal SSH: reintenta sola cuando la conexión falla y para al salir con
     assert.equal(fs.readFileSync(counter, "utf8").trim(), "3", "al salir con código 0 ya no reconecta");
     assert.deepEqual(app.errors, []);
   } finally { await app.browser.close(); s.stop(); }
+});
+
+// Accesibilidad: axe-core (WCAG 2.1 A/AA) en los cuatro temas y en las vistas principales
+const AXE = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
+for (const [name, theme, hc] of [["claro", "light", false], ["oscuro", "dark", false], ["claro con alto contraste", "light", true], ["oscuro con alto contraste", "dark", true]]) {
+  test(`accesibilidad (${name}): sin violaciones WCAG A/AA en bienvenida, menú, paleta y todos los paneles`, async () => {
+    await withApp(async ({ page }) => {
+      await page.evaluate(([t, hc]) => { localStorage.setItem("kern.theme", t); localStorage.setItem("kern.themeMode", "manual"); localStorage.setItem("kern.contrast", hc ? "1" : "0"); }, [theme, hc]);
+      await page.reload(); await page.waitForFunction(() => window.kern);
+      assert.equal(await page.evaluate(() => document.documentElement.dataset.contrast === "high"), hc);
+      await page.addScriptTag({ path: AXE });
+      const scan = async (where) => {
+        const r = await page.evaluate(async () => await window.axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21aa"], exclude: [".xterm", ".monaco-editor"] }));
+        const bad = r.violations.map((v) => `${v.id} (${v.impact}) ${v.nodes.slice(0, 2).map((n) => n.target.join(" ")).join(" | ")}`);
+        assert.deepEqual(bad, [], `${where}: ${bad.join("; ")}`);
+      };
+      await scan("bienvenida");
+      await page.keyboard.press("Control+b"); await page.waitForTimeout(350); await scan("barra lateral"); await page.keyboard.press("Escape");
+      await page.keyboard.press("Control+k"); await page.waitForTimeout(250); await scan("paleta"); await page.keyboard.press("Escape");
+      await page.evaluate(() => { for (const [t, n] of [["notes", "n"], ["git", "g"], ["http", "h"], ["problems", "p"], ["tests", "t"], ["todos", "td"], ["audit", "a"], ["debug", "d"], ["search", "s"], ["logs", "l"], ["docker", "dk"], ["sql", "q"], ["files", "f"], ["status", "st"], ["env", "e"], ["review", "r"], ["github", "gh"], ["gitlab", "gl"], ["history", "hi"], ["browser", "b"]]) window.kern.newPanel(t, { cwd: "~" }, n); });
+      await page.waitForTimeout(1200);
+      await scan("paneles");
+    });
+  });
+}
+
+test("teclado: el árbol de archivos se recorre con flechas, se abre con Intro y las carpetas con las flechas laterales", async () => {
+  const dir = fs.mkdtempSync(`${os.tmpdir()}/kern-tree-`);
+  fs.mkdirSync(`${dir}/carpeta`); fs.writeFileSync(`${dir}/carpeta/dentro.txt`, "hola"); fs.writeFileSync(`${dir}/z.txt`, "z");
+  await withApp(async ({ page }) => {
+    await page.evaluate((root) => window.kern.newPanel("files", { root }, "arbol"), dir);
+    const tree = page.locator(".tree[role='tree']");
+    await tree.locator(".ft-row").nth(1).waitFor();
+    await tree.focus();
+    await page.keyboard.press("ArrowDown"); // primera fila ya activa al enfocar; esta pasa a la segunda
+    assert.equal(await tree.locator(".ft-cur").getAttribute("aria-level"), "1");
+    await page.keyboard.press("Home");
+    assert.equal(await tree.locator(".ft-cur span").innerText(), "carpeta");
+    await page.keyboard.press("ArrowRight"); // abre la carpeta
+    await tree.locator(".ft-row", { hasText: "dentro.txt" }).waitFor();
+    await page.keyboard.press("ArrowRight"); // entra en la carpeta
+    assert.equal(await tree.locator(".ft-cur span").innerText(), "dentro.txt");
+    assert.equal(await tree.locator(".ft-cur").getAttribute("aria-level"), "2");
+    await page.keyboard.press("ArrowLeft"); // sube a la carpeta
+    assert.equal(await tree.locator(".ft-cur span").innerText(), "carpeta");
+    await page.keyboard.press("ArrowDown"); await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter"); // abre z.txt en el editor
+    await page.waitForFunction(() => [...document.querySelectorAll(".panel .name")].some((e) => e.textContent === "z.txt"));
+  });
+});
+
+test("alto contraste: se activa desde la paleta, se recuerda al recargar y Monaco usa su tema de contraste", async () => {
+  await withApp(async ({ page, act }) => {
+    await page.evaluate(() => { localStorage.removeItem("kern.contrast"); });
+    await act("Alto contraste");
+    assert.equal(await page.evaluate(() => document.documentElement.dataset.contrast), "high");
+    assert.equal(await page.evaluate(() => localStorage.getItem("kern.contrast")), "1");
+    await page.reload(); await page.waitForFunction(() => window.kern);
+    assert.equal(await page.evaluate(() => document.documentElement.dataset.contrast), "high");
+    await page.evaluate(() => window.kern.newPanel("editor", {}, "e"));
+    await page.waitForSelector(".monaco-editor.hc-black, .monaco-editor.hc-light");
+    await act("Alto contraste");
+    assert.equal(await page.evaluate(() => document.documentElement.dataset.contrast ?? "no"), "no");
+  });
 });

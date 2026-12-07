@@ -18,7 +18,7 @@ export function createBrowser(props: Record<string, any>, onChange: () => void):
     </div>
     ${desktop
       ? `<webview style="flex:1;background:#fff" partition="persist:kern" allowpopups></webview>`
-      : `<iframe style="flex:1;border:0;background:#fff" sandbox="allow-scripts allow-same-origin allow-forms allow-popups"></iframe>`}`;
+      : `<iframe title="Página web" style="flex:1;border:0;background:#fff" sandbox="allow-scripts allow-same-origin allow-forms allow-popups"></iframe>`}`;
   const u = el.querySelector<HTMLInputElement>(".u")!;
   const view = el.querySelector<any>(desktop ? "webview" : "iframe")!;
   u.value = props.url ?? "";

@@ -4,6 +4,17 @@ const KEY = "kern.theme";
 export const getTheme = (): Theme => (document.documentElement.dataset.theme as Theme) || "light";
 export const cssVar = (n: string) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 
+/** Alto contraste: se combina con el tema claro u oscuro y se guarda aparte */
+const CKEY = "kern.contrast";
+export const getContrast = () => document.documentElement.dataset.contrast === "high";
+export function setContrast(on: boolean, save = true) {
+  if (on) document.documentElement.dataset.contrast = "high"; else delete document.documentElement.dataset.contrast;
+  if (save) localStorage.setItem(CKEY, on ? "1" : "0");
+  window.dispatchEvent(new CustomEvent("kern:theme", { detail: getTheme() }));
+}
+/** Tema de Monaco según claro/oscuro y alto contraste */
+export const monacoTheme = () => (getContrast() ? (getTheme() === "dark" ? "hc-black" : "hc-light") : getTheme() === "dark" ? "vs-dark" : "vs");
+
 export function setTheme(t: Theme, save = true) {
   document.documentElement.dataset.theme = t;
   if (save) localStorage.setItem(KEY, t);
@@ -33,6 +44,8 @@ export const toggleTheme = () => { localStorage.setItem(MODE, "manual"); setThem
 
 /** Tema guardado, o automático (sistema / horario) según el modo elegido */
 export function initTheme() {
+  const c = localStorage.getItem(CKEY);
+  if (c === "1" || (c === null && matchMedia("(prefers-contrast: more)").matches)) setContrast(true, false);
   const m = getThemeMode();
   const saved = localStorage.getItem(KEY) as Theme | null;
   setTheme(m === "manual" ? saved ?? bySystem() : m === "time" ? byClock() : bySystem(), false);

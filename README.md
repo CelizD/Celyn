@@ -126,7 +126,7 @@ Desde la paleta (`Ctrl+K`):
 ## Pruebas
 - `npm run check` — tipos, tests del daemon y compilación.
 - `npm run e2e:desktop` — abre la app de escritorio real (Electron) y comprueba daemon, terminal, captura rápida, editor y que el daemon se apaga al cerrar. En Linux sin pantalla: `xvfb-run -a npm run e2e:desktop`.
-- `npm run e2e` — 36 pruebas con navegador real que cubren terminal y recarga, paleta, layouts, zonas, snapshots, agentes, git, paneles de desarrollo, depurador, HTTP, SQL, historial, secretos, compartir en solo lectura, seguridad y reconexión.
+- `npm run e2e` — 50 pruebas con navegador real que cubren terminal y recarga, carga con salida masiva, accesibilidad, paleta, layouts, zonas, snapshots, agentes, git, paneles de desarrollo, depurador, HTTP, SQL, historial, secretos, compartir en solo lectura, seguridad y reconexión.
 - `npm test` — pruebas unitarias del daemon (git, diagnósticos, depurador, seguridad, historial, secretos…). Usan una carpeta temporal: nunca tocan `~/.kern`.
 - `npm run perf` — mide los fotogramas y la memoria con muchos paneles abiertos (`-- --panels=80 --terminals=40`).
 - GitHub Actions ejecuta todo esto en cada push (`.github/workflows/ci.yml`).
@@ -190,7 +190,7 @@ Pruebas con bases reales: `KERN_TEST_PG=postgres://… KERN_TEST_MYSQL=mysql://�
 Todo se crea desde la paleta (`Ctrl+K`) o el menú lateral.
 
 - **Git completo** (panel *git*): preparar y descartar por archivo **o por fragmento**, mensaje y *commit* (con «enmendar»), cambio y creación de ramas, `stash`, `fetch`/`pull`/`push`, pestaña **Historial** con el grafo de commits, **Blame** por línea, resolución de **conflictos** (mía, suya o ya editado) y el diff en vista **unificada o lado a lado**. Doble clic en un archivo lo abre en el editor.
-- **Problemas** (panel *problemas*): ejecuta `tsc`, ESLint, `cargo check`, `go vet` o Ruff según lo que encuentre en la carpeta y lista los errores y avisos por archivo; un clic abre el editor en esa línea. Entiende monorepos (`packages/*`).
+- **Problemas** (panel *problemas*): ejecuta `tsc`, ESLint, `cargo check`, `go vet` o Ruff según lo que encuentre en la carpeta y lista los errores y avisos por archivo; un clic abre el editor en esa línea. Entiende monorepos (`packages/*`). Con **en vivo** marcado, vuelve a analizar solo cada vez que guardas un archivo.
 - **Tests** (panel *tests*): detecta Vitest, Jest, pytest, cargo o Go; muestra cada test con su resultado y tiempo, **repetir fallidos** (Vitest y Jest) y, opcionalmente, la **cobertura** si el proyecto tiene el reporte instalado.
 - **Depurador de Node** (panel *depurador*): lanza un script `.js`/`.mjs`/`.cjs` con el inspector, pausa en la primera línea, **puntos de parada con un clic en el número de línea**, continuar, paso, entrar, salir, pila, variables locales y de cierre, evaluar expresiones y la salida del programa. No cubre TypeScript ni Python.
 - **TODO y FIXME** (panel *TODO*): recoge `TODO`, `FIXME`, `HACK` y `XXX` del código, filtrables, con salto al archivo.
@@ -204,6 +204,15 @@ Todo se crea desde la paleta (`Ctrl+K`) o el menú lateral.
 
 - **Enlaces en la terminal**: `Ctrl`/`Cmd` + clic en una URL o en `ruta:línea:col` (también `ruta(línea,col)`, como escribe `tsc`) de la salida. Las rutas se resuelven desde la carpeta **actual** de la terminal (Linux y macOS; en Windows, la inicial) y se abren en el editor en esa línea. Solo se enlazan archivos que existen.
 - **Revisión de PR y MR**: en los paneles de GitHub y GitLab, un clic en un PR abre su revisión: archivos cambiados con `+`/`−`, diff, comentarios en línea bajo su línea y la conversación. Clic en el número de línea para comentar ahí; botones para comentar, aprobar y (GitHub) pedir cambios. Todo lo que publica pide confirmación y usa tu cuenta conectada; GitLab solo permite aprobar desde aquí.
+
+## Buscar y conectarse
+- **Buscar en todo el proyecto desde la paleta**: abre `Ctrl+K` y escribe `/texto`. Busca en la carpeta del panel enfocado (o la de cualquier panel abierto) y `Intro` abre el archivo en esa línea.
+- **Terminal SSH que se reconecta sola**: paleta → «Nueva terminal SSH (se reconecta sola)…», con `usuario@host` o `usuario@host:puerto`. Si la conexión se cae reintenta cada 3 s (con avisos de vida `ServerAliveInterval`); si sales con normalidad (`exit`) no vuelve a conectar. `Ctrl+C` cancela los reintentos. Usa el `ssh` del sistema y tus claves de siempre.
+
+## Accesibilidad
+- **Alto contraste** (paleta → «Alto contraste (alternar)» o menú lateral): se combina con el tema claro y el oscuro, con bordes marcados y texto de máximo contraste; el editor y la terminal lo siguen. Se activa solo si el sistema pide más contraste y se recuerda.
+- Todo se maneja con teclado: `Ctrl+K` (paleta, con lista accesible), `Ctrl+B` (menú), `Alt`+flechas (saltar entre paneles), `Ctrl+/` (atajos). El árbol de archivos se recorre con flechas, `←`/`→` cierran y abren carpetas e `Intro` abre.
+- Las pruebas automáticas revisan con axe-core (WCAG 2.1 A y AA) la bienvenida, el menú, la paleta y los 20 tipos de panel en los cuatro temas (claro, oscuro y ambos con alto contraste). No hay forma de probar aquí con un lector de pantalla real, así que conviene que lo pruebes con el tuyo.
 
 ## Depurador
 - Panel **Depurador**: escribe la carpeta y el script y pulsa Depurar. Admite Node (`.js`, `.mjs`, `.cjs`), TypeScript (`.ts`, `.mts`, `.cts`) y Python (`.py`). Puntos de parada con clic en el número de línea, pila, variables, evaluar expresiones y pasos (continuar, sobre, entrar, salir).

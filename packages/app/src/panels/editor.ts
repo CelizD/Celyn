@@ -5,7 +5,7 @@ import JsonWorker from "monaco-editor/esm/vs/language/json/json.worker?worker";
 import CssWorker from "monaco-editor/esm/vs/language/css/css.worker?worker";
 import HtmlWorker from "monaco-editor/esm/vs/language/html/html.worker?worker";
 import type { PanelContent } from "../panel";
-import { getTheme, onTheme } from "../theme";
+import { monacoTheme, onTheme } from "../theme";
 import { attachKeyMode } from "../keymode";
 import { renderMarkdown } from "../markdown";
 import { icon, withIcon, dot } from "../icons";
@@ -67,7 +67,7 @@ export function createEditor(props: Record<string, any>, onChange: () => void, s
   const ed = monaco.editor.create(host, {
     value: props.text ?? "",
     language: props.language ?? "plaintext",
-    theme: getTheme() === "dark" ? "vs-dark" : "vs",
+    theme: monacoTheme(),
     automaticLayout: true,
     minimap: { enabled: false },
     fontSize: 13,
@@ -75,7 +75,7 @@ export function createEditor(props: Record<string, any>, onChange: () => void, s
 
   if (openAt) openers.set(ed, openAt);
   const detachKeys = attachKeyMode(ed, status);
-  onTheme((t) => monaco.editor.setTheme(t === "dark" ? "vs-dark" : "vs"));
+  onTheme(() => monaco.editor.setTheme(monacoTheme()));
 
   let previewing = !!props.preview;
   const isMd = () => /\.(md|markdown)$/i.test(String(props.path ?? ""));

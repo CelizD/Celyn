@@ -20,7 +20,7 @@ export function createHttp(props: Record<string, any>, onChange: () => void): Pa
       <select class="env" title="Entorno activo: sus variables sustituyen {{nombre}}" style="max-width:150px;${field}"></select>
       <button class="editenv" title="Crear o editar entornos">Entornos</button>
     </div>
-    <div style="display:flex;gap:6px"><select class="m" style="${field}">${["GET", "POST", "PUT", "PATCH", "DELETE"].map((m) => `<option>${m}</option>`).join("")}</select>
+    <div style="display:flex;gap:6px"><select class="m" aria-label="Método HTTP" style="${field}">${["GET", "POST", "PUT", "PATCH", "DELETE"].map((m) => `<option>${m}</option>`).join("")}</select>
       <input class="u" style="flex:1;${field}" placeholder="{{base}}/recurso  o  https://api.ejemplo.com/recurso"><button class="go">Enviar</button></div>
     <textarea class="h" rows="3" style="${field}" placeholder="Headers (uno por línea)  Nombre: valor"></textarea>
     <textarea class="b" rows="3" style="${field}" placeholder="Body"></textarea>

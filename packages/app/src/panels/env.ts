@@ -24,7 +24,7 @@ export function createEnv(props: Record<string, any>, onChange: () => void, toas
   el.style.cssText = "display:flex;flex-direction:column;height:100%;font:13px var(--sans)";
   el.innerHTML = `
     <div style="display:flex;gap:6px;padding:6px;border-bottom:1px solid var(--border)">
-      <input class="dir" style="flex:1;${field}" placeholder="carpeta del proyecto"><input class="fname" style="width:110px;${field}" value=".env"><button class="load">Abrir</button><button class="save">${withIcon("save", "Guardar", 15)}</button>
+      <input class="dir" style="flex:1;${field}" placeholder="carpeta del proyecto"><input class="fname" aria-label="Nombre del archivo" style="width:110px;${field}" value=".env"><button class="load">Abrir</button><button class="save">${withIcon("save", "Guardar", 15)}</button>
     </div>
     <div class="warn" style="padding:4px 10px;color:var(--warn);display:none"></div>
     <div class="rows" style="flex:1;overflow:auto;padding:4px 0"></div>
