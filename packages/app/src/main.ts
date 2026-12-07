@@ -4,6 +4,7 @@ import { Palette, fuzzy, type Action } from "./palette";
 import { createTerminalGroup } from "./panels/terminals";
 import { BUILTIN, instantiate, collectVars, toTemplate, type Template } from "./templates";
 import { createNotes } from "./panels/notes";
+import { parseSsh, sshCommand } from "./ssh";
 import { createEditor } from "./panels/editor";
 import { createGit } from "./panels/git";
 import { createZone } from "./panels/zone";
@@ -251,6 +252,12 @@ async function actions(q: string): Promise<Action[]> {
     { label: "Ver registro de auditoría", run: async () => { const a = await (await fetch("/api/audit?n=1")).json(); newPanel("editor", { path: a.file }, "audit.log"); } },
     { label: "Plugins instalados", run: async () => { const p = await (await fetch("/api/plugins")).json(); toast(p.plugins.length ? `Plugins: ${p.plugins.join(", ")}` : `Sin plugins. Carpeta: ${p.dir}`); } },
     { label: "Nueva terminal", run: () => newPanel("terminal") },
+    { label: "Nueva terminal SSH (se reconecta sola)…", run: () => {
+      const t = parseSsh(prompt("Servidor: usuario@host o usuario@host:puerto", localStorage.getItem("kern.ssh") ?? "") ?? "");
+      if (!t) return toast("Servidor no válido. Ejemplo: dani@servidor.com o dani@10.0.0.5:2222");
+      localStorage.setItem("kern.ssh", `${t.user ? t.user + "@" : ""}${t.host}${t.port ? ":" + t.port : ""}`);
+      newPanel("terminal", { run: sshCommand(t, /win/i.test(navigator.platform)) }, `ssh ${t.host}`);
+    } },
     { label: "Cambiar tema claro/oscuro", run: toggleTheme },
     ...([["system", "seguir al sistema"], ["time", "claro de día y oscuro de noche (7:00–19:00)"], ["manual", "manual"]] as const).map(([k, d]) => ({ label: `Tema automático: ${d}`, hint: getThemeMode() === k ? "activo" : "", run: () => { setThemeMode(k); toast(`Tema: ${d}`); } })),
     ...BUILTIN.map((t) => ({ label: `Plantilla: ${t.name}`, hint: t.desc, run: () => applyTemplate(t) })),

@@ -1133,3 +1133,24 @@ test("problemas en vivo: al guardar un archivo se vuelve a analizar solo", async
     await page.waitForFunction(() => document.body.innerText.includes("esta roto"), null, { timeout: 15000 });
   });
 });
+
+test("terminal SSH: reintenta sola cuando la conexión falla y para al salir con normalidad", async () => {
+  const bin = fs.mkdtempSync(`${os.tmpdir()}/kern-ssh-`);
+  const counter = `${bin}/n`;
+  fs.writeFileSync(`${bin}/ssh`, `#!/bin/sh\nn=$(cat "${counter}" 2>/dev/null || echo 0); n=$((n+1)); echo $n > "${counter}"\nif [ $n -lt 3 ]; then echo "ssh: connect to host caido"; exit 255; fi\necho "$*" > "${bin}/args"; echo "SESION-OK"\nexit 0\n`);
+  fs.chmodSync(`${bin}/ssh`, 0o755);
+  const s = await startDaemon({ port: 7840, env: { PATH: `${bin}:${process.env.PATH}` } });
+  const app = await openApp(s.url);
+  try {
+    app.answers.push("dani@host.test:2222");
+    await app.act("Nueva terminal SSH");
+    await app.page.waitForSelector(".xterm");
+    await waitTerm(app.page, /reintentando en 3 s/, 15000);
+    await waitTerm(app.page, /SESION-OK/, 20000);
+    assert.match(fs.readFileSync(`${bin}/args`, "utf8"), /^-o ServerAliveInterval=30 -o ServerAliveCountMax=3 -p 2222 dani@host\.test$/m);
+    assert.equal(fs.readFileSync(counter, "utf8").trim(), "3");
+    await app.page.waitForTimeout(4000);
+    assert.equal(fs.readFileSync(counter, "utf8").trim(), "3", "al salir con código 0 ya no reconecta");
+    assert.deepEqual(app.errors, []);
+  } finally { await app.browser.close(); s.stop(); }
+});
