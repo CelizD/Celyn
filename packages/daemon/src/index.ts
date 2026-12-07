@@ -3,6 +3,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { execFile } from "node:child_process";
+import * as gitops from "./gitops.js";
 import { WebSocketServer, WebSocket } from "ws";
 import { PtyManager } from "./pty.js";
 import { saveLayout, loadLayout, listLayouts, KERN_HOME } from "./layouts.js";
@@ -240,25 +241,36 @@ const server = http.createServer(async (req, res) => {
       broadcast({ ...(await body(req)), type: "command" });
       return send(200, { ok: true, clients: clients.size });
     }
-    if (url.pathname === "/api/git/status") {
-      const cwd = resolveFile(url.searchParams.get("cwd") ?? "~");
+    if (url.pathname.startsWith("/api/git/")) {
+      const op = url.pathname.slice("/api/git/".length);
       try {
-        const branch = (await git(cwd, ["rev-parse", "--abbrev-ref", "HEAD"]).catch(() => "")).trim();
-        const out = await git(cwd, ["status", "--porcelain=v1"]);
-        const files = out.split("\n").filter(Boolean).map((l) => ({ status: l.slice(0, 2), path: l.slice(3) }));
-        const log = (await git(cwd, ["log", "--oneline", "-n", "10"]).catch(() => "")).split("\n").filter(Boolean);
-        return send(200, { branch, files, log });
-      } catch (e) {
-        return send(400, { error: String((e as Error).message) });
-      }
-    }
-    if (url.pathname === "/api/git/diff") {
-      const cwd = resolveFile(url.searchParams.get("cwd") ?? "~");
-      const file = url.searchParams.get("path");
-      try {
-        let diff = await git(cwd, ["diff", "HEAD", ...(file ? ["--", file] : [])]).catch(() => git(cwd, ["diff", ...(file ? ["--", file] : [])]));
-        if (!diff && file) diff = await git(cwd, ["diff", "--no-index", "/dev/null", file]).catch((e) => String(e.message));
-        return send(200, { diff });
+        const q = req.method === "POST" ? await body(req) : Object.fromEntries(url.searchParams);
+        const cwd = resolveFile(String(q.cwd ?? "~"));
+        const paths: string[] = Array.isArray(q.paths) ? q.paths : q.path ? [q.path] : [];
+        switch (op) {
+          case "status": return send(200, await gitops.status(cwd));
+          case "diff": {
+            if (q.path) return send(200, { diff: await gitops.fileDiff(cwd, String(q.path), q.staged === true || q.staged === "1", q.untracked === true || q.untracked === "1") });
+            const diff = await gitops.run(cwd, ["diff", "HEAD"]).catch(() => gitops.run(cwd, ["diff"]));
+            return send(200, { diff });
+          }
+          case "stage": await gitops.stage(cwd, paths); return send(200, { ok: true });
+          case "unstage": await gitops.unstage(cwd, paths); return send(200, { ok: true });
+          case "discard": await gitops.discard(cwd, String(q.path), !!q.untracked); return send(200, { ok: true });
+          case "patch": await gitops.applyPatch(cwd, String(q.patch ?? ""), q.mode); return send(200, { ok: true });
+          case "commit": return send(200, { out: await gitops.commit(cwd, String(q.message ?? ""), !!q.amend) });
+          case "branches": return send(200, { branches: await gitops.branches(cwd) });
+          case "checkout": await gitops.checkout(cwd, q.branch); return send(200, { ok: true });
+          case "branch": await gitops.createBranch(cwd, q.name); return send(200, { ok: true });
+          case "stash": return send(200, { out: await gitops.stash(cwd, String(q.action ?? "list"), q.arg) });
+          case "graph": return send(200, { rows: await gitops.graph(cwd, Number(q.n) || 80) });
+          case "blame": return send(200, { lines: await gitops.blame(cwd, String(q.path)) });
+          case "resolve": await gitops.resolveConflict(cwd, String(q.path), q.side); return send(200, { ok: true });
+          case "fetch": return send(200, { out: await gitops.fetchRemote(cwd) });
+          case "pull": return send(200, { out: await gitops.pull(cwd) });
+          case "push": return send(200, { out: await gitops.push(cwd) });
+        }
+        return send(404, { error: "operación de git desconocida" });
       } catch (e) {
         return send(400, { error: String((e as Error).message) });
       }

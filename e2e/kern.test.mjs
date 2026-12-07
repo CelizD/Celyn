@@ -1,6 +1,7 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import { execSync } from "node:child_process";
 import http from "node:http";
 import { startDaemon, openApp, tempRepo, waitTerm, termText } from "./helpers.mjs";
 
@@ -633,5 +634,46 @@ test("editor de .env, variables en plantillas, QR del móvil y navegación con A
     await page.keyboard.press("Alt+ArrowRight");
     await page.waitForTimeout(300);
     assert.notEqual(await focusedTitle(), before, "Alt+flecha cambia el panel enfocado");
+  });
+});
+
+test("git completo: preparar por archivo y por fragmento, commit, vista lado a lado, historial y ramas", async () => {
+  const dir = tempRepo();
+  const lines = Array.from({ length: 12 }, (_, i) => `l${i + 1}`);
+  lines[0] = "PRIMERA"; lines[11] = "ULTIMA";           // dos fragmentos separados
+  fs.writeFileSync(`${dir}/f.txt`, lines.join("\n") + "\n");
+  fs.writeFileSync(`${dir}/nuevo.txt`, "hola\n");
+  await withApp(async ({ page, act, answers }) => {
+    await page.evaluate(() => window.kern.newPanel("git", { cwd: "~" }, "git"));
+    const g = page.locator(".panel", { has: page.locator(".cmsg") });
+    await g.locator(".cwd").fill(dir); await g.locator(".cwd").press("Enter");
+    await g.locator(".frow[data-path='f.txt'][data-kind='unstaged']").waitFor();
+    // dos fragmentos; preparar solo el primero
+    await g.locator(".frow[data-path='f.txt'] > span").nth(1).click();
+    await g.locator(".hunk").nth(1).waitFor();
+    assert.equal(await g.locator(".hunk").count(), 2);
+    await g.locator(".hst").first().click();
+    await g.locator(".frow[data-path='f.txt'][data-kind='staged']").waitFor();
+    await g.locator(".frow[data-path='f.txt'][data-kind='unstaged']").waitFor();
+    // vista lado a lado
+    await g.locator(".mode").click();
+    await page.waitForFunction(() => document.querySelector(".panel .mode")?.textContent === "Unificado");
+    // preparar el archivo nuevo con el botón +
+    await g.locator(".frow[data-path='nuevo.txt'] .st").click();
+    await g.locator(".frow[data-path='nuevo.txt'][data-kind='staged']").waitFor();
+    // confirmar
+    await g.locator(".cmsg").fill("primer commit desde Kern");
+    await g.locator(".commit").click();
+    await page.waitForFunction(() => !document.querySelector(".panel .frow[data-kind='staged']"));
+    assert.match(execSync("git log --oneline -n1", { cwd: dir }).toString(), /primer commit desde Kern/);
+    assert.match(execSync("git status --porcelain", { cwd: dir }).toString(), /^ M f\.txt/m);
+    // historial
+    await g.locator(".tab[data-t='history']").click();
+    await page.waitForFunction(() => /primer commit desde Kern/.test(document.querySelector(".panel .history")?.textContent ?? ""));
+    // rama nueva desde el panel
+    answers.push("feature/e2e");
+    await g.locator(".newbr").click();
+    await page.waitForFunction(() => document.querySelector(".panel .branches")?.value === "feature/e2e");
+    assert.equal(execSync("git rev-parse --abbrev-ref HEAD", { cwd: dir }).toString().trim(), "feature/e2e");
   });
 });

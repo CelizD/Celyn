@@ -118,7 +118,7 @@ function addPanel(st: PanelState) {
       goTo: (id) => { const t = panels.get(id.replace(/-t\d+$/, "")); if (!t) return false; canvas.centerOn(t.state.x, t.state.y, t.state.w, t.state.h); t.focus(); return true; },
       toast,
     }) :
-    st.type === "git" ? createGit(st.props, persist) :
+    st.type === "git" ? createGit(st.props, persist, (path, line, column) => newPanel("editor", { path, line, column }, path.split(/[\\/]/).pop()), toast) :
     st.type === "zone" ? createZone() :
     st.type === "editor" ? createEditor(st.props, persist, (t) => { p.setTitle(t); persist(); }) :
     unknownPanel(st.type);
