@@ -10,7 +10,9 @@
     "build": "npm run build -w @kern/app",
     "test": "npm run test -w @kern/daemon",
     "desktop": "npm run build && node scripts/desktop.mjs",
-    "dist": "node scripts/dist.mjs"
+    "dist": "node scripts/dist.mjs",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "check": "npm run typecheck && npm test && npm run build"
   },
   "devDependencies": {
     "concurrently": "^9.0.0",
