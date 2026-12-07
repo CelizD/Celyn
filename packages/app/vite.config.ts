@@ -4,7 +4,15 @@ export default defineConfig({
     port: 5173,
     proxy: {
       "/api": "http://127.0.0.1:7777",
-      "/ws": { target: "ws://127.0.0.1:7777", ws: true },
+      "/ws": {
+        target: "ws://127.0.0.1:7777",
+        ws: true,
+        // el navegador cierra el socket al recargar: no es un error real
+        configure: (proxy) => {
+          proxy.on("error", () => {});
+          proxy.on("proxyReqWs", (_req, _sock, socket) => socket.on("error", () => {}));
+        },
+      },
     },
   },
   worker: { format: "es" },
