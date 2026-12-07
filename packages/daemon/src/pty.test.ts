@@ -5,7 +5,7 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 describe("PtyManager", () => {
   it("runs commands and keeps buffer for reattach", async () => {
-    const m = new PtyManager();
+    const m = new PtyManager({ history: false });
     const s = m.create("t1", 80, 24, "/tmp", "bash");
     m.write("t1", "echo kern-hi\n");
     await wait(800);

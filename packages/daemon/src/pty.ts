@@ -1,5 +1,6 @@
 import * as pty from "node-pty";
 import os from "node:os";
+import { makeRecorder } from "./history.js";
 
 const MAX_BUFFER = 200_000;
 
@@ -13,6 +14,7 @@ export interface Session {
 
 export class PtyManager {
   sessions = new Map<string, Session>();
+  constructor(private opts: { history?: boolean } = {}) {}
 
   create(id: string, cols = 80, rows = 24, cwd?: string, shell?: string, args: string[] = [], env: Record<string, string> = {}): Session {
     const existing = this.sessions.get(id);
@@ -26,12 +28,15 @@ export class PtyManager {
       env: { ...(process.env as Record<string, string>), ...env },
     });
     const s: Session = { id, proc, buffer: "", exited: false, listeners: new Set() };
+    const rec = this.opts.history === false ? null : makeRecorder(id);
     proc.onData((data) => {
+      rec?.write(data);
       s.buffer += data;
       if (s.buffer.length > MAX_BUFFER) s.buffer = s.buffer.slice(-MAX_BUFFER);
       s.listeners.forEach((l) => l({ type: "output", data }));
     });
     proc.onExit(({ exitCode }) => {
+      rec?.end();
       s.exited = true;
       s.listeners.forEach((l) => l({ type: "exit", code: exitCode }));
       this.sessions.delete(id);

@@ -220,3 +220,45 @@ test("estilo: bienvenida con saludo, menú ☰ (paneles, crear, ir a) y tema cla
     assert.equal(await panels(), 2);
   });
 });
+
+test("archivos, estado del proyecto e historial de terminales", async () => {
+  const dir = tempRepo();
+  fs.writeFileSync(`${dir}/package.json`, JSON.stringify({ scripts: { test: "node -e \"console.log('TESTS-OK')\"", lint: "node -e \"process.exit(1)\"" } }));
+  fs.mkdirSync(`${dir}/src`);
+  fs.writeFileSync(`${dir}/src/hola.txt`, "contenido-del-archivo");
+  await withApp(async ({ page, act, answers }) => {
+    // 1) árbol de archivos: expandir carpeta y doble clic abre el editor
+    await act("Nuevo árbol de archivos");
+    await page.locator(".panel .root").fill(dir);
+    await page.locator(".panel .root").press("Enter");
+    await page.waitForSelector(".ft-row[data-path$='src']");
+    await page.locator(".ft-row[data-path$='src']").click();
+    await page.waitForSelector(".ft-row[data-path$='hola.txt']");
+    await page.locator(".ft-row[data-path$='hola.txt']").dblclick();
+    await page.waitForFunction(() => [...document.querySelectorAll(".panel .name")].some((e) => e.textContent === "hola.txt"));
+    // 2) estado: detecta scripts y marca 🟢/🔴
+    await act("Nuevo estado del proyecto");
+    const st = page.locator(".panel", { has: page.locator(".checks") });
+    await st.locator(".cwd").fill(dir);
+    await st.locator(".cwd").press("Enter");
+    await st.locator(".chk[data-name='test']").waitFor();
+    await st.locator(".all").click();
+    await st.locator(".chk[data-name='test'][data-state='ok']").waitFor({ timeout: 30000 });
+    await st.locator(".chk[data-name='lint'][data-state='fail']").waitFor({ timeout: 30000 });
+    // 3) historial: lo escrito en una terminal se encuentra y se exporta
+    await act("Nueva terminal");
+    await page.waitForSelector(".xterm");
+    await page.waitForTimeout(800);
+    await page.keyboard.type("echo MARCA-$((20+22))\n");
+    await waitTerm(page, /MARCA-42/);
+    await page.waitForTimeout(500);
+    await act("Historial de terminales");
+    const h = page.locator(".panel", { has: page.locator(".sess") });
+    await h.locator(".q").fill("MARCA-42");
+    await h.locator(".q").press("Enter");
+    await h.locator(".hit").first().waitFor();
+    const id = await h.locator(".sess option:not([value=''])").first().getAttribute("value");
+    const txt = await (await fetch(`${d.url}/api/history/export?id=${id}&format=txt`)).text();
+    assert.match(txt, /^\[\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\] .*MARCA-42/m);
+  });
+});

@@ -9,6 +9,8 @@ import { saveLayout, loadLayout, listLayouts, KERN_HOME } from "./layouts.js";
 import { AgentManager, ROLES, MEMORY_FILE, run } from "./agents.js";
 import { httpRequest, dockerPs, dockerLogs, dockerAction, sqlQuery, loadHooks, HOOKS_FILE } from "./tools.js";
 import YAML from "yaml";
+import { listDir, detectChecks, runCheck } from "./project.js";
+import { listSessions, searchHistory, exportSession, clearHistory } from "./history.js";
 import { secretNames, setSecret, githubOverview, gitlabOverview, connections, linearIssues, notify } from "./integrations.js";
 import { TOKEN, HOST, authed, setCookie, audit, readAudit, AUDIT_FILE, APP_DIST, serveStatic, listPlugins, servePlugin, PLUGINS_DIR } from "./security.js";
 
@@ -118,6 +120,29 @@ const server = http.createServer(async (req, res) => {
     }
     if (url.pathname === "/api/notify" && req.method === "POST") {
       try { const sent = await notify(String((await body(req)).text ?? "")); return send(200, { sent }); } catch (e) { return send(400, { error: "No se pudo enviar: " + String((e as Error).message) }); }
+    }
+    if (url.pathname === "/api/fs/list") {
+      try { return send(200, await listDir(url.searchParams.get("path") ?? "~")); } catch (e) { return send(400, { error: String((e as Error).message) }); }
+    }
+    if (url.pathname === "/api/project/detect") return send(200, { checks: await detectChecks(url.searchParams.get("cwd") ?? "~") });
+    if (url.pathname === "/api/run" && req.method === "POST") {
+      const b = await body(req);
+      audit("run", { cwd: b.cwd, command: String(b.command ?? "").slice(0, 300) }, ip);
+      return send(200, await runCheck(String(b.cwd ?? "~"), String(b.command ?? ""), Math.min(Number(b.timeout) || 120_000, 600_000)));
+    }
+    if (url.pathname.startsWith("/api/history/")) {
+      try {
+        if (url.pathname === "/api/history/sessions") return send(200, { sessions: await listSessions() });
+        if (url.pathname === "/api/history/search") return send(200, { hits: await searchHistory(url.searchParams.get("q") ?? "", 150) });
+        if (url.pathname === "/api/history/export") {
+          const fmt = url.searchParams.get("format") === "json" ? "json" : "txt";
+          const id = url.searchParams.get("id") ?? "";
+          const text = await exportSession(id, fmt);
+          res.writeHead(200, { "content-type": fmt === "json" ? "application/json" : "text/plain; charset=utf-8", "content-disposition": `attachment; filename="kern-${id}.${fmt}"` });
+          return void res.end(text);
+        }
+        if (url.pathname === "/api/history/clear" && req.method === "POST") { const b = await body(req); const n = await clearHistory(b.id); audit("history.clear", { id: b.id ?? "all", files: n }, ip); return send(200, { removed: n }); }
+      } catch (e) { return send(400, { error: String((e as Error).message) }); }
     }
     if (url.pathname === "/api/macros") {
       const f = path.join(KERN_HOME, "macros.json");

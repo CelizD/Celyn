@@ -12,6 +12,9 @@ import { initSidebar } from "./sidebar";
 import { createHttp } from "./panels/http";
 import { createSql } from "./panels/sql";
 import { createDocker } from "./panels/docker";
+import { createFiles } from "./panels/files";
+import { createStatus } from "./panels/status";
+import { createHistory } from "./panels/history";
 import { createBrowser } from "./panels/browser";
 import { createGithub, createGitlab, createLinear, createAccounts } from "./panels/lists";
 import { createAgent, lastAgents, pollAgents } from "./panels/agent";
@@ -86,6 +89,13 @@ function addPanel(st: PanelState) {
       setTimeout(() => socketSend({ type: "input", id: t.state.id, data: `docker exec -it ${cid} sh\r` }), 800);
     }) :
     st.type === "agent" ? createAgent(st.props, (t) => { p.setTitle(t); }, () => { p.content?.dispose?.(true); p.el.remove(); panels.delete(st.id); persist(); }) :
+    st.type === "files" ? createFiles(st.props, persist, (path) => newPanel("editor", { path }, path.split(/[\\/]/).pop())) :
+    st.type === "status" ? createStatus(st.props, persist) :
+    st.type === "history" ? createHistory(st.props, persist, {
+      label: (id) => panels.get(id)?.state.title,
+      goTo: (id) => { const t = panels.get(id); if (!t) return false; canvas.centerOn(t.state.x, t.state.y, t.state.w, t.state.h); t.focus(); return true; },
+      toast,
+    }) :
     st.type === "git" ? createGit(st.props, persist) :
     st.type === "zone" ? createZone() :
     st.type === "editor" ? createEditor(st.props, persist, (t) => { p.setTitle(t); persist(); }) :
@@ -97,7 +107,7 @@ function addPanel(st: PanelState) {
 }
 
 function newPanel(type: PanelType, props: Record<string, any> = {}, title?: string): Panel {
-  const w = ["terminal", "agent", "browser", "docker"].includes(type) ? 640 : type === "zone" ? 900 : 480, h = type === "terminal" || type === "agent" ? 440 : type === "zone" ? 600 : 360;
+  const w = ["terminal", "agent", "browser", "docker", "history"].includes(type) ? 640 : type === "zone" ? 900 : 480, h = type === "terminal" || type === "agent" ? 440 : type === "zone" ? 600 : 360;
   const c = canvas.toWorld(window.innerWidth / 2, window.innerHeight / 2);
   const off = panels.size * 24;
   const p = addPanel({ id: uid(), type, x: c.x - w / 2 + off, y: c.y - h / 2 + off, w, h, title: title ?? type, props });
@@ -200,6 +210,9 @@ async function actions(q: string): Promise<Action[]> {
     { label: "Probar notificación (Slack/Discord)", run: async () => { const r = await fetch("/api/notify", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: "🔔 Prueba desde Kern" }) }); const j = await r.json(); toast(r.ok ? (j.sent.length ? `Enviado a: ${j.sent.join(", ")}` : "No hay webhooks configurados") : j.error); } },
     { label: "Nuevo cliente HTTP", run: () => newPanel("http", {}, "http") },
     { label: "Nuevo cliente SQL (SQLite)", run: () => newPanel("sql", {}, "sql") },
+    { label: "Nuevo árbol de archivos", run: () => newPanel("files", { root: "~" }, "archivos") },
+    { label: "Nuevo estado del proyecto", run: () => newPanel("status", { cwd: "~" }, "estado") },
+    { label: "Historial de terminales (buscar)", run: () => newPanel("history", {}, "historial") },
     { label: "Nuevo panel de Docker", run: () => newPanel("docker", {}, "docker") },
     { label: "Nuevo navegador", run: () => newPanel("browser", {}, "navegador") },
     { label: "Editar hooks…", run: async () => { const h = await (await fetch("/api/hooks")).json(); newPanel("editor", { path: h.file }, "hooks.json"); } },

@@ -139,6 +139,16 @@ Paleta (`Ctrl+K`) → **Conectar cuentas (GitHub y GitLab)…**: un panel que mu
 - Cada persona conecta su propia cuenta en su propio equipo; los tokens no se envían a ningún sitio salvo a GitHub/GitLab.
 - No es un "Iniciar sesión con GitHub" (OAuth): eso exige registrar una aplicación y, para GitLab, un servidor de callback. Con tokens personales todo funciona sin cuentas ni servidores de pago.
 
+## Archivos, estado del proyecto e historial
+
+Tres paneles nuevos (☰ → Crear, o `Ctrl+K`):
+
+- **🗂️ Árbol de archivos**: carpetas desplegables; doble clic en un archivo lo abre en un editor. Oculta `.git` y `node_modules`.
+- **🚦 Estado del proyecto**: rama de git y cambios sin confirmar, más comprobaciones con 🟢/🔴 y duración. Detecta solas los scripts `test`, `lint`, `typecheck`, `check` y `build` de `package.json` (y pytest, cargo, go); también puedes añadir comandos propios. Cada comprobación tiene un límite de 2 minutos.
+- **🕘 Historial de terminales**: todo lo que muestran las terminales se guarda con hora en `~/.kern/history`. Se puede buscar en todas las sesiones, exportar a `.txt` o `.json` y borrar (una sesión o todo).
+
+> **Privacidad:** el historial guarda la salida tal cual, así que puede incluir datos sensibles que se impriman en pantalla. Se queda en tu equipo; bórralo con 🗑 cuando quieras.
+
 ## Aspecto (tema claro y oscuro)
 - **Tema claro cálido** por defecto (crema, acento terracota, títulos con serif) y **oscuro cálido**. Sigue el tema del sistema hasta que lo cambies (paleta → "Cambiar tema claro/oscuro", o en la barra lateral); la elección se recuerda.
 - **Menú ☰** (arriba a la izquierda, o `Ctrl+B`): barra lateral con **Crear** (terminal, nota, editor, git, navegador, HTTP, SQL, Docker, GitHub, GitLab, zona, agente), **Paneles abiertos** (clic para ir al panel, × para cerrarlo), **Layouts** y snapshots, y **Cuentas y ajustes** (cuentas, atajos, hooks, plugins, auditoría, webhooks, tema). Reutiliza las acciones de la paleta.
