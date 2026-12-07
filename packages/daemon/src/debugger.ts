@@ -2,6 +2,7 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import path from "node:path";
+import fs from "node:fs";
 import { WebSocket } from "ws";
 import { expand } from "./project.js";
 
@@ -14,7 +15,11 @@ export interface DebugState {
 
 const sessions = new Map<string, Session>();
 /** Ruta relativa a la carpeta del proyecto (o con ~ / absoluta) */
-const within = (dir: string, p: string) => (p.startsWith("~") ? expand(p) : path.resolve(dir, p));
+const within = (dir: string, p: string) => {
+  const abs = p.startsWith("~") ? expand(p) : path.resolve(dir, p);
+  // Node informa la ruta real (sin enlaces simbólicos ni nombres cortos de Windows): hay que usar la misma para que coincidan los puntos de parada
+  try { return fs.realpathSync.native(abs); } catch { return abs; }
+};
 const MAX_OUT = 2000;
 
 const preview = (o: any): string => {
@@ -115,11 +120,11 @@ class Session {
   }
 
   async setBreakpoints(file: string, lines: number[]) {
-    const abs = path.resolve(file);
+    const abs = (() => { try { return fs.realpathSync.native(path.resolve(file)); } catch { return path.resolve(file); } })();
     const old = [...this.bps.entries()].filter(([, b]) => b.file === abs);
     for (const [key, b] of old) { for (const id of b.ids) await this.send("Debugger.removeBreakpoint", { breakpointId: id }).catch(() => {}); this.bps.delete(key); }
     for (const line of [...new Set(lines)].sort((a, b) => a - b)) {
-      const r = await this.send("Debugger.setBreakpointByUrl", { lineNumber: line - 1, url: pathToFileURL(abs).href });
+      const r = await this.send("Debugger.setBreakpointByUrl", { lineNumber: line - 1, urlRegex: "^" + pathToFileURL(abs).href.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$" });
       this.bps.set(`${abs}:${line}`, { file: abs, line, ids: [r.breakpointId] });
     }
     this.state.breakpoints = [...this.bps.values()].map((b) => ({ file: b.file, line: b.line }));
