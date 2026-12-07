@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { execFile } from "node:child_process";
 import * as gitops from "./gitops.js";
+import { startDebug, debugState, debugCommand, stopAllDebug } from "./debugger.js";
 import { runProblems, runTests, findTodos, runAudit, formatFile } from "./diagnostics.js";
 import { WebSocketServer, WebSocket } from "ws";
 import { PtyManager } from "./pty.js";
@@ -204,6 +205,19 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === "/api/logs/read") {
       try { return send(200, await readLog(url.searchParams.get("path") ?? "", Number(url.searchParams.get("offset") ?? -1))); }
       catch (e) { return send(400, { error: String((e as Error).message) }); }
+    }
+    if (url.pathname.startsWith("/api/debug/")) {
+      try {
+        const op = url.pathname.slice("/api/debug/".length);
+        if (op === "state") return send(200, debugState(String(url.searchParams.get("id") ?? "")));
+        const b = await body(req);
+        if (op === "start") {
+          audit("debug.start", { script: String(b.script ?? "").slice(0, 200), cwd: b.cwd }, ip);
+          return send(200, await startDebug(String(b.id ?? ""), String(b.script ?? ""), String(b.cwd ?? "~"), Array.isArray(b.args) ? b.args.map(String) : [], Array.isArray(b.breakpoints) ? b.breakpoints : []));
+        }
+        if (op === "cmd") return send(200, await debugCommand(String(b.id ?? ""), String(b.action ?? ""), b));
+        return send(404, { error: "operación de depuración desconocida" });
+      } catch (e) { return send(400, { error: String((e as Error).message) }); }
     }
     if (url.pathname === "/api/problems" && req.method === "POST") {
       try { const b = await body(req); audit("problems", { cwd: b.cwd }, ip); return send(200, await runProblems(String(b.cwd ?? "~"))); }
@@ -471,4 +485,6 @@ server.listen(PORT, HOST, () => {
   console.log(`kern daemon on ${HOST}:${PORT}${TOKEN ? " (token requerido)" : ""}`);
   if (HOST !== "127.0.0.1" && HOST !== "localhost" && !TOKEN) console.warn("Aviso: expuesto en la red SIN token: define KERN_TOKEN");
 });
-process.on("SIGINT", () => process.exit(0));
+process.on("SIGINT", () => { stopAllDebug(); process.exit(0); });
+process.on("SIGTERM", () => { stopAllDebug(); process.exit(0); });
+process.on("exit", () => stopAllDebug());

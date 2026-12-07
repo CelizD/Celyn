@@ -19,6 +19,7 @@ import { withIcon } from "./icons";
 import { getKeyMode, setKeyMode } from "./keymode";
 import { createFiles } from "./panels/files";
 import { createStatus } from "./panels/status";
+import { createDebug } from "./panels/debug";
 import { createProblems, createTests, createTodos, createAudit } from "./panels/dev";
 import { createHistory } from "./panels/history";
 import { createSearch } from "./panels/search";
@@ -115,6 +116,7 @@ function addPanel(st: PanelState) {
     st.type === "logs" ? createLogs(st.props, persist, toast) :
     st.type === "env" ? createEnv(st.props, persist, toast) :
     st.type === "status" ? createStatus(st.props, persist) :
+    st.type === "debug" ? createDebug(st.props, persist, (path, line, column) => newPanel("editor", { path, line, column }, path.split(/[\\/]/).pop()), toast, st.id) :
     st.type === "problems" ? createProblems(st.props, persist, (path, line, column) => newPanel("editor", { path, line, column }, path.split(/[\\/]/).pop())) :
     st.type === "tests" ? createTests(st.props, persist) :
     st.type === "todos" ? createTodos(st.props, persist, (path, line, column) => newPanel("editor", { path, line, column }, path.split(/[\\/]/).pop())) :
@@ -264,6 +266,7 @@ async function actions(q: string): Promise<Action[]> {
       toast(v.trim() ? "Se aplicará a las terminales nuevas de este panel (cierra y vuelve a abrir la terminal para estrenarlo)" : "Variables de entorno quitadas");
     } },
     { label: "Ver la visita guiada", run: () => showTour() },
+    { label: "Nuevo depurador de Node", run: () => newPanel("debug", { cwd: "~" }, "depurador") },
     { label: "Nuevo panel de problemas (tsc, eslint…)", run: () => newPanel("problems", { cwd: "~" }, "problemas") },
     { label: "Nuevo panel de tests", run: () => newPanel("tests", { cwd: "~" }, "tests") },
     { label: "Nuevo panel de TODO y FIXME", run: () => newPanel("todos", { cwd: "~" }, "TODO") },

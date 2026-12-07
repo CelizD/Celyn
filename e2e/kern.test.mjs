@@ -869,3 +869,27 @@ test("seguridad: una página ajena no puede usar el daemon (Origin y Host) y las
   });
   assert.notEqual(wsStatus, 101);
 });
+
+test("depurador de Node: punto de parada con el clic en la línea, variables, evaluar y terminar", async () => {
+  const dir = fs.mkdtempSync(`${os.tmpdir()}/kern-dbgui-`);
+  fs.writeFileSync(`${dir}/app.js`, "function doble(n) {\n  const r = n * 2;\n  return r;\n}\nconsole.log('listo', doble(21));\n");
+  await withApp(async ({ page }) => {
+    await page.evaluate(([cwd]) => window.kern.newPanel("debug", { cwd, script: "app.js" }, "dbg"), [dir]);
+    const p = page.locator(".panel", { has: page.locator(".start") });
+    await p.locator(".ln[data-n='3'] .gut").waitFor();
+    await p.locator(".ln[data-n='3'] .gut").click();
+    await p.locator(".ln[data-n='3'] .dot").waitFor();
+    await p.locator(".start").click();
+    await page.waitForFunction(() => /primera línea/.test(document.querySelector(".panel .st").textContent));
+    await p.locator(".cont").click();
+    await page.waitForFunction(() => document.querySelector(".panel .ln.cur")?.dataset.n === "3");
+    assert.match(await p.locator(".side").innerText(), /doble/);
+    assert.match(await p.locator(".side").innerText(), /r\s+42/);
+    assert.match(await p.locator(".side").innerText(), /n\s+21/);
+    await p.locator(".eval").fill("n + r"); await p.locator(".eval").press("Enter");
+    await page.waitForFunction(() => /= 63/.test(document.querySelector(".panel .evres").textContent));
+    await p.locator(".cont").click();
+    await page.waitForFunction(() => /Terminó con código 0/.test(document.querySelector(".panel .st").textContent), null, { timeout: 15000 });
+    assert.match(await p.locator(".con").innerText(), /listo 42/);
+  });
+});

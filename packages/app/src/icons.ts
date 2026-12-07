@@ -49,6 +49,7 @@ const PATHS: Record<string, string> = {
   edit: S('<path d="M4 20l1-4L16 5a2.1 2.1 0 0 1 3 3L8 19z"/>'),
   check: S('<polyline points="5 12 10 17 19 7"/>'),
   checkSquare: S('<rect x="4" y="4" width="16" height="16" rx="3"/><polyline points="8 12 11 15 16 9"/>'),
+  bug: S('<rect x="8" y="8" width="8" height="12" rx="4"/><path d="M12 8V5M8 12H4M20 12h-4M8 17H5M19 17h-3M9 4.5L10.5 7M15 4.5L13.5 7"/>'),
   warn: S('<path d="M12 3L2 20h20z"/><line x1="12" y1="10" x2="12" y2="14"/><line x1="12" y1="17" x2="12" y2="17.5"/>'),
   link: S('<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>'),
   up: S('<line x1="12" y1="19" x2="12" y2="5"/><polyline points="6 11 12 5 18 11"/>'),
