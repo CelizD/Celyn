@@ -1,9 +1,12 @@
-// Depurador de Node: lanza el script con --inspect-brk y lo controla por el protocolo del inspector (CDP).
+// Depurador: Node/TypeScript con --inspect-brk (protocolo del inspector, CDP) y Python con bdb (puente en socket local).
 import { spawn, type ChildProcess } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import path from "node:path";
 import fs from "node:fs";
+import net from "node:net";
+import os from "node:os";
 import { WebSocket } from "ws";
+import { PY_DEBUG_SCRIPT } from "./pydebug-script.js";
 import { expand } from "./project.js";
 
 export interface Frame { fn: string; file: string; line: number; col: number }
@@ -13,7 +16,18 @@ export interface DebugState {
   frames: Frame[]; scopes: { name: string; vars: Variable[] }[]; output: string[]; breakpoints: { file: string; line: number }[]; script: string;
 }
 
-const sessions = new Map<string, Session>();
+const sessions = new Map<string, Dbg>();
+
+/** Lo que el resto del daemon necesita de una sesión, sea de Node o de Python */
+interface Dbg {
+  state: DebugState;
+  ready: Promise<void>;
+  setBreakpoints(file: string, lines: number[]): Promise<void>;
+  evaluate(expr: string, frame?: number): Promise<string>;
+  step(action: string): Promise<void>;
+  pause(): Promise<void>;
+  stop(): void;
+}
 /** Ruta relativa a la carpeta del proyecto (o con ~ / absoluta) */
 const within = (dir: string, p: string) => {
   const abs = p.startsWith("~") ? expand(p) : path.resolve(dir, p);
@@ -21,6 +35,7 @@ const within = (dir: string, p: string) => {
   try { return fs.realpathSync.native(abs); } catch { return abs; }
 };
 const MAX_OUT = 2000;
+const esc = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 const preview = (o: any): string => {
   if (!o) return "undefined";
@@ -31,7 +46,7 @@ const preview = (o: any): string => {
   return o.description ?? o.className ?? o.type;
 };
 
-class Session {
+class Session implements Dbg {
   proc!: ChildProcess;
   ws?: WebSocket;
   seq = 0;
@@ -44,10 +59,10 @@ class Session {
   private readyResolve!: () => void;
   private readyReject!: (e: Error) => void;
 
-  constructor(public id: string, script: string, cwd: string, args: string[]) {
+  constructor(public id: string, script: string, cwd: string, args: string[], nodeFlags: string[] = []) {
     this.state = { id, status: "starting", reason: "", exitCode: null, frames: [], scopes: [], output: [], breakpoints: [], script };
     this.ready = new Promise((res, rej) => { this.readyResolve = res; this.readyReject = rej; });
-    this.proc = spawn(process.execPath, ["--inspect-brk=127.0.0.1:0", script, ...args], { cwd, env: { ...process.env, FORCE_COLOR: "0" } });
+    this.proc = spawn(process.execPath, ["--inspect-brk=127.0.0.1:0", ...nodeFlags, script, ...args], { cwd, env: { ...process.env, FORCE_COLOR: "0" } });
     let err = "";
     const onErr = (d: Buffer) => {
       const t = d.toString(); err += t;
@@ -119,12 +134,20 @@ class Session {
     try { return url.startsWith("file:") ? new URL(url).pathname.replace(/^\/([a-zA-Z]:)/, "$1") : url; } catch { return url; }
   }
 
+  async step(action: string) {
+    const m = { continue: "Debugger.resume", stepOver: "Debugger.stepOver", stepInto: "Debugger.stepInto", stepOut: "Debugger.stepOut" }[action];
+    if (!m) throw new Error("Acción de depuración desconocida");
+    this.state.status = "running";
+    await this.send(m);
+  }
+  async pause() { await this.send("Debugger.pause"); }
+
   async setBreakpoints(file: string, lines: number[]) {
     const abs = (() => { try { return fs.realpathSync.native(path.resolve(file)); } catch { return path.resolve(file); } })();
     const old = [...this.bps.entries()].filter(([, b]) => b.file === abs);
     for (const [key, b] of old) { for (const id of b.ids) await this.send("Debugger.removeBreakpoint", { breakpointId: id }).catch(() => {}); this.bps.delete(key); }
     for (const line of [...new Set(lines)].sort((a, b) => a - b)) {
-      const r = await this.send("Debugger.setBreakpointByUrl", { lineNumber: line - 1, urlRegex: "^" + pathToFileURL(abs).href.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$" });
+      const r = await this.send("Debugger.setBreakpointByUrl", { lineNumber: line - 1, urlRegex: "^(?:" + [pathToFileURL(abs).href, abs].map(esc).join("|") + ")$" });
       this.bps.set(`${abs}:${line}`, { file: abs, line, ids: [r.breakpointId] });
     }
     this.state.breakpoints = [...this.bps.values()].map((b) => ({ file: b.file, line: b.line }));
@@ -141,13 +164,98 @@ class Session {
   stop() { try { this.proc.kill("SIGKILL"); } catch {} this.finish(this.state.exitCode); }
 }
 
+
+/** Intérprete de Python: KERN_PYTHON, o `python` en Windows y `python3` en el resto */
+const pythonBin = () => process.env.KERN_PYTHON || (process.platform === "win32" ? "python" : "python3");
+
+class PySession implements Dbg {
+  proc!: ChildProcess;
+  state: DebugState;
+  server = net.createServer();
+  sock?: net.Socket;
+  buf = "";
+  bps = new Map<string, number[]>();
+  pendingEval = new Map<number, (r: string) => void>();
+  seq = 0;
+  ready: Promise<void>;
+  private readyResolve!: () => void;
+  private readyReject!: (e: Error) => void;
+
+  constructor(public id: string, script: string, cwd: string, args: string[]) {
+    this.state = { id, status: "starting", reason: "", exitCode: null, frames: [], scopes: [], output: [], breakpoints: [], script };
+    this.ready = new Promise((res, rej) => { this.readyResolve = res; this.readyReject = rej; });
+    this.ready.catch(() => {});
+    this.server.on("connection", (c) => {
+      this.sock = c;
+      c.setEncoding("utf8");
+      c.on("data", (d: string) => { this.buf += d; let i; while ((i = this.buf.indexOf("\n")) >= 0) { const l = this.buf.slice(0, i); this.buf = this.buf.slice(i + 1); if (l) this.onMessage(JSON.parse(l)); } });
+      c.on("error", () => {});
+      this.readyResolve();
+    });
+    this.server.listen(0, "127.0.0.1", () => {
+      const port = (this.server.address() as net.AddressInfo).port;
+      const file = path.join(os.tmpdir(), `kern-pydebug-${process.pid}.py`);
+      fs.writeFileSync(file, PY_DEBUG_SCRIPT);
+      this.proc = spawn(pythonBin(), ["-u", file, String(port), script, ...args], { cwd, env: { ...process.env, PYTHONIOENCODING: "utf-8" } });
+      this.proc.stdout!.on("data", (d: Buffer) => d.toString().split("\n").forEach((l, i, a) => { if (l || i < a.length - 1) this.log(l); }));
+      this.proc.stderr!.on("data", (d: Buffer) => d.toString().split("\n").forEach((l, i, a) => { if (l || i < a.length - 1) this.log(l); }));
+      this.proc.on("error", (e) => { this.log("No se pudo lanzar Python (" + pythonBin() + "): " + e.message); this.finish(null); this.readyReject(e); });
+      this.proc.on("close", (code) => { this.finish(code); this.readyReject(new Error("El programa terminó antes de pausarse")); });
+    });
+  }
+
+  log(l: string) { this.state.output.push(l); if (this.state.output.length > MAX_OUT) this.state.output.splice(0, this.state.output.length - MAX_OUT); }
+  finish(code: number | null) { this.state.status = "exited"; this.state.exitCode = code; this.state.frames = []; this.state.scopes = []; try { this.sock?.destroy(); this.server.close(); } catch {} }
+  tx(m: object) { this.sock?.write(JSON.stringify(m) + "\n"); }
+
+  onMessage(m: any) {
+    if (m.ev === "paused") {
+      this.state.reason = m.reason;
+      this.state.frames = m.frames.map((f: any) => ({ fn: f.fn, file: f.file, line: f.line, col: 1 }));
+      this.state.scopes = m.scopes;
+      this.state.status = "paused";
+    } else if (m.ev === "result") this.pendingEval.get(m.id)?.(m.result);
+  }
+
+  async setBreakpoints(file: string, lines: number[]) {
+    const abs = (() => { try { return fs.realpathSync.native(path.resolve(file)); } catch { return path.resolve(file); } })();
+    if (lines.length) this.bps.set(abs, [...new Set(lines)].sort((a, b) => a - b)); else this.bps.delete(abs);
+    this.tx({ cmd: "breaks", files: Object.fromEntries(this.bps) });
+    this.state.breakpoints = [...this.bps.entries()].flatMap(([f, ls]) => ls.map((line) => ({ file: f, line })));
+  }
+
+  async step(action: string) {
+    const c = { continue: "continue", stepOver: "next", stepInto: "step", stepOut: "out" }[action];
+    if (!c) throw new Error("Acción de depuración desconocida");
+    this.state.status = "running"; this.state.frames = []; this.state.scopes = [];
+    this.tx({ cmd: c });
+  }
+  async pause(): Promise<void> { throw new Error("Python no permite pausar un programa en ejecución; usa puntos de parada"); }
+
+  evaluate(expr: string, frame = 0): Promise<string> {
+    if (this.state.status !== "paused") return Promise.reject(new Error("El programa no está pausado"));
+    const id = ++this.seq;
+    return new Promise((resolve) => { this.pendingEval.set(id, (r) => { this.pendingEval.delete(id); resolve(r); }); this.tx({ cmd: "eval", id, expr, frame }); });
+  }
+
+  stop() { try { this.tx({ cmd: "stop" }); this.proc?.kill("SIGKILL"); } catch {} this.finish(this.state.exitCode); }
+}
+
+/** Parámetros de Node para ejecutar TypeScript quitando los tipos (las líneas y columnas se conservan, así los puntos de parada coinciden) */
+function tsFlags(): string[] {
+  const [maj, min] = process.versions.node.split(".").map(Number);
+  if (maj < 22 || (maj === 22 && min < 6)) throw new Error("Depurar TypeScript necesita Node 22.6 o superior");
+  return ["--no-warnings", ...(maj === 22 && min < 18 ? ["--experimental-strip-types"] : [])];
+}
+
 export async function startDebug(id: string, scriptPath: string, cwd: string, args: string[] = [], breakpoints: { file: string; line: number }[] = []): Promise<DebugState> {
   if (!/^[\w-]+$/.test(id)) throw new Error("id inválido");
   sessions.get(id)?.stop();
   const dir = expand(cwd || "~");
   const script = within(dir, scriptPath);
-  if (!/\.(m?js|cjs)$/.test(script)) throw new Error("El depurador solo admite scripts de Node (.js, .mjs, .cjs)");
-  const s = new Session(id, script, dir, args);
+  const isPy = /\.py$/.test(script), isTs = /\.(m|c)?ts$/.test(script);
+  if (!isPy && !isTs && !/\.(m?js|cjs)$/.test(script)) throw new Error("El depurador admite Node (.js, .mjs, .cjs), TypeScript (.ts, .mts, .cts) y Python (.py)");
+  const s: Dbg = isPy ? new PySession(id, script, dir, args) : new Session(id, script, dir, args, isTs ? tsFlags() : []);
   sessions.set(id, s);
   await s.ready;
   const byFile = new Map<string, number[]>();
@@ -157,7 +265,7 @@ export async function startDebug(id: string, scriptPath: string, cwd: string, ar
   return s.state;
 }
 
-const waitStatus = async (s: Session, want: string[], ms = 8000) => {
+const waitStatus = async (s: Dbg, want: string[], ms = 8000) => {
   const end = Date.now() + ms;
   while (!want.includes(s.state.status) && Date.now() < end) await new Promise((r) => setTimeout(r, 15));
 };
@@ -168,13 +276,10 @@ export const debugState = (id: string): DebugState => get(id).state;
 
 export async function debugCommand(id: string, action: string, arg: any = {}): Promise<DebugState | { result: string }> {
   const s = get(id);
-  const run = async (method: string) => { if (s.state.status !== "paused") throw new Error("El programa no está pausado"); s.state.status = "running"; await s.send(method); await waitStatus(s, ["paused", "exited"], arg.wait ?? 3000); return s.state; };
+  const run = async () => { if (s.state.status !== "paused") throw new Error("El programa no está pausado"); await s.step(action); await waitStatus(s, ["paused", "exited"], arg.wait ?? 3000); return s.state; };
   switch (action) {
-    case "continue": return run("Debugger.resume");
-    case "stepOver": return run("Debugger.stepOver");
-    case "stepInto": return run("Debugger.stepInto");
-    case "stepOut": return run("Debugger.stepOut");
-    case "pause": await s.send("Debugger.pause"); await waitStatus(s, ["paused", "exited"]); return s.state;
+    case "continue": case "stepOver": case "stepInto": case "stepOut": return run();
+    case "pause": await s.pause(); await waitStatus(s, ["paused", "exited"]); return s.state;
     case "breakpoints": await s.setBreakpoints(String(arg.file), (arg.lines as number[]).map(Number)); return s.state;
     case "evaluate": return { result: await s.evaluate(String(arg.expr ?? ""), Number(arg.frame) || 0) };
     case "stop": s.stop(); return s.state;

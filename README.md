@@ -205,6 +205,11 @@ Todo se crea desde la paleta (`Ctrl+K`) o el menú lateral.
 - **Enlaces en la terminal**: `Ctrl`/`Cmd` + clic en una URL o en `ruta:línea:col` (también `ruta(línea,col)`, como escribe `tsc`) de la salida. Las rutas se resuelven desde la carpeta **actual** de la terminal (Linux y macOS; en Windows, la inicial) y se abren en el editor en esa línea. Solo se enlazan archivos que existen.
 - **Revisión de PR y MR**: en los paneles de GitHub y GitLab, un clic en un PR abre su revisión: archivos cambiados con `+`/`−`, diff, comentarios en línea bajo su línea y la conversación. Clic en el número de línea para comentar ahí; botones para comentar, aprobar y (GitHub) pedir cambios. Todo lo que publica pide confirmación y usa tu cuenta conectada; GitLab solo permite aprobar desde aquí.
 
+## Depurador
+- Panel **Depurador**: escribe la carpeta y el script y pulsa Depurar. Admite Node (`.js`, `.mjs`, `.cjs`), TypeScript (`.ts`, `.mts`, `.cts`) y Python (`.py`). Puntos de parada con clic en el número de línea, pila, variables, evaluar expresiones y pasos (continuar, sobre, entrar, salir).
+- **TypeScript** se ejecuta con el soporte nativo de Node 22.6 o superior, que quita los tipos sin cambiar las líneas, así que los puntos de parada caen donde los ves. Solo sirve la sintaxis que se puede borrar sin más: no `enum`, `namespace` ni propiedades en parámetros de constructor; los imports relativos llevan la extensión (`./util.ts`).
+- **Python** usa el módulo `bdb` de la biblioteca estándar: no hay que instalar nada, solo tener `python3` (`python` en Windows; se puede cambiar con `KERN_PYTHON`). Python no permite pausar un programa que ya corre (usa puntos de parada) y los puntos de parada que añadas mientras corre se aplican en la siguiente pausa.
+
 ## Editor
 - En archivos JS y TS, `F12` o `Ctrl`+clic sobre un símbolo importado abre su definición en otro panel de editor, en su línea. Kern carga los archivos que se importan con rutas relativas (hasta 60 archivos y 600 KB); los paquetes de `node_modules` no se leen.
 

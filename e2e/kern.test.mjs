@@ -895,6 +895,34 @@ test("depurador de Node: punto de parada con el clic en la línea, variables, ev
   });
 });
 
+for (const [name, file, code, ln] of [
+  ["TypeScript", "app.ts", "function doble(n: number): number {\n  const r: number = n * 2;\n  return r;\n}\nconsole.log('listo', doble(21));\n", 3],
+  ["Python", "app.py", "def doble(n):\n    r = n * 2\n    return r\n\nprint('listo', doble(21))\n", 3],
+]) {
+  test(`depurador de ${name}: punto de parada, variables y terminar desde el panel`, async () => {
+    const dir = fs.mkdtempSync(`${os.tmpdir()}/kern-dbgx-`);
+    fs.writeFileSync(`${dir}/${file}`, code);
+    await withApp(async ({ page }) => {
+      await page.evaluate(([cwd, script]) => window.kern.newPanel("debug", { cwd, script }, "dbg"), [dir, file]);
+      const p = page.locator(".panel", { has: page.locator(".start") });
+      await p.locator(`.ln[data-n='${ln}'] .gut`).waitFor();
+      await p.locator(`.ln[data-n='${ln}'] .gut`).click();
+      await p.locator(`.ln[data-n='${ln}'] .dot`).waitFor();
+      await p.locator(".start").click();
+      await page.waitForFunction(() => /primera línea/.test(document.querySelector(".panel .st").textContent), null, { timeout: 15000 });
+      await p.locator(".cont").click();
+      await page.waitForFunction((n) => document.querySelector(".panel .ln.cur")?.dataset.n === String(n), ln, { timeout: 15000 });
+      assert.match(await p.locator(".side").innerText(), /doble/);
+      assert.match(await p.locator(".side").innerText(), /n\s+21/);
+      await p.locator(".eval").fill("n + r"); await p.locator(".eval").press("Enter");
+      await page.waitForFunction(() => /= 63/.test(document.querySelector(".panel .evres").textContent));
+      await p.locator(".cont").click();
+      await page.waitForFunction(() => /Terminó con código 0/.test(document.querySelector(".panel .st").textContent), null, { timeout: 15000 });
+      assert.match(await p.locator(".con").innerText(), /listo 42/);
+    });
+  });
+}
+
 test("revisión de PR: archivos, diff con comentarios, comentar una línea y aprobar", async () => {
   const posts = [];
   const fake = http.createServer((req, res) => {

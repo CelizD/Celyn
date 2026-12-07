@@ -2,6 +2,7 @@ import { describe, it, expect, afterAll } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { spawnSync } from "node:child_process";
 import { startDebug, debugCommand, debugState, stopAllDebug } from "./debugger.js";
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "kern-dbg-"));
@@ -40,9 +41,72 @@ describe("depurador", () => {
     expect(debugState("t1").output.join("\n")).toContain("resultado 5");
   }, 30000);
 
-  it("rechaza lo que no es un script de Node", async () => {
-    await expect(startDebug("t2", "x.py", dir)).rejects.toThrow(/solo admite/);
+  it("rechaza lo que no es un script depurable", async () => {
+    await expect(startDebug("t2", "x.rb", dir)).rejects.toThrow(/admite Node/);
     await expect(startDebug("../mal", "app.js", dir)).rejects.toThrow(/id inválido/);
     expect(() => debugState("nadie")).toThrow(/No hay una sesión/);
   });
+
+  it("depura TypeScript: puntos de parada en la línea del .ts, variables y evaluación", async () => {
+    fs.writeFileSync(path.join(dir, "calc.ts"), [
+      "interface Par { a: number; b: number }",
+      "function mul(p: Par): number {",
+      "  const r: number = p.a * p.b;", // 3
+      "  return r;",
+      "}",
+      "const v: number = mul({ a: 6, b: 7 });",
+      "console.log('mul', v);",
+      "",
+    ].join("\n"));
+    let st = await startDebug("ts1", "calc.ts", dir, [], [{ file: "calc.ts", line: 3 }]);
+    expect(st.status, JSON.stringify(st.output)).toBe("paused");
+    st = (await debugCommand("ts1", "continue")) as any;
+    expect(st.frames[0]).toMatchObject({ fn: "mul", line: 3 });
+    expect(path.basename(st.frames[0].file)).toBe("calc.ts");
+    expect(st.scopes.find((x) => x.name === "Local")!.vars.map((v) => v.name)).toContain("p");
+    expect(((await debugCommand("ts1", "evaluate", { expr: "p.a + p.b" })) as any).result).toBe("13");
+    st = (await debugCommand("ts1", "continue", { wait: 8000 })) as any;
+    expect(st.status).toBe("exited");
+    expect(debugState("ts1").output.join("\n")).toContain("mul 42");
+  }, 30000);
+
+  const hasPython = (() => { try { return spawnSync(process.platform === "win32" ? "python" : "python3", ["--version"]).status === 0; } catch { return false; } })();
+  it.skipIf(!hasPython)("depura Python: parada, pila, variables, evaluar, pasos y salida", async () => {
+    fs.writeFileSync(path.join(dir, "app.py"), [
+      "def suma(a, b):",
+      "    total = a + b",      // 2
+      "    return total",       // 3
+      "",
+      "x = suma(2, 3)",         // 5
+      "print('resultado', x)",  // 6
+      "",
+    ].join("\n"));
+    let st = await startDebug("py1", "app.py", dir, [], [{ file: "app.py", line: 3 }]);
+    expect(st.status, JSON.stringify(st.output)).toBe("paused");
+    expect(st.reason).toBe("Break on start");
+    st = (await debugCommand("py1", "continue")) as any;
+    expect(st.status).toBe("paused");
+    expect(st.frames[0]).toMatchObject({ fn: "suma", line: 3 });
+    expect(path.basename(st.frames[0].file)).toBe("app.py");
+    expect(st.frames[1]).toMatchObject({ fn: "(módulo)", line: 5 });
+    expect(st.scopes.find((x) => x.name === "Local")!.vars).toEqual(expect.arrayContaining([{ name: "a", value: "2", type: "int" }, { name: "b", value: "3", type: "int" }, { name: "total", value: "5", type: "int" }]));
+    expect(((await debugCommand("py1", "evaluate", { expr: "a * 10 + b" })) as any).result).toBe("23");
+    expect(((await debugCommand("py1", "evaluate", { expr: "noExiste" })) as any).result).toMatch(/^Error: NameError/);
+    st = (await debugCommand("py1", "stepOver")) as any;
+    expect(st.status).toBe("paused");
+    expect(st.frames[0]).toMatchObject({ fn: "(módulo)", line: 6 }); // tras el return no hay otra línea que ejecutar en la 5
+    st = (await debugCommand("py1", "continue", { wait: 8000 })) as any;
+    expect(st.status).toBe("exited");
+    expect(st.exitCode).toBe(0);
+    expect(debugState("py1").output.join("\n")).toContain("resultado 5");
+  }, 30000);
+
+  it.skipIf(!hasPython)("Python: una excepción sin capturar muestra el traceback y termina con código 1", async () => {
+    fs.writeFileSync(path.join(dir, "mal.py"), "x = 1\nraise ValueError('boom')\n");
+    let st = await startDebug("py2", "mal.py", dir);
+    st = (await debugCommand("py2", "continue", { wait: 8000 })) as any;
+    expect(st.status).toBe("exited");
+    expect(st.exitCode).toBe(1);
+    expect(debugState("py2").output.join("\n")).toMatch(/ValueError: boom/);
+  }, 30000);
 });

@@ -1,4 +1,4 @@
-// Depurador de Node: puntos de parada, pila, variables, evaluación y salida.
+// Depurador (Node, TypeScript y Python): puntos de parada, pila, variables, evaluación y salida.
 import type { PanelContent } from "../panel";
 import { icon, withIcon, dot } from "../icons";
 
@@ -21,7 +21,7 @@ export function createDebug(props: Record<string, any>, onChange: () => void, op
   el.innerHTML = `
     <div style="display:flex;gap:6px;padding:6px;border-bottom:1px solid var(--border);flex-wrap:wrap;align-items:center">
       <input class="cwd" style="flex:1 1 130px;min-width:100px;${field}" placeholder="carpeta (~/proyecto)">
-      <input class="script" style="flex:1 1 130px;min-width:100px;${field}" placeholder="script (app.js)">
+      <input class="script" style="flex:1 1 130px;min-width:100px;${field}" placeholder="script (app.js, app.ts, app.py)">
       <input class="args" style="flex:1 1 90px;min-width:70px;${field}" placeholder="argumentos">
       <button class="start" title="Lanzar y pausar en la primera línea">${withIcon("play", "Depurar", 14)}</button>
       <button class="cont" title="Continuar hasta el siguiente punto de parada" disabled>Continuar</button>
@@ -74,7 +74,7 @@ export function createDebug(props: Record<string, any>, onChange: () => void, op
     };
     if (file !== shownFile) {
       shownFile = file; shownText = "";
-      if (!file.trim()) { src.innerHTML = `<div style="padding:10px;color:var(--dim)">Escribe un script de Node y pulsa Depurar. Haz clic en el número de línea para poner o quitar un punto de parada.</div>`; return; }
+      if (!file.trim()) { src.innerHTML = `<div style="padding:10px;color:var(--dim)">Escribe un script de Node, TypeScript o Python y pulsa Depurar. Haz clic en el número de línea para poner o quitar un punto de parada.</div>`; return; }
       fetch(`/api/file?path=${encodeURIComponent(file)}`).then((r) => r.json()).then((j) => { shownText = j.content ?? ""; text = shownText; render(); }).catch(() => {});
     } else render();
   };
@@ -106,7 +106,7 @@ export function createDebug(props: Record<string, any>, onChange: () => void, op
   };
   const cmd = async (action: string) => { try { state = await post("/api/debug/cmd", { id: sid, action }); selFrame = 0; draw(); } catch (e) { toast((e as Error).message); } };
   q(".start").addEventListener("click", async () => {
-    if (!script.value.trim()) return toast("Escribe el script de Node que quieres depurar");
+    if (!script.value.trim()) return toast("Escribe el script que quieres depurar (.js, .ts o .py)");
     st.textContent = "Iniciando…"; evres.textContent = "";
     try {
       state = await post("/api/debug/start", { id: sid, script: script.value.trim(), cwd: cwd.value, args: args.value.trim() ? args.value.trim().split(/\s+/) : [], breakpoints: bps });
