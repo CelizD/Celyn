@@ -15,8 +15,19 @@ export async function secretNames() {
   const s = await readSecrets();
   return SECRET_KEYS.filter((k) => s[k]);
 }
+export const DB_KEY = /^db:[\w .-]{1,40}$/;
+/** Nombres (nunca las URL) de las conexiones SQL guardadas */
+export async function dbConnectionNames() {
+  return Object.keys(await readSecrets()).filter((k) => DB_KEY.test(k)).map((k) => k.slice(3)).sort();
+}
+export async function dbConnectionUrl(name: string) {
+  const u = (await readSecrets())["db:" + name];
+  if (!u) throw new Error(`No existe la conexión «${name}»`);
+  return u;
+}
 export async function setSecret(key: string, value: string) {
-  if (!(SECRET_KEYS as readonly string[]).includes(key)) throw new Error("clave no permitida");
+  if (!(SECRET_KEYS as readonly string[]).includes(key) && !DB_KEY.test(key)) throw new Error("clave no permitida");
+  if (DB_KEY.test(key) && value && !/^(postgres(ql)?|mysql|mariadb):\/\//i.test(value)) throw new Error("La conexión debe ser una URL postgres:// o mysql://");
   const s = await readSecrets();
   if (value) s[key] = value; else delete s[key];
   await fs.mkdir(KERN_HOME, { recursive: true });

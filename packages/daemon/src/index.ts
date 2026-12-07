@@ -11,7 +11,7 @@ import { httpRequest, dockerPs, dockerLogs, dockerAction, sqlQuery, loadHooks, H
 import YAML from "yaml";
 import { listDir, detectChecks, runCheck } from "./project.js";
 import { listSessions, searchHistory, exportSession, clearHistory } from "./history.js";
-import { secretNames, setSecret, githubOverview, gitlabOverview, connections, linearIssues, notify } from "./integrations.js";
+import { secretNames, setSecret, dbConnectionNames, dbConnectionUrl, githubOverview, gitlabOverview, connections, linearIssues, notify } from "./integrations.js";
 import { TOKEN, HOST, authed, setCookie, audit, readAudit, AUDIT_FILE, APP_DIST, serveStatic, listPlugins, servePlugin, PLUGINS_DIR } from "./security.js";
 
 const PORT = Number(process.env.KERN_PORT ?? 7777);
@@ -95,7 +95,7 @@ const server = http.createServer(async (req, res) => {
       try { return send(200, await httpRequest(await body(req))); } catch (e) { return send(400, { error: String((e as Error).message) }); }
     }
     if (url.pathname === "/api/sql" && req.method === "POST") {
-      try { const b = await body(req); return send(200, await sqlQuery(b.db, b.query)); } catch (e) { return send(400, { error: String((e as Error).message) }); }
+      try { const b = await body(req); const db = String(b.db ?? "").trim(); return send(200, await sqlQuery(db.startsWith("@") ? await dbConnectionUrl(db.slice(1)) : db, b.query)); } catch (e) { return send(400, { error: String((e as Error).message) }); }
     }
     if (url.pathname.startsWith("/api/docker/")) {
       try {
@@ -104,6 +104,7 @@ const server = http.createServer(async (req, res) => {
         if (url.pathname === "/api/docker/action") { const b = await body(req); await dockerAction(b.id, b.action); return send(200, { ok: true }); }
       } catch (e) { return send(400, { error: String((e as Error).message) }); }
     }
+    if (url.pathname === "/api/sql/connections") return send(200, { names: await dbConnectionNames() });
     if (url.pathname === "/api/secrets") {
       if (req.method === "PUT") { const b = await body(req); try { await setSecret(b.key, String(b.value ?? "")); audit("secret.set", { key: b.key, cleared: !b.value }, ip); return send(200, { ok: true }); } catch (e) { return send(400, { error: String((e as Error).message) }); } }
       return send(200, { configured: await secretNames() }); // nunca se devuelven los valores

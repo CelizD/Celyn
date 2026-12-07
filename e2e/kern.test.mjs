@@ -310,8 +310,23 @@ test("enlaces visuales entre paneles: se dibujan, siguen al panel, persisten y s
 });
 
 test("SQL: Postgres y MySQL por URL (si hay servidores de prueba)", { skip: !process.env.KERN_TEST_PG && !process.env.KERN_TEST_MYSQL }, async () => {
-  await withApp(async ({ page, act }) => {
+  await withApp(async ({ page, act, answers }) => {
     await act("Nuevo cliente SQL");
+    if (process.env.KERN_TEST_MYSQL) {
+      // guardar la conexión con nombre: la URL sale del layout y @nombre sigue funcionando
+      await page.locator(".panel .db").fill(process.env.KERN_TEST_MYSQL);
+      answers.push("mi-base");
+      await page.locator(".panel .save").click();
+      await page.waitForFunction(() => document.querySelector(".panel .db").value === "@mi-base");
+      await page.locator(".panel textarea.q").fill("SELECT 40+2 AS respuesta");
+      await page.locator(".panel .go").click();
+      await page.waitForFunction(() => /42/.test(document.querySelector(".panel .res")?.innerText ?? ""));
+      await page.waitForTimeout(800);
+      const layout = await page.evaluate(async () => JSON.stringify(await (await fetch("/api/layout/" + localStorage.getItem("kern.layout"))).json()));
+      const pw = new URL(process.env.KERN_TEST_MYSQL).password;
+      assert.ok(!layout.includes(pw), "la contraseña no debe estar en el layout");
+      assert.deepEqual((await (await fetch(d.url + "/api/secrets")).json()).configured.filter((k) => k.startsWith("db:")), [], "los secretos no se listan");
+    }
     for (const [url, q] of [[process.env.KERN_TEST_PG, "SELECT 40+2 AS respuesta"], [process.env.KERN_TEST_MYSQL, "SELECT 40+2 AS respuesta"]]) {
       if (!url) continue;
       await page.locator(".panel .db").fill(url);
