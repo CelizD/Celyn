@@ -475,6 +475,14 @@ test("panel de logs: sigue un archivo, resalta errores y filtra", async () => {
     await page.locator(".panel .lvl").click();
     await page.locator(".panel .flt").fill("detalle");
     await page.waitForFunction(() => document.querySelectorAll(".panel .out div").length === 1);
+    // alerta: al aparecer una línea que coincide se resalta y se cuenta
+    await page.locator(".panel .flt").fill("");
+    await page.locator(".panel .alr").fill("/pago \\d+/");
+    fs.appendFileSync(log, "INFO todo bien\nINFO pago 42 recibido\n");
+    await page.waitForFunction(() => /1 alerta/.test(document.querySelector(".panel .st").textContent), null, { timeout: 8000 })
+      .catch(async (e) => { throw new Error(e.message + " | st=" + await page.locator(".panel .st").innerText() + " | alr=" + await page.locator(".panel .alr").inputValue()); });
+    const hit = await page.evaluate(() => [...document.querySelectorAll(".panel .out div")].find((d) => /pago 42/.test(d.textContent)).style.fontWeight);
+    assert.equal(hit, "600");
   });
 });
 

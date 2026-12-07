@@ -111,7 +111,7 @@ function addPanel(st: PanelState) {
     st.type === "agent" ? createAgent(st.props, (t) => { p.setTitle(t); }, () => { p.content?.dispose?.(true); p.el.remove(); panels.delete(st.id); persist(); }) :
     st.type === "files" ? createFiles(st.props, persist, (path) => newPanel("editor", { path }, path.split(/[\\/]/).pop())) :
     st.type === "search" ? createSearch(st.props, persist, (path, line, column) => newPanel("editor", { path, line, column }, path.split(/[\\/]/).pop()), toast) :
-    st.type === "logs" ? createLogs(st.props, persist) :
+    st.type === "logs" ? createLogs(st.props, persist, toast) :
     st.type === "env" ? createEnv(st.props, persist, toast) :
     st.type === "status" ? createStatus(st.props, persist) :
     st.type === "problems" ? createProblems(st.props, persist, (path, line, column) => newPanel("editor", { path, line, column }, path.split(/[\\/]/).pop())) :
