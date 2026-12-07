@@ -991,7 +991,8 @@ test("enlaces en la terminal: Ctrl+clic en ruta:línea:col abre el editor en esa
       }
       return null;
     }, needle);
-    const p = await spot("src/x.ts:3:2");
+    let p = null;
+    for (let i = 0; i < 40 && !p; i++) { p = await spot("src/x.ts:3:2"); if (!p) await page.waitForTimeout(250); }
     assert.ok(p, "se encuentra el texto en pantalla");
     await page.mouse.move(p.x, p.y);
     await page.waitForTimeout(250);
