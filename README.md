@@ -104,3 +104,8 @@ Desde la paleta (`Ctrl+K`):
 - Los tokens se guardan en `~/.kern/secrets.json` (permiso 600 en Linux/Mac) y **nunca se devuelven a la interfaz**; solo se puede sobrescribirlos o borrarlos. En Windows el archivo queda con los permisos de tu carpeta de usuario. Al escribir un token en el diálogo se ve en pantalla.
 - Variables para GitHub Enterprise o pruebas: `KERN_GITHUB_API`, `KERN_LINEAR_API`.
 - Sin hacer: Notion y GitLab.
+
+## Pruebas
+- `npm run check` — tipos, tests del daemon y compilación.
+- `npm run e2e` — 7 pruebas con navegador real (terminal y recarga, `Ctrl+K` con terminal enfocada, cambio de layout sin matar sesiones, zonas, snapshots y macros, agente con diff por bloques y replay, HTTP/SQL/layouts como código, token y secretos). Necesita `npm run build` antes y un Chromium de Playwright (`npx playwright install chromium`).
+- GitHub Actions ejecuta todo esto en cada push (`.github/workflows/ci.yml`).

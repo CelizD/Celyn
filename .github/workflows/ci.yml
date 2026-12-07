@@ -29,3 +29,7 @@ jobs:
         run: npm test
       - name: Compilar la interfaz
         run: npm run build
+      - name: Instalar navegador para las pruebas
+        run: npx playwright install --with-deps chromium
+      - name: Pruebas de extremo a extremo
+        run: npm run e2e
