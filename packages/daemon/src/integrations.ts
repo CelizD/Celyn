@@ -3,14 +3,33 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { KERN_HOME } from "./layouts.js";
+import { masterKey, encrypt, decrypt, isEncrypted } from "./vault.js";
 
 // ---------- secretos (solo escritura desde la UI) ----------
 export const SECRET_KEYS = ["github_token", "gitlab_token", "gitlab_url", "github_client_id", "gitlab_client_id", "linear_key", "slack_webhook", "discord_webhook"] as const;
 const FILE = path.join(KERN_HOME, "secrets.json");
 
 async function readSecrets(): Promise<Record<string, string>> {
-  try { return JSON.parse(await fs.readFile(FILE, "utf8")); } catch { return {}; }
+  let raw: Record<string, string>;
+  try { raw = JSON.parse(await fs.readFile(FILE, "utf8")); } catch { return {}; }
+  const { key } = await masterKey();
+  const out: Record<string, string> = {};
+  let legacy = false;
+  for (const [k, v] of Object.entries(raw)) {
+    if (!isEncrypted(v)) { out[k] = v; legacy = true; continue; }
+    if (!key) continue;                       // cifrado pero sin clave disponible: no se puede leer
+    try { out[k] = decrypt(v, key); } catch {}
+  }
+  if (legacy && key) writeSecrets(out).catch(() => {}); // migra los secretos antiguos en texto plano
+  return out;
 }
+async function writeSecrets(s: Record<string, string>) {
+  const { key } = await masterKey();
+  const stored = Object.fromEntries(Object.entries(s).map(([k, v]) => [k, key ? encrypt(v, key) : v]));
+  await fs.mkdir(KERN_HOME, { recursive: true });
+  await fs.writeFile(FILE, JSON.stringify(stored, null, 2), { mode: 0o600 });
+}
+export async function secretsProtection() { return (await masterKey()).how; }
 export async function secretNames() {
   const s = await readSecrets();
   return SECRET_KEYS.filter((k) => s[k]);
@@ -30,8 +49,7 @@ export async function setSecret(key: string, value: string) {
   if (DB_KEY.test(key) && value && !/^(postgres(ql)?|mysql|mariadb):\/\//i.test(value)) throw new Error("La conexión debe ser una URL postgres:// o mysql://");
   const s = await readSecrets();
   if (value) s[key] = value; else delete s[key];
-  await fs.mkdir(KERN_HOME, { recursive: true });
-  await fs.writeFile(FILE, JSON.stringify(s, null, 2), { mode: 0o600 });
+  await writeSecrets(s);
 }
 export const secret = async (k: string) => (await readSecrets())[k] ?? "";
 

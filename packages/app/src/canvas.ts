@@ -16,17 +16,35 @@ export class Canvas {
       }
     }, { passive: false });
 
+    // arrastrar el fondo (ratón o un dedo) y pellizcar con dos dedos para hacer zoom
+    const pts = new Map<number, { x: number; y: number }>();
+    let pinch = 0;
     this.viewport.addEventListener("pointerdown", (e) => {
-      if (e.target !== this.viewport && e.target !== this.world) return;
+      if (e.target !== this.viewport && e.target !== this.world && !(e.target as Element).closest?.("#links")) return;
       this.viewport.setPointerCapture(e.pointerId);
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
       this.viewport.classList.add("panning");
-      let lx = e.clientX, ly = e.clientY;
-      const move = (m: PointerEvent) => { this.x += m.clientX - lx; this.y += m.clientY - ly; lx = m.clientX; ly = m.clientY; this.apply(); };
-      const up = () => { this.viewport.classList.remove("panning"); this.viewport.removeEventListener("pointermove", move); this.viewport.removeEventListener("pointerup", up); };
-      this.viewport.addEventListener("pointermove", move);
-      this.viewport.addEventListener("pointerup", up);
+      pinch = pts.size === 2 ? this.dist(pts) : 0;
     });
+    this.viewport.addEventListener("pointermove", (m) => {
+      const p = pts.get(m.pointerId);
+      if (!p) return;
+      const dx = m.clientX - p.x, dy = m.clientY - p.y;
+      p.x = m.clientX; p.y = m.clientY;
+      if (pts.size === 2) {
+        const d = this.dist(pts), c = this.center(pts);
+        if (pinch) this.zoomAt(c.x, c.y, this.zoom * (d / pinch));
+        pinch = d;
+        this.x += dx / 2; this.y += dy / 2; this.apply();
+      } else { this.x += dx; this.y += dy; this.apply(); }
+    });
+    const end = (e: PointerEvent) => { pts.delete(e.pointerId); pinch = 0; if (!pts.size) this.viewport.classList.remove("panning"); };
+    this.viewport.addEventListener("pointerup", end);
+    this.viewport.addEventListener("pointercancel", end);
   }
+
+  private dist(pts: Map<number, { x: number; y: number }>) { const [a, b] = [...pts.values()]; return Math.hypot(a.x - b.x, a.y - b.y) || 1; }
+  private center(pts: Map<number, { x: number; y: number }>) { const [a, b] = [...pts.values()]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; }
 
   zoomAt(cx: number, cy: number, z: number) {
     z = Math.min(3, Math.max(0.1, z));

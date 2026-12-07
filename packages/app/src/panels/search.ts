@@ -10,7 +10,7 @@ export function createSearch(props: Record<string, any>, onChange: () => void, o
     <div style="display:flex;flex-direction:column;gap:5px;padding:6px;border-bottom:1px solid var(--border)">
       <div style="display:flex;gap:6px"><input class="cwd" style="flex:1;${field}" placeholder="carpeta del proyecto"><input class="inc" style="width:120px;${field}" placeholder="*.ts,*.md"></div>
       <div style="display:flex;gap:6px"><input class="q" style="flex:1;${field}" placeholder="Buscar…"><button class="cs" title="Distinguir mayúsculas">Aa</button><button class="rx" title="Expresión regular">.*</button><button class="go">Buscar</button></div>
-      <div style="display:flex;gap:6px"><input class="rep" style="flex:1;${field}" placeholder="Reemplazar por…"><button class="doRep" title="Reemplaza en los archivos marcados">Reemplazar</button></div>
+      <div style="display:flex;gap:6px"><input class="rep" style="flex:1;${field}" placeholder="Reemplazar por…"><button class="doRep" title="Reemplaza en los archivos marcados">Reemplazar</button><button class="undoRep" title="Deshace el último reemplazo (solo los archivos que no has vuelto a tocar)">↶ Deshacer</button></div>
     </div>
     <div class="st" style="padding:4px 10px;color:var(--dim)"></div>
     <div class="res" style="flex:1;overflow:auto"></div>`;
@@ -64,9 +64,14 @@ export function createSearch(props: Record<string, any>, onChange: () => void, o
   q(".doRep").onclick = async () => {
     const files = [...checked];
     if (!last.length || !files.length) { toast("Busca primero y marca archivos"); return; }
-    if (!confirm(`¿Reemplazar «${qi.value}» por «${rep.value}» en ${files.length} archivo(s)? No hay deshacer: usa git para revertir.`)) return;
+    if (!confirm(`¿Reemplazar «${qi.value}» por «${rep.value}» en ${files.length} archivo(s)? Puedes deshacerlo con ↶ Deshacer.`)) return;
     const { ok, j } = await post("/api/replace", { cwd: cwd.value, q: qi.value, replace: rep.value, regex: rx, caseSensitive: cs, files });
     toast(ok ? `${j.replacements} reemplazos en ${j.changed} archivos` : j.error);
+    if (ok) search();
+  };
+  q(".undoRep").onclick = async () => {
+    const { ok, j } = await post("/api/replace/undo", {});
+    toast(ok ? `Restaurados ${j.restored} archivo(s)${j.skipped ? `; ${j.skipped} se saltaron porque cambiaron después` : ""}` : j.error);
     if (ok) search();
   };
   return { el, focus: () => qi.focus(), searchText: () => text };

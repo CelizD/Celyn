@@ -24,6 +24,6 @@ describe("project", () => {
     const ok = await runCheck(os.tmpdir(), "echo hola");
     expect(ok.code).toBe(0); expect(ok.output).toContain("hola");
     expect((await runCheck(os.tmpdir(), "exit 3")).code).toBe(3);
-    expect((await runCheck(os.tmpdir(), "sleep 5", 300)).timedOut).toBe(true);
+    expect((await runCheck(os.tmpdir(), `node -e "setTimeout(()=>{},5000)"`, 300)).timedOut).toBe(true);
   });
 });

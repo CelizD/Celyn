@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { expand } from "./project.js";
+import { KERN_HOME } from "./layouts.js";
 
 const SKIP = new Set([".git", "node_modules", "dist", ".next", "build", "coverage", "__pycache__", ".venv", "target"]);
 const MAX_FILE = 1_000_000;
@@ -65,10 +66,27 @@ export async function searchFiles(cwd: string, q: string, o: SearchOpts = {}) {
 }
 
 /** Reemplaza en los archivos indicados (rutas relativas a cwd; nunca fuera de cwd) */
+const UNDO = path.join(KERN_HOME, "undo-replace.json");
+interface UndoEntry { file: string; before: string; after: string }
+
+/** Deshace el último «Reemplazar»: solo restaura los archivos que no se han vuelto a tocar desde entonces */
+export async function undoReplace() {
+  let entries: UndoEntry[];
+  try { entries = JSON.parse(await fs.readFile(UNDO, "utf8")); } catch { throw new Error("No hay ningún reemplazo que deshacer"); }
+  let restored = 0, skipped = 0;
+  for (const e of entries) {
+    const cur = await readText(e.file);
+    if (cur === e.after) { await fs.writeFile(e.file, e.before); restored++; } else skipped++;
+  }
+  await fs.rm(UNDO, { force: true });
+  return { restored, skipped };
+}
+
 export async function replaceFiles(cwd: string, q: string, repl: string, o: SearchOpts, files: string[]) {
   const root = expand(cwd || "~");
   const re = matcher(q, o);
   let changed = 0, replacements = 0;
+  const undo: UndoEntry[] = [];
   for (const rel of files) {
     const file = path.resolve(root, rel);
     if (file !== root && !file.startsWith(root + path.sep)) throw new Error("Archivo fuera del proyecto: " + rel);
@@ -76,7 +94,8 @@ export async function replaceFiles(cwd: string, q: string, repl: string, o: Sear
     if (text === null) continue;
     let n = 0;
     const out = text.replace(re, (...a) => { n++; return o.regex ? repl.replace(/\$(\d+|&)/g, (_, g) => (g === "&" ? a[0] : a[+g] ?? "")) : repl; });
-    if (n) { await fs.writeFile(file, out); changed++; replacements += n; }
+    if (n) { await fs.writeFile(file, out); undo.push({ file, before: text, after: out }); changed++; replacements += n; }
   }
+  if (undo.length) { await fs.mkdir(KERN_HOME, { recursive: true }); await fs.writeFile(UNDO, JSON.stringify(undo), { mode: 0o600 }); }
   return { changed, replacements };
 }

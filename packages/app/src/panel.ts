@@ -23,12 +23,14 @@ export class Panel {
   constructor(public state: PanelState, private canvas: Canvas, private cb: { onChange(): void; onClose(p: Panel): void; onFocus(p: Panel): void; onDragStart?(p: Panel): void; onMove?(p: Panel, dx: number, dy: number): void; onCollapse?(p: Panel): void }) {
     this.el.className = "panel";
     this.el.dataset.id = state.id;
+    this.el.setAttribute("role", "group");
+    this.el.setAttribute("aria-label", `${state.type}: ${state.title}`);
     const bar = document.createElement("div");
     bar.className = "panel-title";
     this.titleEl.className = "name";
     this.titleEl.textContent = state.title;
     const close = document.createElement("button");
-    close.textContent = "×";
+    close.textContent = "×"; close.title = "Cerrar panel"; close.setAttribute("aria-label", "Cerrar panel " + state.title);
     close.onclick = () => cb.onClose(this);
     if (state.type === "zone") {
       this.el.classList.add("zone");
@@ -78,7 +80,7 @@ export class Panel {
     if (b) b.textContent = this.state.props.collapsed ? "▸" : "▾";
   }
 
-  setTitle(t: string) { this.state.title = t; this.titleEl.textContent = t; }
+  setTitle(t: string) { this.state.title = t; this.titleEl.textContent = t; this.el.setAttribute("aria-label", `${this.state.type}: ${t}`); }
 
   focus() {
     document.querySelectorAll(".panel.focused").forEach((p) => p.classList.remove("focused"));

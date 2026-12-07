@@ -33,3 +33,34 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Pruebas de extremo a extremo
         run: npm run e2e
+
+  # Windows y macOS: comprobación de tipos, pruebas unitarias (incluye terminales reales) y compilación.
+  # Las pruebas e2e siguen en Linux (usan bash). Es informativo: no bloquea el CI de Linux.
+  portable:
+    runs-on: ${{ matrix.os }}
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    steps:
+      - name: Checkout (SHA-256)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin "https://github.com/${{ github.repository }}.git"
+          AUTH="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')"
+          git -c "http.extraheader=$AUTH" fetch --depth=1 origin "${{ github.ref }}"
+          git checkout --force FETCH_HEAD
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Tipos
+        run: npm run typecheck
+      - name: Tests
+        run: npm test
+      - name: Compilar la interfaz
+        run: npm run build

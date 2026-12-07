@@ -22,13 +22,13 @@
     </div>
   </div>
   <button id="menu-btn" title="Menú (Ctrl+B)" aria-label="Menú">☰</button>
-  <div id="sb-veil"></div>
+  <div id="sb-veil" aria-hidden="true"></div>
   <aside id="sidebar" aria-label="Menú lateral">
     <div class="sb-head"><h2>Kern</h2><button id="sb-close" title="Cerrar (Esc)" aria-label="Cerrar">×</button></div>
     <div class="sb-scroll" id="sb-scroll"></div>
   </aside>
   <div id="hud"><b>Kern</b> <span id="zoomlabel">100%</span> · <kbd>Ctrl</kbd>+<kbd>K</kbd> paleta</div>
-  <div id="palette" hidden><input id="palette-input" placeholder="Escribe un comando…" /><ul id="palette-list"></ul></div>
+  <div id="palette" hidden role="dialog" aria-label="Paleta de comandos"><input id="palette-input" placeholder="Escribe un comando…" aria-label="Escribe un comando" /><ul id="palette-list" role="listbox"></ul></div>
   <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

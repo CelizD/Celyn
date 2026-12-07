@@ -70,7 +70,12 @@
         "owner": "CelizD",
         "repo": "Kern"
       }
-    ]
+    ],
+    "electronLanguages": [
+      "es",
+      "en-US"
+    ],
+    "compression": "maximum"
   },
   "repository": {
     "type": "git",

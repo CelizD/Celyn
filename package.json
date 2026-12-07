@@ -13,7 +13,8 @@
     "dist": "node scripts/dist.mjs",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "check": "npm run typecheck && npm test && npm run build",
-    "e2e": "node --test --test-concurrency=1 e2e/kern.test.mjs"
+    "e2e": "node --test --test-concurrency=1 e2e/kern.test.mjs",
+    "shots": "node scripts/shots.mjs"
   },
   "devDependencies": {
     "concurrently": "^9.0.0",

@@ -2,6 +2,8 @@ import { createWriteStream, type WriteStream } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { KERN_HOME } from "./layouts.js";
+import { makeStreamRedactor } from "./redact.js";
+import { getSettings } from "./settings.js";
 
 export const HISTORY_DIR = path.join(KERN_HOME, "history");
 const MAX_BYTES = 8_000_000; // por sesión; al superarlo se rota a .1 (se conservan ~2 archivos)
@@ -11,7 +13,15 @@ export interface Recorder { write(d: string): void; end(): void }
 
 /** Graba la salida de una terminal: una línea JSON {t, d} por fragmento */
 export function makeRecorder(id: string): Recorder {
-  if (!safeId(id)) return { write() {}, end() {} };
+  const cfg = getSettings();
+  if (!safeId(id) || !cfg.historyRecord) return { write() {}, end() {} };
+  const raw = makeRawRecorder(id);
+  if (!cfg.historyRedact) return raw;
+  const red = makeStreamRedactor((safe) => raw.write(safe));   // los secretos se tachan antes de llegar al disco
+  return { write: (d) => red.push(d), end: () => { red.flush(); raw.end(); } };
+}
+
+function makeRawRecorder(id: string): Recorder {
   let stream: WriteStream | undefined;
   let bytes = 0;
   const file = path.join(HISTORY_DIR, id + ".jsonl");
@@ -112,4 +122,18 @@ export async function clearHistory(id?: string) {
   const doomed = names.filter((n) => n.endsWith(".jsonl") && (!id || n === id + ".jsonl" || n === id + ".1.jsonl"));
   await Promise.all(doomed.map((n) => fs.rm(path.join(HISTORY_DIR, n), { force: true })));
   return doomed.length;
+}
+
+/** Borra los archivos de historial más antiguos que `days` días (0 = conservar siempre) */
+export async function purgeHistory(days: number) {
+  if (!days) return 0;
+  const limit = Date.now() - days * 86_400_000;
+  const names = await fs.readdir(HISTORY_DIR).catch(() => [] as string[]);
+  let n = 0;
+  for (const f of names) {
+    const p = path.join(HISTORY_DIR, f);
+    const st = await fs.stat(p).catch(() => null);
+    if (st && st.mtimeMs < limit) { await fs.rm(p, { force: true }); n++; }
+  }
+  return n;
 }

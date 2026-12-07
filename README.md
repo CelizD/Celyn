@@ -1,5 +1,7 @@
 # Kern
 
+> 👉 **¿Primera vez?** Lee la [guía de inicio con capturas](docs/guia.md).
+
 Lienzo infinito de trabajo: terminales reales (node-pty), editores (Monaco), notas, con sesiones persistentes.
 
 ```bash

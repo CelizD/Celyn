@@ -13,7 +13,8 @@
     "@xterm/xterm": "^5.5.0",
     "monaco-editor": "^0.52.0",
     "monaco-emacs": "^0.3.0",
-    "monaco-vim": "^0.4.4"
+    "monaco-vim": "^0.4.4",
+    "qrcode-generator": "^2.0.4"
   },
   "devDependencies": {
     "vite": "^5.4.0"

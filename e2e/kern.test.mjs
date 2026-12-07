@@ -397,7 +397,7 @@ test("terminal con pestañas y vista dividida", async () => {
 test("plantillas, exportar e importar layouts", async () => {
   const dir = tempRepo();
   await withApp(async ({ page, act, answers }) => {
-    answers.push(dir);
+    answers.push(dir, "npm run dev");
     await act("Plantilla: Proyecto web");
     await page.waitForFunction(() => document.querySelectorAll(".panel").length === 5);
     await waitTerm(page, /npm run dev/);                       // el comando inicial se ejecutó
@@ -447,6 +447,11 @@ test("editor: vista previa de Markdown y buscar/reemplazar en el proyecto", asyn
     await page.waitForTimeout(800);
     assert.match(fs.readFileSync(`${dir}/codigo.js`, "utf8"), /const bar = 2;/);
     assert.match(fs.readFileSync(`${dir}/LEEME.md`, "utf8"), /bar/);
+    // deshacer el reemplazo
+    await sp.locator(".undoRep").evaluate((b) => b.click());
+    await page.waitForTimeout(800);
+    assert.match(fs.readFileSync(`${dir}/codigo.js`, "utf8"), /const foo = 2;/);
+    assert.match(fs.readFileSync(`${dir}/LEEME.md`, "utf8"), /foo/);
   });
 });
 
@@ -560,4 +565,73 @@ test("inicio de sesión con código de dispositivo (GitHub y GitLab simulados)",
       await app.page.waitForSelector("button[data-o='GitHub']");
     } finally { await app.browser.close(); }
   } finally { s.stop(); mock.close(); }
+});
+
+test("secretos: se tachan en el historial y en la terminal compartida; el estado del cifrado se informa", async () => {
+  const WebSocket = (await import("ws")).default;
+  const s = await startDaemon({ port: 7815, env: { KERN_NO_KEYCHAIN: "1" } });
+  const J = { "content-type": "application/json" };
+  const TOKEN = "ghp_abcdefghijklmnopqrstuvwxyz0123456789";
+  try {
+    const owner = new WebSocket(s.url.replace("http", "ws") + "/ws");
+    await new Promise((r) => owner.on("open", r));
+    owner.send(JSON.stringify({ type: "create", id: "sec1", cols: 100, rows: 24, cwd: "/tmp" }));
+    await new Promise((r) => setTimeout(r, 900));
+    const mk = async (redact) => (await (await fetch(s.url + "/api/share", { method: "POST", headers: J, body: JSON.stringify({ id: "sec1", minutes: 5, redact }) })).json()).path.split("/").pop();
+    const view = async (tok) => { const got = []; const v = new WebSocket(s.url.replace("http", "ws") + "/ws?share=" + tok); v.on("message", (m) => got.push(JSON.parse(m.toString()))); await new Promise((r) => v.on("open", r)); return { got, close: () => v.close() }; };
+    const safe = await view(await mk(true)), raw = await view(await mk(false));
+    owner.send(JSON.stringify({ type: "input", id: "sec1", data: `echo TOK=${TOKEN} fin\r` }));
+    await new Promise((r) => setTimeout(r, 1200));
+    const txt = (v) => v.got.map((m) => m.data ?? m.replay ?? "").join("");
+    assert.ok(!txt(safe).includes(TOKEN), "el visor con ocultar secretos no recibe el token");
+    assert.match(txt(safe), /fin/);
+    assert.ok(txt(raw).includes(TOKEN), "sin ocultar sí lo ve (opción explícita)");
+    // historial: ni la búsqueda, ni el archivo en disco ni la exportación lo contienen
+    await new Promise((r) => setTimeout(r, 400));
+    assert.deepEqual((await (await fetch(s.url + "/api/history/search?q=" + TOKEN)).json()).hits, []);
+    assert.match(await (await fetch(s.url + "/api/history/export?id=sec1&format=txt")).text(), /TOK=••••••/);
+    assert.ok(!fs.readFileSync(`${s.home}/history/sec1.jsonl`, "utf8").includes(TOKEN), "nunca se escribe en disco");
+    // política: ajustes y estado del cifrado
+    const cfg = await (await fetch(s.url + "/api/settings", { method: "PUT", headers: J, body: JSON.stringify({ historyDays: 7 }) })).json();
+    assert.equal(cfg.historyDays, 7); assert.equal(cfg.historyRedact, true);
+    assert.equal((await (await fetch(s.url + "/api/secrets")).json()).protection, "none");
+    safe.close(); raw.close(); owner.close();
+  } finally { s.stop(); }
+});
+
+test("editor de .env, variables en plantillas, QR del móvil y navegación con Alt+flechas", async () => {
+  const dir = tempRepo();
+  fs.writeFileSync(`${dir}/.env`, "A=1\n# comentario\nSECRET_KEY=abc def\n");
+  await withApp(async ({ page, act, answers }) => {
+    // .env: valores ocultos, aviso de .gitignore, edición y guardado conservando comentarios
+    await act("Nuevo editor de variables");
+    await page.locator(".panel .dir").fill(dir);
+    await page.locator(".panel .load").click();
+    await page.waitForSelector(".env-row[data-key='SECRET_KEY']");
+    assert.equal(await page.locator(".env-row[data-key='SECRET_KEY'] .v").getAttribute("type"), "password");
+    await page.waitForFunction(() => /no está en \.gitignore/.test(document.querySelector(".panel .warn")?.innerText ?? ""));
+    await page.locator(".env-row[data-key='A'] .v").fill("2");
+    await page.locator(".panel .nk").fill("NUEVA"); await page.locator(".panel .nv").fill("x y");
+    await page.locator(".panel .add").click();
+    await page.locator(".panel .save").click();
+    await page.waitForTimeout(600);
+    const env = fs.readFileSync(`${dir}/.env`, "utf8");
+    assert.match(env, /^A=2$/m); assert.match(env, /# comentario/); assert.match(env, /^SECRET_KEY="abc def"$/m); assert.match(env, /^NUEVA="x y"$/m);
+    // plantilla con variable
+    answers.push(dir, "echo HOLA-VARIABLE");
+    await act("Plantilla: Proyecto web");
+    await page.waitForFunction(() => document.querySelectorAll(".panel").length === 5);
+    await waitTerm(page, /HOLA-VARIABLE/);
+    // QR: sin KERN_HOST abierto explica cómo activarlo
+    await act("Abrir Kern en el móvil");
+    await page.waitForFunction(() => /solo escucha en este equipo/.test(document.body.innerText));
+    await page.keyboard.press("Escape");
+    // Alt+flechas: salta entre paneles
+    const focusedTitle = () => page.evaluate(() => document.querySelector(".panel.focused .name")?.textContent);
+    await page.locator(".panel", { has: page.locator(".ft-row, .files, .tree") }).first().locator(".panel-title").click();
+    const before = await focusedTitle();
+    await page.keyboard.press("Alt+ArrowRight");
+    await page.waitForTimeout(300);
+    assert.notEqual(await focusedTitle(), before, "Alt+flecha cambia el panel enfocado");
+  });
 });

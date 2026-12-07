@@ -10,12 +10,14 @@ import { AgentManager, ROLES, MEMORY_FILE, run } from "./agents.js";
 import { httpRequest, dockerPs, dockerLogs, dockerAction, sqlQuery, loadHooks, HOOKS_FILE } from "./tools.js";
 import YAML from "yaml";
 import { listDir, detectChecks, runCheck } from "./project.js";
-import { searchFiles, replaceFiles } from "./search.js";
+import { searchFiles, replaceFiles, undoReplace } from "./search.js";
 import { readLog } from "./logs.js";
 import { oauthStart, oauthPoll } from "./oauth.js";
 import { createShare, getShare, revokeShare, listShares } from "./share.js";
-import { listSessions, searchHistory, exportSession, clearHistory } from "./history.js";
-import { secretNames, setSecret, dbConnectionNames, dbConnectionUrl, githubOverview, gitlabOverview, connections, linearIssues, notify } from "./integrations.js";
+import { listSessions, searchHistory, exportSession, clearHistory, purgeHistory } from "./history.js";
+import { getSettings, updateSettings } from "./settings.js";
+import { makeStreamRedactor } from "./redact.js";
+import { secretNames, setSecret, secretsProtection, dbConnectionNames, dbConnectionUrl, githubOverview, gitlabOverview, connections, linearIssues, notify } from "./integrations.js";
 import { TOKEN, HOST, authed, setCookie, audit, readAudit, AUDIT_FILE, APP_DIST, serveStatic, listPlugins, servePlugin, PLUGINS_DIR } from "./security.js";
 
 const PORT = Number(process.env.KERN_PORT ?? 7777);
@@ -73,10 +75,16 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === "/api/audit") return send(200, { file: AUDIT_FILE, events: await readAudit(Number(url.searchParams.get("n") ?? 200)) });
     if (url.pathname === "/api/plugins") return send(200, { plugins: await listPlugins(), dir: PLUGINS_DIR });
     if (url.pathname.startsWith("/plugins/")) { if (await servePlugin(url.pathname.slice(9), res)) return; return send(404, { error: "not found" }); }
+    if (url.pathname === "/api/lan") {
+      const ips = Object.values(os.networkInterfaces()).flat().filter((n): n is os.NetworkInterfaceInfo => !!n && n.family === "IPv4" && !n.internal).map((n) => n.address);
+      const open = HOST !== "127.0.0.1" && HOST !== "localhost";
+      const q = TOKEN ? `/?token=${encodeURIComponent(TOKEN)}` : "/";
+      return send(200, { reachable: open, host: HOST, auth: !!TOKEN, urls: open ? (HOST === "0.0.0.0" ? ips : [HOST]).map((a) => `http://${a}:${PORT}${q}`) : [] });
+    }
     if (url.pathname === "/api/share" && req.method === "POST") {
       const b = await body(req);
       if (!manager.get(String(b.id))) return send(404, { error: "Esa terminal no está activa" });
-      const s = createShare(String(b.id), Number(b.minutes));
+      const s = createShare(String(b.id), Number(b.minutes), b.redact !== false);
       audit("share.create", { id: s.id, expires: new Date(s.expires).toISOString() }, ip);
       return send(200, { path: `/s/${s.token}`, expires: s.expires });
     }
@@ -142,7 +150,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (url.pathname === "/api/secrets") {
       if (req.method === "PUT") { const b = await body(req); try { await setSecret(b.key, String(b.value ?? "")); audit("secret.set", { key: b.key, cleared: !b.value }, ip); return send(200, { ok: true }); } catch (e) { return send(400, { error: String((e as Error).message) }); } }
-      return send(200, { configured: await secretNames() }); // nunca se devuelven los valores
+      return send(200, { configured: await secretNames(), protection: await secretsProtection() }); // nunca se devuelven los valores
     }
     if (url.pathname === "/api/github") {
       try { return send(200, await githubOverview({ repo: url.searchParams.get("repo") ?? "", cwd: url.searchParams.get("cwd") ?? "" })); } catch (e) { return send(400, { error: String((e as Error).message) }); }
@@ -160,6 +168,10 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === "/api/fs/list") {
       try { return send(200, await listDir(url.searchParams.get("path") ?? "~")); } catch (e) { return send(400, { error: String((e as Error).message) }); }
     }
+    if (url.pathname === "/api/settings") {
+      if (req.method === "PUT") { const s = await updateSettings(await body(req)); audit("settings", s as any, ip); purgeHistory(s.historyDays).catch(() => {}); return send(200, s); }
+      return send(200, getSettings());
+    }
     if (url.pathname === "/api/search" && req.method === "POST") {
       try { const b = await body(req); return send(200, await searchFiles(String(b.cwd ?? "~"), String(b.q ?? ""), { regex: !!b.regex, caseSensitive: !!b.caseSensitive, include: b.include, max: b.max })); }
       catch (e) { return send(400, { error: String((e as Error).message) }); }
@@ -171,6 +183,9 @@ const server = http.createServer(async (req, res) => {
         audit("replace", { cwd: b.cwd, q: String(b.q).slice(0, 80), files: r.changed, replacements: r.replacements }, ip);
         return send(200, r);
       } catch (e) { return send(400, { error: String((e as Error).message) }); }
+    }
+    if (url.pathname === "/api/replace/undo" && req.method === "POST") {
+      try { const r = await undoReplace(); audit("replace.undo", r as any, ip); return send(200, r); } catch (e) { return send(400, { error: String((e as Error).message) }); }
     }
     if (url.pathname === "/api/logs/read") {
       try { return send(200, await readLog(url.searchParams.get("path") ?? "", Number(url.searchParams.get("offset") ?? -1))); }
@@ -283,7 +298,7 @@ const wss = new WebSocketServer({
 });
 const presence = () => broadcast({ type: "command", action: "presence", count: clients.size });
 
-wss.on("connection", (ws: WebSocket, req: http.IncomingMessage) => {
+wss.on("connection", async (ws: WebSocket, req: http.IncomingMessage) => {
   const shareTok = new URL(req.url ?? "/", "http://x").searchParams.get("share");
   if (shareTok) {
     // visor de solo lectura: ve una sola terminal; no recibe difusiones ni puede escribir
@@ -292,8 +307,12 @@ wss.on("connection", (ws: WebSocket, req: http.IncomingMessage) => {
     audit("share.connect", { id: sh.id }, req.socket.remoteAddress ?? "");
     const sess = manager.get(sh.id);
     if (!sess) { ws.send(JSON.stringify({ type: "exit", code: "terminal cerrada" })); return ws.close(); }
-    const l = (ev: any) => ws.readyState === ws.OPEN && ws.send(JSON.stringify({ ...ev, id: sh.id }));
-    ws.send(JSON.stringify({ type: "ready", id: sh.id, replay: sess.buffer, cols: sess.proc.cols, rows: sess.proc.rows }));
+    const out = (o: unknown) => ws.readyState === ws.OPEN && ws.send(JSON.stringify(o));
+    // con «ocultar secretos» (por defecto) el visor nunca recibe tokens ni claves en claro
+    const red = sh.redact ? makeStreamRedactor((safe) => out({ type: "output", data: safe, id: sh.id })) : null;
+    const l = (ev: any) => (ev.type === "output" && red ? red.push(ev.data) : out({ ...ev, id: sh.id }));
+    const { redact: redactText } = await import("./redact.js");
+    out({ type: "ready", id: sh.id, replay: sh.redact ? redactText(sess.buffer) : sess.buffer, cols: sess.proc.cols, rows: sess.proc.rows, redacted: sh.redact });
     sess.listeners.add(l);
     const t = setTimeout(() => ws.close(), Math.max(0, sh.expires - Date.now()));
     ws.on("close", () => { sess.listeners.delete(l); clearTimeout(t); });
@@ -392,6 +411,9 @@ setInterval(async () => {
     }
   }
 }, 2000);
+
+purgeHistory(getSettings().historyDays).catch(() => {});
+setInterval(() => purgeHistory(getSettings().historyDays).catch(() => {}), 6 * 3600_000);
 
 server.listen(PORT, HOST, () => {
   console.log(`kern daemon on ${HOST}:${PORT}${TOKEN ? " (token requerido)" : ""}`);

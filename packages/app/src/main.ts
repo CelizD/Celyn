@@ -2,7 +2,7 @@ import { Canvas } from "./canvas";
 import { Panel } from "./panel";
 import { Palette, fuzzy, type Action } from "./palette";
 import { createTerminalGroup } from "./panels/terminals";
-import { BUILTIN, instantiate, toTemplate, type Template } from "./templates";
+import { BUILTIN, instantiate, collectVars, toTemplate, type Template } from "./templates";
 import { createNotes } from "./panels/notes";
 import { createEditor } from "./panels/editor";
 import { createGit } from "./panels/git";
@@ -13,6 +13,7 @@ import { initSidebar } from "./sidebar";
 import { createHttp } from "./panels/http";
 import { createSql } from "./panels/sql";
 import { createDocker } from "./panels/docker";
+import qrcode from "qrcode-generator";
 import { Links } from "./links";
 import { getKeyMode, setKeyMode } from "./keymode";
 import { createFiles } from "./panels/files";
@@ -20,6 +21,7 @@ import { createStatus } from "./panels/status";
 import { createHistory } from "./panels/history";
 import { createSearch } from "./panels/search";
 import { createLogs } from "./panels/logs";
+import { createEnv } from "./panels/env";
 import { createBrowser } from "./panels/browser";
 import { createGithub, createGitlab, createLinear, createAccounts } from "./panels/lists";
 import { createAgent, lastAgents, pollAgents } from "./panels/agent";
@@ -108,6 +110,7 @@ function addPanel(st: PanelState) {
     st.type === "files" ? createFiles(st.props, persist, (path) => newPanel("editor", { path }, path.split(/[\\/]/).pop())) :
     st.type === "search" ? createSearch(st.props, persist, (path, line, column) => newPanel("editor", { path, line, column }, path.split(/[\\/]/).pop()), toast) :
     st.type === "logs" ? createLogs(st.props, persist) :
+    st.type === "env" ? createEnv(st.props, persist, toast) :
     st.type === "status" ? createStatus(st.props, persist) :
     st.type === "history" ? createHistory(st.props, persist, {
       label: (id) => panels.get(id.replace(/-t\d+$/, ""))?.state.title,
@@ -214,8 +217,13 @@ async function actions(q: string): Promise<Action[]> {
     ...([["system", "seguir al sistema"], ["time", "claro de día y oscuro de noche (7:00–19:00)"], ["manual", "manual"]] as const).map(([k, d]) => ({ label: `Tema automático: ${d}`, hint: getThemeMode() === k ? "activo" : "", run: () => { setThemeMode(k); toast(`Tema: ${d}`); } })),
     ...BUILTIN.map((t) => ({ label: `Plantilla: ${t.name}`, hint: t.desc, run: () => applyTemplate(t) })),
     { label: "Guardar el layout actual como plantilla…", run: async () => { const n = prompt("Nombre de la plantilla"); if (!n) return; await saveLayout("tpl-" + n.trim(), { panels: toTemplate(n, snapshot().panels).panels.map((p) => ({ ...p, id: uid() })), view: { x: canvas.x, y: canvas.y, zoom: canvas.zoom } }); toast(`Plantilla «${n}» guardada`); } },
+    { label: "Abrir Kern en el móvil (código QR)", hint: "misma red wifi", run: showMobileQr },
     { label: "Compartir terminal activa en solo lectura…", hint: "enlace temporal", run: shareTerminal },
+    { label: "Compartir terminal activa SIN ocultar secretos…", hint: "avanzado", run: () => shareTerminal(false) },
     { label: "Dejar de compartir terminales", run: async () => { await fetch("/api/share/revoke", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }); toast("Enlaces de solo lectura revocados"); } },
+    { label: "Historial: conservar solo N días…", run: async () => { const cur = await (await fetch("/api/settings")).json(); const n = prompt("¿Cuántos días conservar el historial de terminales? (0 = siempre)", String(cur.historyDays)); if (n === null) return; await putSettings({ historyDays: Number(n) }); toast(Number(n) ? `Historial: se borra lo anterior a ${Number(n)} días` : "Historial: se conserva siempre"); } },
+    { label: "Historial: pausar o reanudar la grabación", run: async () => { const cur = await (await fetch("/api/settings")).json(); await putSettings({ historyRecord: !cur.historyRecord }); toast(cur.historyRecord ? "Historial en pausa (las terminales nuevas no se graban)" : "Historial activado para las terminales nuevas"); } },
+    { label: "Historial: tachar secretos al grabar (alternar)", run: async () => { const cur = await (await fetch("/api/settings")).json(); await putSettings({ historyRedact: !cur.historyRedact }); toast(cur.historyRedact ? "Los secretos se guardarán sin tachar" : "Los secretos se tachan antes de guardarse"); } },
     { label: "Exportar layout a un archivo", run: exportLayout },
     { label: "Importar layout desde un archivo…", run: importLayout },
     { label: "Abrir menú lateral", hint: "Ctrl+B", run: () => sidebar.toggle() },
@@ -239,6 +247,7 @@ async function actions(q: string): Promise<Action[]> {
     { label: "Nuevo árbol de archivos", run: () => newPanel("files", { root: "~" }, "archivos") },
     { label: "Nuevo estado del proyecto", run: () => newPanel("status", { cwd: "~" }, "estado") },
     { label: "Nuevo buscar y reemplazar en el proyecto", run: () => newPanel("search", { cwd: "~" }, "buscar") },
+    { label: "Nuevo editor de variables de entorno (.env)", run: () => newPanel("env", { dir: "~" }, "env") },
     { label: "Nuevo panel de logs (seguir archivo o contenedor)", run: () => newPanel("logs", {}, "logs") },
     { label: "Historial de terminales (buscar)", run: () => newPanel("history", {}, "historial") },
     { label: "Nuevo panel de Docker", run: () => newPanel("docker", {}, "docker") },
@@ -296,6 +305,26 @@ async function actions(q: string): Promise<Action[]> {
   }
   return res;
 }
+
+// ---- teclado: Alt+flechas salta al panel más cercano en esa dirección ----
+window.addEventListener("keydown", (e) => {
+  if (!e.altKey || e.ctrlKey || e.metaKey || !e.key.startsWith("Arrow")) return;
+  const cur = focusedPanel();
+  const list = [...panels.values()].filter((p) => p.state.type !== "zone" && p !== cur);
+  if (!list.length) return;
+  e.preventDefault();
+  const c = cur ? { x: cur.state.x + cur.state.w / 2, y: cur.state.y + cur.state.h / 2 } : canvas.toWorld(window.innerWidth / 2, window.innerHeight / 2);
+  const dir = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key] as number[];
+  let best: Panel | undefined, bs = Infinity;
+  for (const p of list) {
+    const dx = p.state.x + p.state.w / 2 - c.x, dy = p.state.y + p.state.h / 2 - c.y;
+    const along = dx * dir[0] + dy * dir[1];
+    if (along <= 0) continue;
+    const score = along + Math.abs(dx * dir[1] + dy * dir[0]) * 2; // penaliza desviarse del eje
+    if (score < bs) { bs = score; best = p; }
+  }
+  if (best) { canvas.centerOn(best.state.x, best.state.y, best.state.w, best.state.h); best.focus(); }
+}, true);
 
 // ---- focus mode ----
 let savedView: { x: number; y: number; zoom: number } | null = null;
@@ -381,21 +410,48 @@ async function applyTemplate(t: Template) {
   const dir = prompt(`Carpeta del proyecto para «${t.name}»`, localStorage.getItem("kern.tplDir") ?? "~/");
   if (!dir) return;
   localStorage.setItem("kern.tplDir", dir);
+  const vars: Record<string, string> = {};
+  for (const v of collectVars(t)) { const a = prompt(`${t.name}: valor para «${v.name}»`, v.def); if (a === null) return; vars[v.name] = a; }
   const base = dir.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || "proyecto";
   const name = `${t.name}-${base}`.replace(/[^\w .-]/g, "_");
-  await saveLayout(name, { panels: instantiate(t, dir, uid), view: { x: 40, y: 40, zoom: 0.8 } });
+  await saveLayout(name, { panels: instantiate(t, dir, uid, vars), view: { x: 40, y: 40, zoom: 0.8 } });
   await switchLayout(name);
   toast(`Plantilla aplicada: layout «${name}»`);
 }
 
-async function shareTerminal() {
+async function showMobileQr() {
+  const j = await (await fetch("/api/lan")).json();
+  const back = Object.assign(document.createElement("div"), { style: "position:fixed;inset:0;background:var(--overlay);z-index:200000;display:grid;place-items:center" });
+  const card = document.createElement("div");
+  card.style.cssText = "background:var(--panel);border:1px solid var(--border);border-radius:18px;padding:22px;max-width:min(420px,92vw);box-shadow:var(--shadow-lg);text-align:center";
+  back.append(card);
+  const close = () => back.remove();
+  back.onclick = (e) => { if (e.target === back) close(); };
+  window.addEventListener("keydown", function k(e) { if (e.key === "Escape") { close(); window.removeEventListener("keydown", k); } });
+  if (!j.reachable || !j.urls.length) {
+    card.innerHTML = `<h3 style="font-family:var(--serif)">Kern solo escucha en este equipo</h3><p style="color:var(--dim)">Para abrirlo desde el móvil, reinicia Kern con acceso a la red y un token:</p><pre style="text-align:left;background:var(--code-bg);padding:10px;border-radius:10px;overflow:auto">KERN_HOST=0.0.0.0 KERN_TOKEN=elige-una-clave kern</pre><p style="color:var(--dim)">Luego vuelve a abrir esta opción.</p><button>Cerrar</button>`;
+  } else {
+    const qr = qrcode(0, "M"); qr.addData(j.urls[0]); qr.make();
+    card.innerHTML = `<h3 style="font-family:var(--serif);margin-top:0">Escanea con el móvil</h3><div class="qr" style="background:#fff;padding:10px;border-radius:12px;display:inline-block">${qr.createSvgTag({ cellSize: 5, margin: 0, scalable: true })}</div><p style="word-break:break-all;font:12px ui-monospace,monospace">${j.urls.map((u: string) => u.replace(/token=[^&]+/, "token=••••")).join("<br>")}</p><p style="color:var(--dim);font-size:12.5px">El móvil debe estar en la misma red. ${j.auth ? "El código incluye tu token: no lo enseñes ni lo captures." : "⚠ Sin token: cualquiera en tu red podría entrar. Define KERN_TOKEN."}</p><button>Cerrar</button>`;
+    const svg = card.querySelector<SVGElement>(".qr svg"); if (svg) { svg.style.width = "220px"; svg.style.height = "220px"; }
+  }
+  card.querySelector("button")!.onclick = close;
+  document.body.append(back);
+}
+
+const putSettings = (patch: Record<string, unknown>) => fetch("/api/settings", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(patch) });
+
+async function shareTerminal(redact = true) {
   const p = focusedPanel();
   if (!p || p.state.type !== "terminal") { toast("Enfoca antes una terminal"); return; }
   const props = p.state.props;
   const tab = props.tabs?.includes(props.active) ? props.active : 0;
+  if (!confirm(redact
+    ? "Quien abra el enlace verá esta terminal EN DIRECTO (solo lectura), incluido lo que ya hay en pantalla.\n\nKern tacha los tokens y claves que detecta, pero no puede garantizarlo todo.\n\n¿Compartir?"
+    : "⚠ SIN ocultar secretos: quien abra el enlace verá TODO lo que muestre esta terminal, incluidas contraseñas o tokens.\n\n¿Compartir de todos modos?")) return;
   const mins = Number(prompt("¿Cuántos minutos estará disponible el enlace?", "30"));
   if (!mins) return;
-  const r = await fetch("/api/share", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: tab === 0 ? p.state.id : `${p.state.id}-t${tab}`, minutes: mins }) });
+  const r = await fetch("/api/share", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: tab === 0 ? p.state.id : `${p.state.id}-t${tab}`, minutes: mins, redact }) });
   const j = await r.json();
   if (!r.ok) { toast(j.error); return; }
   const link = location.origin + j.path;

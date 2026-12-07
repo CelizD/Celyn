@@ -1,0 +1,48 @@
+# Empezar con Kern en 5 minutos
+
+Kern es un lienzo infinito donde colocas terminales reales, editores, notas, git y más. Todo se guarda solo y las terminales siguen vivas aunque cierres la ventana.
+
+![Pantalla de inicio](img/inicio.png)
+
+## 1. Tu primer espacio
+
+Escribe `Ctrl+K` (o pulsa el campo grande) y empieza a teclear lo que quieres hacer: «terminal», «nota», «git»… También puedes abrir el menú **☰** (`Ctrl+B`) y pulsar un botón de **Crear**.
+
+- **Mover** un panel: arrastra su barra de título. **Redimensionar**: la esquina inferior derecha.
+- **Moverte por el lienzo**: arrastra el fondo, o `Ctrl`+rueda para el zoom. En el móvil, un dedo mueve y dos dedos hacen zoom.
+- **Saltar de panel con el teclado**: `Alt`+flechas.
+
+![Un espacio de trabajo](img/espacio.png)
+
+## 2. Lo que más se usa
+
+| Quiero… | Cómo |
+|---|---|
+| Un proyecto listo | `Ctrl+K` → **Plantilla: Proyecto web** (pide la carpeta y arranca `npm run dev`) |
+| Ver si todo pasa | Panel **Estado**: 🟢/🔴 de test, lint y build |
+| Buscar en el código | Panel **Buscar**; un clic abre el archivo en esa línea. Reemplazar tiene **↶ Deshacer** |
+| Varias terminales en un panel | Botón **+** y **⫿ Dividir** dentro de la terminal |
+| Apuntar ideas | **Nota** con Markdown y vista previa |
+| Recordar un comando de ayer | Panel **Historial**: busca en todo lo que escribiste |
+| Editar `.env` sin enseñar secretos | Panel **Variables** (valores ocultos; avisa si falta en `.gitignore`) |
+| Unir dos paneles | `Ctrl+K` → «enlazar». Entre dos agentes, la flecha pasa el resultado del primero al segundo |
+
+![Menú lateral](img/menu.png)
+
+## 3. Compartir y usar desde el móvil
+
+- **Enseñar una terminal**: `Ctrl+K` → «Compartir terminal activa en solo lectura». El enlace caduca y Kern tacha los tokens y claves que detecta. Quien lo abra no puede escribir.
+- **Usar Kern desde el móvil** (misma wifi): arranca con `KERN_HOST=0.0.0.0 KERN_TOKEN=tu-clave kern`, y `Ctrl+K` → «Abrir Kern en el móvil» muestra un código QR.
+
+## 4. Privacidad
+
+- Los tokens (GitHub, GitLab…) se guardan **cifrados** con el llavero del sistema cuando está disponible; la pantalla de cuentas indica si lo están.
+- El historial de terminales **tacha secretos antes de guardarlos** y borra lo antiguo (30 días por defecto): `Ctrl+K` → «Historial: …».
+
+## 5. Aspecto
+
+`Ctrl+K` → «Cambiar tema», o «Tema automático» para que siga al sistema o a la hora del día.
+
+![Tema oscuro](img/oscuro.png)
+
+Más detalle de cada función en el [README](../README.md).

@@ -114,3 +114,21 @@ body.sb-open #sb-veil { opacity:1; pointer-events:auto; }
 .md-view hr { border:0; border-top:1px solid var(--border); }
 .md-view li.task { list-style:none; margin-left:-1.2em; }
 .kern-hit-line { background:var(--accent-soft); }
+
+/* ---------- Accesibilidad y pantallas táctiles/pequeñas ---------- */
+:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+.panel-title, .resize, #viewport { touch-action:none; }
+@media (prefers-reduced-motion: reduce) { * { transition:none !important; animation:none !important; } }
+@media (max-width: 720px), (pointer: coarse) {
+  button { min-height:34px; }
+  #menu-btn { width:46px; height:46px; }
+  .panel-title { height:42px; }
+  .panel-title button { font-size:20px; padding:4px 12px; }
+  .resize { width:34px; height:34px; }
+  #sidebar { width:100vw; max-width:100vw; }
+  #minimap { display:none; }
+  #hud { display:none; }
+  #palette { top:6%; width:96vw; }
+  .empty-card h1 { font-size:30px; }
+  #empty .hint { display:none; }
+}

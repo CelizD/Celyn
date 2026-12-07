@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { searchFiles, replaceFiles } from "./search.js";
+import { searchFiles, replaceFiles, undoReplace } from "./search.js";
 import { readLog } from "./logs.js";
 
 const proj = () => {
@@ -34,6 +34,12 @@ describe("search", () => {
     expect(fs.readFileSync(path.join(d, "src/a.ts"), "utf8")).toContain("const bar = 1;");
     expect(fs.readFileSync(path.join(d, "notas.md"), "utf8")).toContain("foo");
     await expect(replaceFiles(d, "a", "b", {}, ["../../etc/passwd"])).rejects.toThrow(/fuera/);
+    // deshacer: restaura si el archivo no cambió después
+    expect(await undoReplace()).toEqual({ restored: 1, skipped: 0 });
+    expect(fs.readFileSync(path.join(d, "src/a.ts"), "utf8")).toContain("const foo = 1;");
+    await replaceFiles(d, "foo", "baz", { caseSensitive: true }, ["src/a.ts"]);
+    fs.appendFileSync(path.join(d, "src/a.ts"), "// editado a mano\n");
+    expect(await undoReplace()).toEqual({ restored: 0, skipped: 1 });
   });
 });
 
