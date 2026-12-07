@@ -188,3 +188,35 @@ test("cuentas: conectar GitHub y GitLab (servidores simulados) y ver PRs/MRs con
     } finally { await app.browser.close(); }
   } finally { s.stop(); mock.close(); }
 });
+
+test("estilo: bienvenida con saludo, menú ☰ (paneles, crear, ir a) y tema claro/oscuro persistente", async () => {
+  await withApp(async ({ page, act, panels }) => {
+    assert.match(await page.locator("#greeting").innerText(), /Buen/);
+    assert.ok((await page.locator("#empty-chips button").count()) >= 3, "botones rápidos en la bienvenida");
+    // ☰ abre la barra lateral; su botón "Terminal" crea un panel
+    await page.click("#menu-btn");
+    await page.waitForSelector("body.sb-open #sidebar .sb-grid button");
+    await page.locator("#sidebar .sb-grid button", { hasText: "Nota" }).click();
+    await page.waitForFunction(() => document.querySelectorAll(".panel").length === 1);
+    assert.equal(await page.evaluate(() => document.body.classList.contains("sb-open")), false, "la barra se cierra al elegir");
+    // aparece en "Paneles abiertos"; clic en la lista lo enfoca
+    await act("Nuevo cliente HTTP");
+    await page.keyboard.press("Control+b");
+    await page.waitForSelector("body.sb-open");
+    await page.waitForFunction(() => [...document.querySelectorAll("#sidebar .sb-item .lbl")].some((e) => e.textContent === "http"));
+    const labels = await page.locator("#sidebar .sb-item .lbl").allInnerTexts();
+    assert.ok(labels.includes("http") && labels.includes("notes"), "lista los paneles abiertos: " + labels.join(","));
+    await page.locator("#sidebar .sb-item", { hasText: "notes" }).first().click();
+    assert.equal(await page.evaluate(() => document.querySelector(".panel.focused")?.querySelector(".name")?.textContent), "notes");
+    // tema: alterna, cambia los colores y persiste tras recargar
+    const bg = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+    const t0 = await page.evaluate(() => document.documentElement.dataset.theme);
+    const b0 = await bg();
+    await act("Cambiar tema");
+    const t1 = await page.evaluate(() => document.documentElement.dataset.theme);
+    assert.notEqual(t1, t0); assert.notEqual(await bg(), b0);
+    await page.reload(); await page.waitForFunction(() => window.kern);
+    assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), t1, "el tema se conserva");
+    assert.equal(await panels(), 2);
+  });
+});

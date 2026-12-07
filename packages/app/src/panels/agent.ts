@@ -1,6 +1,7 @@
 import type { PanelContent } from "../panel";
 import { Terminal } from "@xterm/xterm";
 import { createTerminal } from "./terminal";
+import { onTheme, xtermTheme } from "../theme";
 
 export interface AgentRow { id: string; name: string; role: string; repo: string; branch: string; worktree: string; status: "working" | "waiting" | "idle" | "done" }
 
@@ -44,14 +45,14 @@ export function createAgent(props: Record<string, any>, setTitle: (t: string) =>
   const el = document.createElement("div");
   el.style.cssText = "display:flex;flex-direction:column;height:100%";
   el.innerHTML = `
-    <div class="ag-bar" style="display:flex;gap:6px;align-items:center;padding:4px 8px;border-bottom:1px solid #262932;font-size:12px">
-      <span class="ag-status" style="flex:1;color:#7b8190"></span>
+    <div class="ag-bar" style="display:flex;gap:6px;align-items:center;padding:4px 8px;border-bottom:1px solid var(--border);font-size:12px">
+      <span class="ag-status" style="flex:1;color:var(--dim)"></span>
       <button data-v="term">Terminal</button><button data-v="diff">Diff</button><button data-v="replay">Replay</button><button data-a="commit">Commit</button><button data-a="remove">Eliminar</button>
     </div>
     <div class="ag-term" style="flex:1;min-height:0"></div>
     <div class="ag-replay" style="flex:1;min-height:0;display:none;flex-direction:column">
-      <div style="display:flex;gap:8px;align-items:center;padding:4px 8px;font-size:12px;border-bottom:1px solid #262932">
-        <button class="rp-play">▶</button><input class="rp-seek" type="range" min="0" max="0" value="0" style="flex:1"><span class="rp-time" style="color:#7b8190;min-width:90px"></span>
+      <div style="display:flex;gap:8px;align-items:center;padding:4px 8px;font-size:12px;border-bottom:1px solid var(--border)">
+        <button class="rp-play">▶</button><input class="rp-seek" type="range" min="0" max="0" value="0" style="flex:1"><span class="rp-time" style="color:var(--dim);min-width:90px"></span>
         <select class="rp-speed"><option value="1">1×</option><option value="4" selected>4×</option><option value="16">16×</option></select>
       </div>
       <div class="rp-term" style="flex:1;min-height:0"></div>
@@ -103,7 +104,7 @@ export function createAgent(props: Record<string, any>, setTitle: (t: string) =>
     const r = await (await fetch(`/api/agent/${id}/replay`)).json();
     events = r.events ?? [];
     const host = el.querySelector<HTMLElement>(".rp-term")!;
-    if (!rterm) { rterm = new Terminal({ fontSize: 13, theme: { background: "#14161b" }, disableStdin: true, convertEol: false }); rterm.open(host); }
+    if (!rterm) { rterm = new Terminal({ fontSize: 13, theme: xtermTheme(), disableStdin: true, convertEol: false }); rterm.open(host); onTheme(() => { if (rterm) rterm.options.theme = xtermTheme(); }); }
     rterm.reset(); pos = 0;
     seek.max = String(events.length);
     renderTo(events.length);
@@ -117,16 +118,16 @@ export function createAgent(props: Record<string, any>, setTitle: (t: string) =>
     if (!r.ok) { diffEl.textContent = j.error; return; }
     diffText = j.diff;
     const files = parseDiff(j.diff);
-    diffEl.innerHTML = files.length ? "" : `<div style="color:#7b8190">Sin cambios pendientes de revisar</div>`;
+    diffEl.innerHTML = files.length ? "" : `<div style="color:var(--dim)">Sin cambios pendientes de revisar</div>`;
     files.forEach((f, fi) => {
       const box = document.createElement("div");
-      box.style.cssText = "margin-bottom:12px;border:1px solid #262932;border-radius:6px";
-      box.innerHTML = `<div style="padding:4px 8px;background:#1a1d24;color:#7c8cff">${esc(f.file)}${f.isNew ? " (nuevo)" : ""}${f.isNew ? ` <span style="float:right"><button data-fi="${fi}" data-act="approve">✓ Aprobar</button> <button data-fi="${fi}" data-act="reject">✗ Rechazar</button></span>` : ""}</div>`;
+      box.style.cssText = "margin-bottom:12px;border:1px solid var(--border);border-radius:6px";
+      box.innerHTML = `<div style="padding:4px 8px;background:var(--panel-2);color:var(--accent)">${esc(f.file)}${f.isNew ? " (nuevo)" : ""}${f.isNew ? ` <span style="float:right"><button data-fi="${fi}" data-act="approve">✓ Aprobar</button> <button data-fi="${fi}" data-act="reject">✗ Rechazar</button></span>` : ""}</div>`;
       f.hunks.forEach((h, hi) => {
         const hb = document.createElement("div");
         hb.innerHTML = (f.isNew ? "" : `<div style="padding:3px 8px;text-align:right"><button data-fi="${fi}" data-hi="${hi}" data-act="approve">✓ Aprobar bloque</button> <button data-fi="${fi}" data-hi="${hi}" data-act="reject">✗ Rechazar</button></div>`) +
           `<pre style="margin:0;padding:4px 8px;overflow:auto">` + h.text.split("\n").map((l) => {
-            const c = l.startsWith("+") ? "#6ee787" : l.startsWith("-") ? "#ff7b72" : l.startsWith("@@") ? "#7c8cff" : "inherit";
+            const c = l.startsWith("+") ? "var(--ok)" : l.startsWith("-") ? "var(--danger)" : l.startsWith("@@") ? "var(--accent)" : "inherit";
             return `<div style="color:${c}">${esc(l) || " "}</div>`;
           }).join("") + "</pre>";
         box.append(hb);

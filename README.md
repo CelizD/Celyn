@@ -138,3 +138,10 @@ Paleta (`Ctrl+K`) → **Conectar cuentas (GitHub y GitLab)…**: un panel que mu
 - Paneles **GitHub** y **GitLab** (paleta): PRs/MRs abiertos con el estado de CI (🟢🔴🟡) e issues; escribe `dueño/repo`, `grupo/proyecto` o una carpeta cuyo remoto sea de ese servicio.
 - Cada persona conecta su propia cuenta en su propio equipo; los tokens no se envían a ningún sitio salvo a GitHub/GitLab.
 - No es un "Iniciar sesión con GitHub" (OAuth): eso exige registrar una aplicación y, para GitLab, un servidor de callback. Con tokens personales todo funciona sin cuentas ni servidores de pago.
+
+## Aspecto (tema claro y oscuro)
+- **Tema claro cálido** por defecto (crema, acento terracota, títulos con serif) y **oscuro cálido**. Sigue el tema del sistema hasta que lo cambies (paleta → "Cambiar tema claro/oscuro", o en la barra lateral); la elección se recuerda.
+- **Menú ☰** (arriba a la izquierda, o `Ctrl+B`): barra lateral con **Crear** (terminal, nota, editor, git, navegador, HTTP, SQL, Docker, GitHub, GitLab, zona, agente), **Paneles abiertos** (clic para ir al panel, × para cerrarlo), **Layouts** y snapshots, y **Cuentas y ajustes** (cuentas, atajos, hooks, plugins, auditoría, webhooks, tema). Reutiliza las acciones de la paleta.
+- **Bienvenida** con saludo según la hora, campo "Escribe un comando…" que abre la paleta y botones rápidos.
+- Terminal y editor cambian de tema a la vez (paleta ANSI legible en ambos).
+- Se imita el *estilo* general de aplicaciones de chat modernas; Kern no usa nombres, logos ni marcas de terceros.

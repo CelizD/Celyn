@@ -1,6 +1,7 @@
 import * as monaco from "monaco-editor";
 import EditorWorker from "monaco-editor/esm/vs/editor/editor.worker?worker";
 import type { PanelContent } from "../panel";
+import { getTheme, onTheme } from "../theme";
 
 (self as any).MonacoEnvironment = { getWorker: () => new EditorWorker() };
 
@@ -10,11 +11,13 @@ export function createEditor(props: Record<string, any>, onChange: () => void, s
   const ed = monaco.editor.create(el, {
     value: props.text ?? "",
     language: props.language ?? "plaintext",
-    theme: "vs-dark",
+    theme: getTheme() === "dark" ? "vs-dark" : "vs",
     automaticLayout: true,
     minimap: { enabled: false },
     fontSize: 13,
   });
+
+  onTheme((t) => monaco.editor.setTheme(t === "dark" ? "vs-dark" : "vs"));
 
   const load = async () => {
     if (!props.path) return;

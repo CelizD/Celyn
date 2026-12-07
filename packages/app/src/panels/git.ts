@@ -6,13 +6,13 @@ export function createGit(props: Record<string, any>, onChange: () => void): Pan
   const el = document.createElement("div");
   el.style.cssText = "display:flex;flex-direction:column;height:100%;font:12px ui-monospace,monospace";
   el.innerHTML = `
-    <div style="display:flex;gap:6px;padding:6px;border-bottom:1px solid #262932">
-      <input class="cwd" style="flex:1;background:#0b0c0f;color:inherit;border:1px solid #262932;border-radius:4px;padding:3px 6px" placeholder="ruta del repo (~/proyecto)">
+    <div style="display:flex;gap:6px;padding:6px;border-bottom:1px solid var(--border)">
+      <input class="cwd" style="flex:1;background:var(--code-bg);color:inherit;border:1px solid var(--border);border-radius:4px;padding:3px 6px" placeholder="ruta del repo (~/proyecto)">
       <button class="refresh">↻</button>
     </div>
-    <div class="branch" style="padding:4px 8px;color:#7c8cff"></div>
+    <div class="branch" style="padding:4px 8px;color:var(--accent)"></div>
     <div style="display:flex;flex:1;min-height:0">
-      <div class="files" style="width:40%;overflow:auto;border-right:1px solid #262932"></div>
+      <div class="files" style="width:40%;overflow:auto;border-right:1px solid var(--border)"></div>
       <pre class="diff" style="flex:1;margin:0;padding:6px;overflow:auto"></pre>
     </div>`;
   const cwd = el.querySelector<HTMLInputElement>(".cwd")!;
@@ -26,7 +26,7 @@ export function createGit(props: Record<string, any>, onChange: () => void): Pan
     const r = await fetch(`/api/git/diff?cwd=${encodeURIComponent(cwd.value)}${path ? "&path=" + encodeURIComponent(path) : ""}`);
     const d = (await r.json()).diff ?? "";
     diff.innerHTML = d.split("\n").map((l: string) => {
-      const c = l.startsWith("+") && !l.startsWith("+++") ? "#6ee787" : l.startsWith("-") && !l.startsWith("---") ? "#ff7b72" : l.startsWith("@@") ? "#7c8cff" : "inherit";
+      const c = l.startsWith("+") && !l.startsWith("+++") ? "var(--ok)" : l.startsWith("-") && !l.startsWith("---") ? "var(--danger)" : l.startsWith("@@") ? "var(--accent)" : "inherit";
       return `<div style="color:${c}">${esc(l) || " "}</div>`;
     }).join("");
     text += "\n" + d;
@@ -39,16 +39,16 @@ export function createGit(props: Record<string, any>, onChange: () => void): Pan
     if (!r.ok) { branch.textContent = "⚠ " + j.error; files.innerHTML = ""; return; }
     branch.textContent = "⎇ " + (j.branch || "(sin rama)");
     text = j.files.map((f: any) => f.path).join("\n") + "\n" + j.log.join("\n");
-    files.innerHTML = j.files.length ? "" : `<div style="padding:8px;color:#7b8190">Árbol limpio</div>`;
+    files.innerHTML = j.files.length ? "" : `<div style="padding:8px;color:var(--dim)">Árbol limpio</div>`;
     for (const f of j.files) {
       const d = document.createElement("div");
       d.style.cssText = "padding:3px 8px;cursor:pointer;white-space:nowrap";
-      d.innerHTML = `<span style="color:#e3b341">${esc(f.status)}</span> ${esc(f.path)}`;
+      d.innerHTML = `<span style="color:var(--warn)">${esc(f.status)}</span> ${esc(f.path)}`;
       d.onclick = () => showDiff(f.path);
       files.append(d);
     }
     if (j.files.length) showDiff();
-    else diff.innerHTML = j.log.map((l: string) => `<div style="color:#7b8190">${esc(l)}</div>`).join("");
+    else diff.innerHTML = j.log.map((l: string) => `<div style="color:var(--dim)">${esc(l)}</div>`).join("");
   };
   el.querySelector(".refresh")!.addEventListener("click", refresh);
   cwd.addEventListener("keydown", (e) => { if (e.key === "Enter") refresh(); });

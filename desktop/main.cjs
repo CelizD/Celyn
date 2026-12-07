@@ -1,4 +1,4 @@
-const { app, BrowserWindow, globalShortcut, Menu, shell } = require("electron");
+const { app, BrowserWindow, globalShortcut, Menu, shell, nativeTheme } = require("electron");
 const { spawn } = require("node:child_process");
 const http = require("node:http");
 const fs = require("node:fs");
@@ -45,7 +45,7 @@ async function ensureDaemon() {
 
 function createWindow() {
   win = new BrowserWindow({
-    width: 1500, height: 900, backgroundColor: "#0b0c0f", title: "Kern", icon: path.join(__dirname, "build", "icon.png"),
+    width: 1500, height: 900, backgroundColor: nativeTheme.shouldUseDarkColors ? "#262624" : "#FAF9F5", title: "Kern", icon: path.join(__dirname, "build", "icon.png"),
     webPreferences: { preload: path.join(__dirname, "preload.cjs"), webviewTag: true, contextIsolation: true, sandbox: false },
   });
   Menu.setApplicationMenu(null);

@@ -1,0 +1,39 @@
+export type Theme = "light" | "dark";
+const KEY = "kern.theme";
+
+export const getTheme = (): Theme => (document.documentElement.dataset.theme as Theme) || "light";
+export const cssVar = (n: string) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+
+export function setTheme(t: Theme, save = true) {
+  document.documentElement.dataset.theme = t;
+  if (save) localStorage.setItem(KEY, t);
+  window.dispatchEvent(new CustomEvent("kern:theme", { detail: t }));
+}
+export const toggleTheme = () => setTheme(getTheme() === "dark" ? "light" : "dark");
+
+/** Tema guardado, o el del sistema si nunca se eligió */
+export function initTheme() {
+  const saved = localStorage.getItem(KEY) as Theme | null;
+  setTheme(saved ?? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"), false);
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", (e) => { if (!localStorage.getItem(KEY)) setTheme(e.matches ? "dark" : "light", false); });
+}
+
+export const onTheme = (cb: (t: Theme) => void) => window.addEventListener("kern:theme", (e) => cb((e as CustomEvent<Theme>).detail));
+
+const LIGHT_ANSI = {
+  black: "#141413", red: "#b3261e", green: "#1e7a34", yellow: "#8a6100", blue: "#1f5fbf", magenta: "#8e3b9e", cyan: "#11787a", white: "#6b6a63",
+  brightBlack: "#73726c", brightRed: "#d0372d", brightGreen: "#2a9a45", brightYellow: "#a87800", brightBlue: "#3a78d8", brightMagenta: "#a94fb8", brightCyan: "#1b9496", brightWhite: "#141413",
+};
+
+const DARK_ANSI = {
+  red: "#ff8a80", green: "#8bd99a", yellow: "#e8c26a", blue: "#7fb2ff", magenta: "#d6a2e8", cyan: "#6fd3d6",
+  brightRed: "#ffb0a8", brightGreen: "#a9eab5", brightYellow: "#f3d68e", brightBlue: "#a5c9ff", brightMagenta: "#e6bff2", brightCyan: "#98e3e5",
+};
+
+/** Tema de xterm a partir de las variables CSS (y paleta ANSI legible sobre fondo claro) */
+export function xtermTheme() {
+  return {
+    background: cssVar("--panel"), foreground: cssVar("--text"), cursor: cssVar("--accent"), cursorAccent: cssVar("--panel"),
+    selectionBackground: cssVar("--accent-soft"), ...(getTheme() === "light" ? LIGHT_ANSI : DARK_ANSI),
+  };
+}

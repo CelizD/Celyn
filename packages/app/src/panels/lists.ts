@@ -2,16 +2,16 @@ import type { PanelContent } from "../panel";
 
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 const CI: Record<string, string> = { success: "🟢", failure: "🔴", pending: "🟡", none: "⚪" };
-const field = "background:#0b0c0f;color:inherit;border:1px solid #262932;border-radius:4px;padding:3px 6px;font:12px ui-monospace,monospace";
+const field = "background:var(--code-bg);color:inherit;border:1px solid var(--border);border-radius:4px;padding:3px 6px;font:12px ui-monospace,monospace";
 const link = (url: string) => `data-url="${esc(url)}" style="cursor:pointer"`;
 
 function shell(placeholder: string, props: Record<string, any>, onChange: () => void, withInput: boolean, slug: RegExp = /^[\w.-]+(\/[\w.-]+)+$/) {
   const el = document.createElement("div");
   el.style.cssText = "display:flex;flex-direction:column;height:100%;font-size:12px";
-  el.innerHTML = `<div style="display:flex;gap:6px;padding:6px;border-bottom:1px solid #262932">
-      ${withInput ? `<input class="in" style="flex:1;${field}" placeholder="${placeholder}">` : `<span class="hd" style="flex:1;color:#7b8190;align-self:center"></span>`}
+  el.innerHTML = `<div style="display:flex;gap:6px;padding:6px;border-bottom:1px solid var(--border)">
+      ${withInput ? `<input class="in" style="flex:1;${field}" placeholder="${placeholder}">` : `<span class="hd" style="flex:1;color:var(--dim);align-self:center"></span>`}
       <button class="rf">↻</button></div>
-    <div class="msg" style="padding:4px 8px;color:#7b8190"></div>
+    <div class="msg" style="padding:4px 8px;color:var(--dim)"></div>
     <div class="body" style="flex:1;overflow:auto"></div>`;
   const q = <T extends HTMLElement>(c: string) => el.querySelector<T>("." + c)!;
   const input = withInput ? q<HTMLInputElement>("in") : null;
@@ -40,14 +40,14 @@ function createForge(props: Record<string, any>, onChange: () => void, cfg: Forg
     const qs = cfg.slug.test(v) ? `repo=${encodeURIComponent(v)}` : `cwd=${encodeURIComponent(v || "~")}`;
     const r = await fetch(`${cfg.api}?${qs}`);
     const j = await r.json();
-    if (!r.ok) { q("msg").innerHTML = `<span style="color:#ff7b72">⚠ ${esc(j.error)}</span>`; q("body").innerHTML = ""; return; }
+    if (!r.ok) { q("msg").innerHTML = `<span style="color:var(--danger)">⚠ ${esc(j.error)}</span>`; q("body").innerHTML = ""; return; }
     q("msg").textContent = `${j.repo}${j.authenticated ? "" : " · sin token (límite bajo; ${cfg.settings})"}`;
-    const row = (html: string, url: string) => `<div ${link(url)} class="row" style="padding:5px 8px;border-bottom:1px solid #1a1d24;cursor:pointer">${html}</div>`;
+    const row = (html: string, url: string) => `<div ${link(url)} class="row" style="padding:5px 8px;border-bottom:1px solid var(--panel-2);cursor:pointer">${html}</div>`;
     q("body").innerHTML =
-      `<div style="padding:6px 8px;color:#7c8cff">${cfg.prLabel} (${j.prs.length})</div>` +
-      (j.prs.map((p: any) => row(`${CI[p.ci] ?? "⚪"} #${p.number} ${esc(p.title)}${p.draft ? " <i>(borrador)</i>" : ""} <span style="color:#7b8190">· ${esc(p.author)}</span>`, p.url)).join("") || `<div style="padding:4px 8px;color:#7b8190">Ninguno abierto</div>`) +
-      `<div style="padding:10px 8px 6px;color:#7c8cff">Issues (${j.issues.length})</div>` +
-      (j.issues.map((i: any) => row(`#${i.number} ${esc(i.title)} ${i.labels.map((l: string) => `<span style="background:#23262e;border-radius:3px;padding:0 4px">${esc(l)}</span>`).join(" ")}`, i.url)).join("") || `<div style="padding:4px 8px;color:#7b8190">Ninguno abierto</div>`);
+      `<div style="padding:6px 8px;color:var(--accent)">${cfg.prLabel} (${j.prs.length})</div>` +
+      (j.prs.map((p: any) => row(`${CI[p.ci] ?? "⚪"} #${p.number} ${esc(p.title)}${p.draft ? " <i>(borrador)</i>" : ""} <span style="color:var(--dim)">· ${esc(p.author)}</span>`, p.url)).join("") || `<div style="padding:4px 8px;color:var(--dim)">Ninguno abierto</div>`) +
+      `<div style="padding:10px 8px 6px;color:var(--accent)">Issues (${j.issues.length})</div>` +
+      (j.issues.map((i: any) => row(`#${i.number} ${esc(i.title)} ${i.labels.map((l: string) => `<span style="background:var(--chip);border-radius:3px;padding:0 4px">${esc(l)}</span>`).join(" ")}`, i.url)).join("") || `<div style="padding:4px 8px;color:var(--dim)">Ninguno abierto</div>`);
     text = j.prs.map((p: any) => p.title).concat(j.issues.map((i: any) => i.title)).join("\n");
   };
   q("rf").addEventListener("click", refresh);
@@ -64,10 +64,10 @@ export function createLinear(props: Record<string, any>, onChange: () => void): 
     q("msg").textContent = "…";
     const r = await fetch("/api/linear");
     const j = await r.json();
-    if (!r.ok) { q("msg").innerHTML = `<span style="color:#ff7b72">⚠ ${esc(j.error)}</span>`; q("body").innerHTML = ""; return; }
+    if (!r.ok) { q("msg").innerHTML = `<span style="color:var(--danger)">⚠ ${esc(j.error)}</span>`; q("body").innerHTML = ""; return; }
     q("hd").textContent = `Asignadas a ${j.user}`;
     q("msg").textContent = `${j.issues.length} issues abiertas`;
-    q("body").innerHTML = j.issues.map((i: any) => `<div ${link(i.url)} style="padding:5px 8px;border-bottom:1px solid #1a1d24"><b style="color:#7c8cff">${esc(i.identifier)}</b> ${esc(i.title)} <span style="color:#7b8190">· ${esc(i.state?.name)}</span></div>`).join("");
+    q("body").innerHTML = j.issues.map((i: any) => `<div ${link(i.url)} style="padding:5px 8px;border-bottom:1px solid var(--panel-2)"><b style="color:var(--accent)">${esc(i.identifier)}</b> ${esc(i.title)} <span style="color:var(--dim)">· ${esc(i.state?.name)}</span></div>`).join("");
     text = j.issues.map((i: any) => `${i.identifier} ${i.title}`).join("\n");
   };
   q("rf").addEventListener("click", refresh);
@@ -97,17 +97,17 @@ export function createAccounts(toast: (t: string) => void): PanelContent {
   };
 
   const card = (name: string, c: any, extra: string) => `
-    <div style="border:1px solid #262932;border-radius:8px;padding:12px;margin-bottom:12px">
-      <div style="font-size:15px;margin-bottom:6px"><b>${name}</b> ${c.connected ? `<span style="color:#6ee787">● conectado como ${esc(c.user)}</span>` : c.hasToken ? `<span style="color:#ff7b72">● token inválido</span>` : `<span style="color:#7b8190">○ sin conectar</span>`}</div>
-      <div style="color:#7b8190;margin-bottom:8px">${extra}${c.source ? ` · token desde ${esc(c.source)}` : ""}${c.error ? `<br><span style="color:#ff7b72">${esc(c.error)}</span>` : ""}</div>
+    <div style="border:1px solid var(--border);border-radius:8px;padding:12px;margin-bottom:12px">
+      <div style="font-size:15px;margin-bottom:6px"><b>${name}</b> ${c.connected ? `<span style="color:var(--ok)">● conectado como ${esc(c.user)}</span>` : c.hasToken ? `<span style="color:var(--danger)">● token inválido</span>` : `<span style="color:var(--dim)">○ sin conectar</span>`}</div>
+      <div style="color:var(--dim);margin-bottom:8px">${extra}${c.source ? ` · token desde ${esc(c.source)}` : ""}${c.error ? `<br><span style="color:var(--danger)">${esc(c.error)}</span>` : ""}</div>
       <button data-a="${name}">${c.hasToken ? "Cambiar token" : "Conectar"}</button>
       ${c.hasToken && c.source === "Kern" ? ` <button data-d="${name}">Desconectar</button>` : ""}
     </div>`;
 
   const refresh = async () => {
-    el.innerHTML = `<div style="color:#7b8190">Comprobando cuentas…</div>`;
+    el.innerHTML = `<div style="color:var(--dim)">Comprobando cuentas…</div>`;
     const c = await (await fetch("/api/connections")).json();
-    el.innerHTML = `<div style="color:#7b8190;margin-bottom:12px">Los tokens se guardan solo en tu equipo (<code>~/.kern/secrets.json</code>) y Kern nunca los muestra.</div>` +
+    el.innerHTML = `<div style="color:var(--dim);margin-bottom:12px">Los tokens se guardan solo en tu equipo (<code>~/.kern/secrets.json</code>) y Kern nunca los muestra.</div>` +
       card("GitHub", c.github, "github.com") + card("GitLab", c.gitlab, esc(c.gitlab.host));
     el.querySelector('[data-a="GitHub"]')!.addEventListener("click", connectGithub);
     el.querySelector('[data-a="GitLab"]')!.addEventListener("click", () => connectGitlab(c.gitlab.host === "gitlab.com" ? undefined : c.gitlab.host));

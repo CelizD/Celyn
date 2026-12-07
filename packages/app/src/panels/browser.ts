@@ -9,10 +9,10 @@ export function createBrowser(props: Record<string, any>, onChange: () => void):
   const desktop = !!window.kernDesktop?.isDesktop;
   const el = document.createElement("div");
   el.style.cssText = "display:flex;flex-direction:column;height:100%";
-  el.innerHTML = `<div style="display:flex;gap:6px;padding:6px;border-bottom:1px solid #262932">
+  el.innerHTML = `<div style="display:flex;gap:6px;padding:6px;border-bottom:1px solid var(--border)">
       ${desktop ? `<button class="bk">←</button><button class="fw">→</button>` : ""}
       <button class="rl">↻</button>
-      <input class="u" style="flex:1;background:#0b0c0f;color:inherit;border:1px solid #262932;border-radius:4px;padding:4px 6px" placeholder="http://localhost:3000">
+      <input class="u" style="flex:1;background:var(--code-bg);color:inherit;border:1px solid var(--border);border-radius:4px;padding:4px 6px" placeholder="http://localhost:3000">
       ${desktop ? `<button class="dt" title="DevTools">🛠</button>` : ""}
     </div>
     ${desktop

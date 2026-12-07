@@ -3,12 +3,14 @@ import { FitAddon } from "@xterm/addon-fit";
 import { SerializeAddon } from "@xterm/addon-serialize";
 import "@xterm/xterm/css/xterm.css";
 import { socket } from "../ws";
+import { onTheme, xtermTheme } from "../theme";
 import type { PanelContent } from "../panel";
 
 export function createTerminal(id: string, cwd?: string): PanelContent {
   const el = document.createElement("div");
   el.style.cssText = "width:100%;height:100%";
-  const term = new Terminal({ fontFamily: "ui-monospace, Menlo, monospace", fontSize: 13, theme: { background: "#14161b" }, cursorBlink: true });
+  const term = new Terminal({ fontFamily: "ui-monospace, Menlo, monospace", fontSize: 13, theme: xtermTheme(), cursorBlink: true });
+  onTheme(() => { try { term.options.theme = xtermTheme(); } catch {} });
   const fit = new FitAddon();
   const ser = new SerializeAddon();
   term.loadAddon(fit); term.loadAddon(ser);

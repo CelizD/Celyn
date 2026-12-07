@@ -1,6 +1,6 @@
 import type { PanelContent } from "../panel";
 const esc = (s: string) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]!);
-const field = "background:#0b0c0f;color:inherit;border:1px solid #262932;border-radius:4px;padding:4px 6px;font:12px ui-monospace,monospace";
+const field = "background:var(--code-bg);color:inherit;border:1px solid var(--border);border-radius:4px;padding:4px 6px;font:12px ui-monospace,monospace";
 
 export function createHttp(props: Record<string, any>, onChange: () => void): PanelContent {
   const el = document.createElement("div");
@@ -10,8 +10,8 @@ export function createHttp(props: Record<string, any>, onChange: () => void): Pa
       <input class="u" style="flex:1;${field}" placeholder="https://api.ejemplo.com/recurso"><button class="go">Enviar</button></div>
     <textarea class="h" rows="3" style="${field}" placeholder="Headers (uno por línea)  Nombre: valor"></textarea>
     <textarea class="b" rows="3" style="${field}" placeholder="Body"></textarea>
-    <div class="st" style="color:#7b8190"></div>
-    <pre class="out" style="flex:1;margin:0;overflow:auto;background:#0b0c0f;border:1px solid #262932;border-radius:4px;padding:6px;white-space:pre-wrap"></pre>`;
+    <div class="st" style="color:var(--dim)"></div>
+    <pre class="out" style="flex:1;margin:0;overflow:auto;background:var(--code-bg);border:1px solid var(--border);border-radius:4px;padding:6px;white-space:pre-wrap"></pre>`;
   const q = <T extends HTMLElement>(c: string) => el.querySelector<T>("." + c)!;
   const m = q<HTMLSelectElement>("m"), u = q<HTMLInputElement>("u"), h = q<HTMLTextAreaElement>("h"), b = q<HTMLTextAreaElement>("b");
   m.value = props.method ?? "GET"; u.value = props.url ?? ""; h.value = props.headers ?? ""; b.value = props.body ?? "";

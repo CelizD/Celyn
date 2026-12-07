@@ -7,6 +7,8 @@ import { createEditor } from "./panels/editor";
 import { createGit } from "./panels/git";
 import { createZone } from "./panels/zone";
 import { Minimap } from "./minimap";
+import { initTheme, toggleTheme } from "./theme";
+import { initSidebar } from "./sidebar";
 import { createHttp } from "./panels/http";
 import { createSql } from "./panels/sql";
 import { createDocker } from "./panels/docker";
@@ -20,6 +22,8 @@ import { clientId, uid, saveLayout, loadLayout, listLayouts, type Layout, type P
 const pluginActions: Action[] = [];
 const pluginPanels = new Map<string, (props: Record<string, any>, ctx: { persist(): void }) => PanelContent>();
 import type { PanelContent } from "./panel";
+
+initTheme();
 
 const socketSend = (o: unknown) => socket.send(o);
 const canvas = new Canvas();
@@ -52,7 +56,7 @@ const syncCollapsed = () => {
 
 function unknownPanel(type: string): PanelContent {
   const el = document.createElement("div");
-  el.style.cssText = "padding:12px;color:#7b8190";
+  el.style.cssText = "padding:12px;color:var(--dim)";
   el.textContent = `Tipo de panel desconocido: "${type}" (¿falta un plugin?)`;
   return { el };
 }
@@ -177,6 +181,8 @@ async function actions(q: string): Promise<Action[]> {
     { label: "Ver registro de auditoría", run: async () => { const a = await (await fetch("/api/audit?n=1")).json(); newPanel("editor", { path: a.file }, "audit.log"); } },
     { label: "Plugins instalados", run: async () => { const p = await (await fetch("/api/plugins")).json(); toast(p.plugins.length ? `Plugins: ${p.plugins.join(", ")}` : `Sin plugins. Carpeta: ${p.dir}`); } },
     { label: "Nueva terminal", run: () => newPanel("terminal") },
+    { label: "Cambiar tema claro/oscuro", run: toggleTheme },
+    { label: "Abrir menú lateral", hint: "Ctrl+B", run: () => sidebar.toggle() },
     { label: "Nueva nota", run: () => newPanel("notes") },
     { label: "Nuevo editor", run: () => newPanel("editor") },
     { label: "Lanzar agente…", run: () => launchAgent() },
@@ -279,7 +285,27 @@ window.addEventListener("keydown", (e) => { if (e.key === "Escape" && document.b
 // ---- pantalla de bienvenida cuando no hay paneles ----
 const emptyEl = document.getElementById("empty")!;
 const syncEmpty = () => { emptyEl.hidden = canvas.world.querySelector(".panel") !== null; };
-new MutationObserver(syncEmpty).observe(canvas.world, { childList: true });
+
+const hour = new Date().getHours();
+document.getElementById("greeting")!.textContent = hour < 6 ? "Buenas noches" : hour < 13 ? "Buenos días" : hour < 20 ? "Buenas tardes" : "Buenas noches";
+document.getElementById("empty-input")!.addEventListener("click", () => palette.open());
+(async () => {
+  const chips = document.getElementById("empty-chips")!;
+  for (const [label, re] of [["⌨️ Nueva terminal", /^Nueva terminal$/], ["📝 Nueva nota", /^Nueva nota$/], ["🤖 Lanzar agente", /^Lanzar agente…$/], ["🔑 Conectar cuentas", /^Conectar cuentas/]] as [string, RegExp][]) {
+    const b = document.createElement("button");
+    b.textContent = label;
+    b.addEventListener("click", async () => (await actions("")).find((a) => re.test(a.label))?.run());
+    chips.append(b);
+  }
+})();
+
+const sidebar = initSidebar({
+  panels, actions,
+  goTo: (p) => { canvas.centerOn(p.state.x, p.state.y, p.state.w, p.state.h); p.focus(); },
+  closePanel: (p) => { p.content?.dispose?.(true); p.el.remove(); panels.delete(p.state.id); persist(); },
+  currentLayout: () => currentLayout,
+});
+new MutationObserver(() => { syncEmpty(); if (document.body.classList.contains("sb-open")) sidebar.render(); }).observe(canvas.world, { childList: true });
 syncEmpty();
 
 // ---- toasts + commands from the CLI / hooks ----
@@ -368,7 +394,7 @@ async function runMacro(name: string, steps: Step[]) {
   }
 }
 
-new Palette(actions, (a) => {
+const palette = new Palette(actions, (a) => {
   if (recording && !a.label.startsWith("Macro:")) recording.steps.push({ label: a.label, answers: [] });
 });
 
