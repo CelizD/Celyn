@@ -9,6 +9,7 @@ import { saveLayout, loadLayout, listLayouts, KERN_HOME } from "./layouts.js";
 import { AgentManager, ROLES, MEMORY_FILE, run } from "./agents.js";
 import { httpRequest, dockerPs, dockerLogs, dockerAction, sqlQuery, loadHooks, HOOKS_FILE } from "./tools.js";
 import YAML from "yaml";
+import { secretNames, setSecret, githubOverview, linearIssues, notify } from "./integrations.js";
 import { TOKEN, HOST, authed, setCookie, audit, readAudit, AUDIT_FILE, APP_DIST, serveStatic, listPlugins, servePlugin, PLUGINS_DIR } from "./security.js";
 
 const PORT = Number(process.env.KERN_PORT ?? 7777);
@@ -100,6 +101,19 @@ const server = http.createServer(async (req, res) => {
         if (url.pathname === "/api/docker/logs") return send(200, { logs: await dockerLogs(url.searchParams.get("id") ?? "", 300) });
         if (url.pathname === "/api/docker/action") { const b = await body(req); await dockerAction(b.id, b.action); return send(200, { ok: true }); }
       } catch (e) { return send(400, { error: String((e as Error).message) }); }
+    }
+    if (url.pathname === "/api/secrets") {
+      if (req.method === "PUT") { const b = await body(req); try { await setSecret(b.key, String(b.value ?? "")); audit("secret.set", { key: b.key, cleared: !b.value }, ip); return send(200, { ok: true }); } catch (e) { return send(400, { error: String((e as Error).message) }); } }
+      return send(200, { configured: await secretNames() }); // nunca se devuelven los valores
+    }
+    if (url.pathname === "/api/github") {
+      try { return send(200, await githubOverview({ repo: url.searchParams.get("repo") ?? "", cwd: url.searchParams.get("cwd") ?? "" })); } catch (e) { return send(400, { error: String((e as Error).message) }); }
+    }
+    if (url.pathname === "/api/linear") {
+      try { return send(200, await linearIssues()); } catch (e) { return send(400, { error: String((e as Error).message) }); }
+    }
+    if (url.pathname === "/api/notify" && req.method === "POST") {
+      try { const sent = await notify(String((await body(req)).text ?? "")); return send(200, { sent }); } catch (e) { return send(400, { error: "No se pudo enviar: " + String((e as Error).message) }); }
     }
     if (url.pathname === "/api/macros") {
       const f = path.join(KERN_HOME, "macros.json");
@@ -253,6 +267,7 @@ setInterval(async () => {
         await fs.appendFile(MEMORY_FILE, `\n- [${new Date().toISOString()}] ${text}\n`).catch(() => {});
         broadcast({ type: "command", action: "toast", text });
       }
+      if (h.notify) notify(fill(h.notify)).then((s) => s.length || broadcast({ type: "command", action: "toast", text: "notify: sin webhooks configurados" })).catch((e) => broadcast({ type: "command", action: "toast", text: `notify falló: ${e.message}` }));
       if (h.run) audit("hook.run", { event: ev, cmd: fill(h.run), agent: a.id });
       if (h.run) run(a.worktree, process.platform === "win32" ? "cmd" : "bash", process.platform === "win32" ? ["/c", fill(h.run)] : ["-lc", fill(h.run)])
         .then((out) => broadcast({ type: "command", action: "toast", text: `hook ${ev}: ${out.trim().slice(0, 120) || "ok"}` }))

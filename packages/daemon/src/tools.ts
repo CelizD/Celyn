@@ -63,7 +63,7 @@ export async function sqlQuery(dbPath: string, query: string) {
 }
 
 // ---------- Hooks ----------
-export interface Hook { event: string; run?: string; note?: string }
+export interface Hook { event: string; run?: string; note?: string; notify?: string }
 const HOOKS = path.join(KERN_HOME, "hooks.json");
 export const HOOKS_FILE = HOOKS;
 export async function loadHooks(): Promise<Hook[]> {

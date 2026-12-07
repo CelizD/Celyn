@@ -11,6 +11,7 @@ import { createHttp } from "./panels/http";
 import { createSql } from "./panels/sql";
 import { createDocker } from "./panels/docker";
 import { createBrowser } from "./panels/browser";
+import { createGithub, createLinear } from "./panels/lists";
 import { createAgent, lastAgents, pollAgents } from "./panels/agent";
 import { socket } from "./ws";
 import { clientId, uid, saveLayout, loadLayout, listLayouts, type Layout, type PanelState, type PanelType } from "./state";
@@ -69,6 +70,8 @@ function addPanel(st: PanelState) {
     st.type === "terminal" ? createTerminal(st.id, st.props.cwd) :
     st.type === "notes" ? createNotes(st.props, persist) :
     pluginPanels.has(st.type) ? pluginPanels.get(st.type)!(st.props, { persist }) :
+    st.type === "github" ? createGithub(st.props, persist) :
+    st.type === "linear" ? createLinear(st.props, persist) :
     st.type === "http" ? createHttp(st.props, persist) :
     st.type === "sql" ? createSql(st.props, persist) :
     st.type === "browser" ? createBrowser(st.props, persist) :
@@ -111,6 +114,14 @@ async function switchLayout(name: string) {
   const l = await loadLayout(name);
   if (l) await applyLayout(l);
   else await applyLayout({ panels: [], view: { x: 0, y: 0, zoom: 1 } });
+}
+
+async function setSecret(key: string, label: string) {
+  const configured: string[] = (await (await fetch("/api/secrets")).json()).configured;
+  const v = prompt(`${label}\n(se guarda solo en el daemon; ${configured.includes(key) ? "YA configurado — deja vacío para borrar" : "aún no configurado"})`, "");
+  if (v === null) return;
+  await fetch("/api/secrets", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ key, value: v.trim() }) });
+  toast(v.trim() ? "Guardado" : "Borrado");
 }
 
 // ---- agents ----
@@ -167,6 +178,13 @@ async function actions(q: string): Promise<Action[]> {
     { label: "Lanzar varios agentes en paralelo…", run: () => { const n = Number(prompt("¿Cuántos?", "3")); if (n > 0) launchAgent({ count: Math.min(n, 8) }); } },
     { label: "Memoria compartida de agentes", run: async () => { const meta = await (await fetch("/api/agents")).json(); newPanel("editor", { path: meta.memory }, "memoria.md"); } },
     ...lastAgents.map((a) => ({ label: `Enviar contexto del panel activo a: ${a.name}`, run: () => sendContext(a.id) })),
+    { label: "Nuevo panel de GitHub (PRs, issues, CI)", run: () => newPanel("github", {}, "github") },
+    { label: "Nuevo panel de Linear", run: () => newPanel("linear", {}, "linear") },
+    { label: "Configurar token de GitHub…", run: () => setSecret("github_token", "Token de GitHub (permiso de lectura de repos)") },
+    { label: "Configurar clave de Linear…", run: () => setSecret("linear_key", "API key de Linear") },
+    { label: "Configurar webhook de Slack…", run: () => setSecret("slack_webhook", "URL del webhook entrante de Slack") },
+    { label: "Configurar webhook de Discord…", run: () => setSecret("discord_webhook", "URL del webhook de Discord") },
+    { label: "Probar notificación (Slack/Discord)", run: async () => { const r = await fetch("/api/notify", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: "🔔 Prueba desde Kern" }) }); const j = await r.json(); toast(r.ok ? (j.sent.length ? `Enviado a: ${j.sent.join(", ")}` : "No hay webhooks configurados") : j.error); } },
     { label: "Nuevo cliente HTTP", run: () => newPanel("http", {}, "http") },
     { label: "Nuevo cliente SQL (SQLite)", run: () => newPanel("sql", {}, "sql") },
     { label: "Nuevo panel de Docker", run: () => newPanel("docker", {}, "docker") },

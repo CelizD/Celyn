@@ -92,3 +92,15 @@ npm run dist -- --dir   # solo la carpeta de la app, sin instalador (para probar
 - Sin instalar nada en tu máquina: en GitHub → pestaña **Actions → Instalador → Run workflow**; al terminar, descarga el artefacto `Kern-Windows`. Al subir un tag `v*` también lo adjunta a la release.
 - El instalador no está firmado: Windows SmartScreen mostrará un aviso ("Más información → Ejecutar de todas formas").
 - Los datos (layouts, memoria, auditoría…) siguen en `~/.kern`.
+
+## Integraciones
+Desde la paleta (`Ctrl+K`):
+- **Panel de GitHub**: PRs abiertos con semáforo de CI (🟢🔴🟡, combina estados y GitHub Actions) e issues. Escribe `dueño/repo` o una carpeta con remoto de GitHub. Clic en una fila la abre. Se actualiza cada minuto. Token: "Configurar token de GitHub…", o la variable `GITHUB_TOKEN`, o tu sesión de `gh` si la tienes. Sin token funciona en repos públicos con límite bajo.
+- **Panel de Linear**: tus issues abiertas asignadas. "Configurar clave de Linear…" (o `LINEAR_API_KEY`).
+- **Slack / Discord**: "Configurar webhook de …" y "Probar notificación". Desde los hooks, añade `notify`:
+  ```json
+  [{ "event": "agent.done", "notify": "✅ {name} terminó en {branch}" }]
+  ```
+- Los tokens se guardan en `~/.kern/secrets.json` (permiso 600 en Linux/Mac) y **nunca se devuelven a la interfaz**; solo se puede sobrescribirlos o borrarlos. En Windows el archivo queda con los permisos de tu carpeta de usuario. Al escribir un token en el diálogo se ve en pantalla.
+- Variables para GitHub Enterprise o pruebas: `KERN_GITHUB_API`, `KERN_LINEAR_API`.
+- Sin hacer: Notion y GitLab.
