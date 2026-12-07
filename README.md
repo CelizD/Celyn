@@ -66,8 +66,8 @@ kern open --layout debug --project ~/mi-app
 
 ## App de escritorio (Electron)
 ```bash
-npm install
-npm run desktop     # compila la interfaz y abre la ventana de Kern
+npm install         # ligero: no incluye Electron
+npm run desktop     # compila la interfaz, instala Electron la 1.ª vez y abre la ventana
 ```
 - Arranca el daemon por su cuenta (usa el `node` del sistema; si ya hay uno en el puerto 7777, lo reutiliza) y lo cierra al salir.
 - **Navegador real**: los paneles de navegador usan un `<webview>` con atrás/adelante, sesión persistente y botón 🛠 de DevTools. Ya no hay límites de iframe.

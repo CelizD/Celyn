@@ -9,7 +9,7 @@
     "dev": "concurrently -n daemon,app \"npm run dev -w @kern/daemon\" \"npm run dev -w @kern/app\"",
     "build": "npm run build -w @kern/app",
     "test": "npm run test -w @kern/daemon",
-    "desktop": "npm run build && npm run start -w @kern/desktop"
+    "desktop": "npm run build && node scripts/desktop.mjs"
   },
   "devDependencies": {
     "concurrently": "^9.0.0",
