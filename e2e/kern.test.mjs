@@ -15,8 +15,10 @@ async function withApp(fn) {
 
 test("terminal real: Ctrl+K funciona con la terminal enfocada y la sesión sobrevive a recargar", async () => {
   await withApp(async ({ page, act }) => {
+    assert.equal(await page.locator("#empty").isVisible(), true, "bienvenida visible con el lienzo vacío");
     await act("Nueva terminal");
     await page.waitForSelector(".xterm");
+    assert.equal(await page.locator("#empty").isVisible(), false, "la bienvenida se oculta al crear un panel");
     await page.waitForTimeout(800);
     await page.keyboard.type("echo KERN-$((6*7))\n");
     await waitTerm(page, /KERN-42/);
@@ -45,7 +47,7 @@ test("cambiar de layout no mata la terminal (mismo PID)", async () => {
     await act("Cargar layout: " + orig);
     await page.waitForSelector(".xterm");
     await page.waitForTimeout(1000);
-    await page.click(".xterm"); // tras cambiar de layout el foco no está en la terminal
+    await page.waitForFunction(() => document.activeElement?.closest(".xterm") !== null, null, { timeout: 5000 }); // el foco vuelve a la terminal
     await page.keyboard.type("echo PID=$$\n");
     await page.waitForFunction((p) => [...document.querySelectorAll(".xterm-rows")].map((e) => e.innerText).join("").split(p).length > 2, pid);
   });

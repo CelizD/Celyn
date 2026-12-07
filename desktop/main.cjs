@@ -45,7 +45,7 @@ async function ensureDaemon() {
 
 function createWindow() {
   win = new BrowserWindow({
-    width: 1500, height: 900, backgroundColor: "#0b0c0f", title: "Kern",
+    width: 1500, height: 900, backgroundColor: "#0b0c0f", title: "Kern", icon: path.join(__dirname, "build", "icon.png"),
     webPreferences: { preload: path.join(__dirname, "preload.cjs"), webviewTag: true, contextIsolation: true, sandbox: false },
   });
   Menu.setApplicationMenu(null);

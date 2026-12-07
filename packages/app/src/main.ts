@@ -106,6 +106,9 @@ async function applyLayout(l: Layout) {
   l.panels.forEach(addPanel);
   syncCollapsed();
   canvas.set(l.view.x, l.view.y, l.view.zoom);
+  // dejar el foco en el último panel para poder teclear sin hacer clic
+  const last = [...panels.values()].filter((p) => p.state.type !== "zone").pop();
+  if (last) setTimeout(() => last.focus(), 150);
 }
 
 async function switchLayout(name: string) {
@@ -268,6 +271,12 @@ window.addEventListener("keydown", (e) => {
   if (act && commands[act]) { e.preventDefault(); e.stopPropagation(); commands[act](); }
 }, true);
 window.addEventListener("keydown", (e) => { if (e.key === "Escape" && document.body.classList.contains("focus-mode")) toggleFocus(); });
+
+// ---- pantalla de bienvenida cuando no hay paneles ----
+const emptyEl = document.getElementById("empty")!;
+const syncEmpty = () => { emptyEl.hidden = canvas.world.querySelector(".panel") !== null; };
+new MutationObserver(syncEmpty).observe(canvas.world, { childList: true });
+syncEmpty();
 
 // ---- toasts + commands from the CLI / hooks ----
 const toasts = document.createElement("div");

@@ -20,12 +20,14 @@
     "productName": "Kern",
     "npmRebuild": false,
     "directories": {
-      "output": "release"
+      "output": "release",
+      "buildResources": "build"
     },
     "files": [
       "main.cjs",
       "preload.cjs",
       "daemon/**",
+      "build/icon.png",
       "package.json"
     ],
     "extraResources": [

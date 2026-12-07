@@ -109,3 +109,8 @@ Desde la paleta (`Ctrl+K`):
 - `npm run check` — tipos, tests del daemon y compilación.
 - `npm run e2e` — 7 pruebas con navegador real (terminal y recarga, `Ctrl+K` con terminal enfocada, cambio de layout sin matar sesiones, zonas, snapshots y macros, agente con diff por bloques y replay, HTTP/SQL/layouts como código, token y secretos). Necesita `npm run build` antes y un Chromium de Playwright (`npx playwright install chromium`).
 - GitHub Actions ejecuta todo esto en cada push (`.github/workflows/ci.yml`).
+
+## Pulido
+- Icono propio (dos paneles con el "kern" entre ellos) para el instalador, la ventana y la pestaña del navegador.
+- Pantalla de bienvenida con los atajos cuando el lienzo está vacío; desaparece al crear el primer panel.
+- Al cargar un layout, el foco queda en el último panel (puedes teclear en la terminal sin hacer clic).
