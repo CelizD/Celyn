@@ -130,7 +130,7 @@ function addPanel(st: PanelState) {
     }) :
     st.type === "git" ? createGit(st.props, persist, (path, line, column) => newPanel("editor", { path, line, column }, path.split(/[\\/]/).pop()), toast) :
     st.type === "zone" ? createZone() :
-    st.type === "editor" ? createEditor(st.props, persist, (t) => { p.setTitle(t); persist(); }) :
+    st.type === "editor" ? createEditor(st.props, persist, (t) => { p.setTitle(t); persist(); }, (path, line, column) => newPanel("editor", { path, line, column }, path.split(/[\\/]/).pop())) :
     unknownPanel(st.type);
   p.mount(c);
   canvas.world.append(p.el);

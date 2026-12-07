@@ -995,3 +995,26 @@ test("atajos: Ctrl+/ muestra la lista, Esc la cierra, y la CSP no rompe la app",
     assert.deepEqual(csp, []);
   });
 });
+
+test("editor: F12 en un símbolo importado abre su definición en otro archivo", async () => {
+  const dir = fs.mkdtempSync(os.tmpdir() + "/kern-def-");
+  fs.writeFileSync(dir + "/b.ts", "// utilidades\n\nexport function saludo(n: string) {\n  return `hola ${n}`;\n}\n");
+  fs.writeFileSync(dir + "/a.ts", 'import { saludo } from "./b";\nsaludo("x");\n');
+  await withApp(async ({ page }) => {
+    await page.evaluate((p) => window.kern.newPanel("editor", { path: p }, "a.ts"), dir + "/a.ts");
+    await page.waitForSelector(".monaco-editor .view-line");
+    await page.waitForFunction(() => document.querySelector(".monaco-editor")?.textContent?.includes("saludo"));
+    const line = page.locator(".view-line", { hasText: 'saludo("x")' }).first();
+    const deadline = Date.now() + 15000;
+    let opened = false;
+    while (Date.now() < deadline && !opened) {
+      await line.click({ position: { x: 14, y: 8 } });
+      await page.keyboard.press("F12");
+      opened = await page.waitForFunction(() => [...document.querySelectorAll(".panel .name")].some((e) => e.textContent === "b.ts"), null, { timeout: 2000 }).then(() => true, () => false);
+    }
+    assert.ok(opened, "se abre b.ts");
+    const pos = await page.evaluate(() => { const e = [...window.kern.panels.values()].find((p) => p.state.type === "editor" && String(p.state.props.path).endsWith("b.ts")); return { line: e.state.props.line, path: e.state.props.path }; });
+    assert.equal(pos.line, 3);
+    assert.ok(pos.path.endsWith("/b.ts"));
+  });
+});

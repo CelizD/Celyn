@@ -1,3 +1,4 @@
+import { collectImports } from "./imports.js";
 import http from "node:http";
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -353,11 +354,15 @@ const server = http.createServer(async (req, res) => {
         return send(400, { error: String((e as Error).message) });
       }
     }
+    if (url.pathname === "/api/imports" && req.method === "GET") {
+      const entry = resolveFile(url.searchParams.get("path") ?? "");
+      return send(200, { files: await collectImports(entry) });
+    }
     if (url.pathname === "/api/file") {
       const file = resolveFile(url.searchParams.get("path") ?? "");
       if (req.method === "GET") {
         try {
-          return send(200, { content: await fs.readFile(file, "utf8") });
+          return send(200, { content: await fs.readFile(file, "utf8"), path: file });
         } catch {
           return send(404, { error: "not found" });
         }

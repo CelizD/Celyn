@@ -204,6 +204,9 @@ Todo se crea desde la paleta (`Ctrl+K`) o el menú lateral.
 - **Enlaces en la terminal**: `Ctrl`/`Cmd` + clic en una URL o en `ruta:línea:col` (también `ruta(línea,col)`, como escribe `tsc`) de la salida. Las rutas se resuelven desde la carpeta **actual** de la terminal (Linux y macOS; en Windows, la inicial) y se abren en el editor en esa línea. Solo se enlazan archivos que existen.
 - **Revisión de PR y MR**: en los paneles de GitHub y GitLab, un clic en un PR abre su revisión: archivos cambiados con `+`/`−`, diff, comentarios en línea bajo su línea y la conversación. Clic en el número de línea para comentar ahí; botones para comentar, aprobar y (GitHub) pedir cambios. Todo lo que publica pide confirmación y usa tu cuenta conectada; GitLab solo permite aprobar desde aquí.
 
+## Editor
+- En archivos JS y TS, `F12` o `Ctrl`+clic sobre un símbolo importado abre su definición en otro panel de editor, en su línea. Kern carga los archivos que se importan con rutas relativas (hasta 60 archivos y 600 KB); los paquetes de `node_modules` no se leen.
+
 ## Seguridad en red
 - El daemon rechaza peticiones y WebSockets cuyo `Origin` no sea el propio sitio (una página web ajena no puede usar tu shell) y, sin token y en local, solo atiende al host `localhost`/`127.0.0.1`/`[::1]` (defensa contra *DNS rebinding*). Otros nombres de host se permiten con `KERN_ALLOWED_HOSTS=a.local,b.local`.
 - Tras 10 intentos fallidos de token en un minuto, esa IP queda bloqueada 5 minutos (el propio equipo nunca se bloquea). Los bloqueos y rechazos quedan en `~/.kern/audit.log`.
