@@ -207,5 +207,6 @@ Todo se crea desde la paleta (`Ctrl+K`) o el menú lateral.
 ## Seguridad en red
 - El daemon rechaza peticiones y WebSockets cuyo `Origin` no sea el propio sitio (una página web ajena no puede usar tu shell) y, sin token y en local, solo atiende al host `localhost`/`127.0.0.1`/`[::1]` (defensa contra *DNS rebinding*). Otros nombres de host se permiten con `KERN_ALLOWED_HOSTS=a.local,b.local`.
 - Tras 10 intentos fallidos de token en un minuto, esa IP queda bloqueada 5 minutos (el propio equipo nunca se bloquea). Los bloqueos y rechazos quedan en `~/.kern/audit.log`.
-- Todas las respuestas llevan `X-Content-Type-Options`, `X-Frame-Options: DENY` y `Referrer-Policy`, y las de `/api/*` no se guardan en caché.
+- Todas las respuestas llevan `X-Content-Type-Options`, `X-Frame-Options: DENY` y `Referrer-Policy`, y las de `/api/*` no se guardan en caché. Una política de seguridad de contenido (CSP) limita de dónde puede cargar scripts, estilos y conexiones la interfaz.
+- `Ctrl+/` muestra la lista de atajos de teclado.
 - Los layouts guardan su versión y los antiguos o dañados se reparan al abrirlos.

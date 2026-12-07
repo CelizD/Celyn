@@ -156,3 +156,9 @@ button { display:inline-flex; align-items:center; justify-content:center; gap:5p
 .tour-step { font-size:12px; color:var(--dim); }
 .tour-actions { display:flex; gap:8px; align-items:center; }
 .tour-card button.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
+
+#shortcuts { position: fixed; inset: 0; z-index: 9000; display: grid; place-items: center; background: rgba(0,0,0,.35); }
+#shortcuts .sc-card { background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 16px; padding: 22px 28px; box-shadow: var(--shadow); max-width: 480px; width: 90%; }
+#shortcuts h2 { margin: 0 0 12px; font-family: ui-serif, Georgia, serif; font-weight: 500; }
+#shortcuts table { width: 100%; border-collapse: collapse; font-size: 13px; }
+#shortcuts td { padding: 5px 0; } #shortcuts td:first-child { white-space: nowrap; padding-right: 18px; }

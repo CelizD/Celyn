@@ -295,6 +295,7 @@ async function actions(q: string): Promise<Action[]> {
       toast(!r.ok ? (r.message ?? "No se pudo comprobar") : r.available ? `Hay una versión nueva (${r.latest}); se descarga sola` : `Kern está al día (${r.current})`);
     } }] : []),
     { label: "Configurar atajos…", run: editBindings },
+    { label: "Ver atajos de teclado", hint: "Ctrl+/", run: showShortcuts },
     ...[...panels.values()].filter((p) => p.state.type === "zone").map((z) => ({ label: `Ir a zona: ${z.state.title}`, run: () => { canvas.fit([z.state]); } })),
     { label: "Abrir archivo en editor…", run: () => { const p = prompt("Ruta del archivo"); if (p) newPanel("editor", { path: p }, p.split("/").pop()); } },
     { label: "Guardar layout como…", run: async () => { const n = prompt("Nombre del layout"); if (n) { currentLayout = n; localStorage.setItem("kern.layout", n); await saveLayout(n, snapshot()); } } },
@@ -399,6 +400,23 @@ window.addEventListener("keydown", (e) => {
   const act = Object.keys(keys).find((a) => keys[a].toLowerCase() === e.key.toLowerCase());
   if (act && commands[act]) { e.preventDefault(); e.stopPropagation(); commands[act](); }
 }, true);
+function showShortcuts() {
+  if (document.getElementById("shortcuts")) return;
+  const rows: [string, string][] = [
+    ["Ctrl+K", "Paleta de comandos"], ["Ctrl+B", "Menú lateral"], ["Ctrl+/", "Esta lista"],
+    ...Object.keys(keys).map((a): [string, string] => [bindingLabel(a), { terminal: "Nueva terminal", notes: "Nueva nota", editor: "Nuevo editor", git: "Nuevo git", zone: "Nueva zona", focus: "Modo focus", minimap: "Minimapa" }[a] ?? a]),
+    ["Alt+flechas", "Mover entre paneles"], ["Ctrl+rueda", "Zoom del lienzo"], ["Ctrl+clic", "Abrir enlace o ruta en la terminal"], ["Esc", "Cerrar"],
+  ];
+  const d = document.createElement("div");
+  d.id = "shortcuts"; d.setAttribute("role", "dialog"); d.setAttribute("aria-label", "Atajos de teclado");
+  d.innerHTML = `<div class="sc-card"><h2>Atajos de teclado</h2><table>${rows.map(([k, t]) => `<tr><td><kbd>${k}</kbd></td><td>${t}</td></tr>`).join("")}</table></div>`;
+  const close = () => { d.remove(); window.removeEventListener("keydown", onKey, true); };
+  const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); close(); } };
+  window.addEventListener("keydown", onKey, true);
+  d.addEventListener("click", (e) => { if (e.target === d) close(); });
+  document.body.append(d);
+}
+window.addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && e.key === "/") { e.preventDefault(); showShortcuts(); } }, true);
 window.addEventListener("keydown", (e) => { if (e.key === "Escape" && document.body.classList.contains("focus-mode")) toggleFocus(); });
 
 // ---- pantalla de bienvenida cuando no hay paneles ----

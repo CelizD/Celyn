@@ -856,6 +856,7 @@ test("seguridad: una página ajena no puede usar el daemon (Origin y Host) y las
   assert.equal(ok.status, 200);
   assert.equal(ok.headers["x-content-type-options"], "nosniff");
   assert.equal(ok.headers["x-frame-options"], "DENY");
+  assert.match(ok.headers["content-security-policy"], /object-src 'none'/);
   assert.equal(ok.headers["cache-control"], "no-store");
   const evil = await raw("POST", "/api/run", { host: `${u.hostname}:${u.port}`, origin: "https://evil.example", "content-type": "text/plain" }, payload);
   assert.equal(evil.status, 403);
@@ -973,5 +974,24 @@ test("enlaces en la terminal: Ctrl+clic en ruta:línea:col abre el editor en esa
     // sin Ctrl solo avisa
     await page.mouse.click(p.x, p.y);
     await page.waitForFunction(() => /Mantén Ctrl/.test(document.querySelector("#toasts")?.textContent ?? ""));
+  });
+});
+
+test("atajos: Ctrl+/ muestra la lista, Esc la cierra, y la CSP no rompe la app", async () => {
+  await withApp(async ({ page, errors }) => {
+    const csp = [];
+    page.on("console", (m) => { if (/Content Security Policy/i.test(m.text())) csp.push(m.text()); });
+    await page.reload();
+    await page.waitForSelector("#empty:not([hidden])");
+    await page.keyboard.press("Control+/");
+    await page.waitForSelector("#shortcuts");
+    assert.match(await page.textContent("#shortcuts"), /Paleta de comandos/);
+    await page.keyboard.press("Escape");
+    await page.waitForSelector("#shortcuts", { state: "detached" });
+    await page.evaluate(() => window.kern.newPanel("editor", {}, "e"));
+    await page.waitForSelector(".monaco-editor");
+    await page.evaluate(() => window.kern.newPanel("terminal", { cwd: "~" }, "t"));
+    await page.waitForSelector(".xterm");
+    assert.deepEqual(csp, []);
   });
 });
