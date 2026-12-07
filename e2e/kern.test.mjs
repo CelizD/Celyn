@@ -788,3 +788,26 @@ test("terminal con .env del proyecto: las variables llegan a la sesión nueva", 
     await waitTerm(page, /\[valor-del-env\]/);
   });
 });
+
+test("layouts antiguos o dañados se migran sin romper la app", async () => {
+  await withApp(async ({ page }) => {
+    const out = await page.evaluate(() => window.kern.migrateLayout({
+      panels: [
+        { id: "a", type: "terminal", x: 10, y: "no", props: { tabs: "mal", active: 7 } },
+        { id: "a", type: "notes" },                     // id repetido
+        { type: "git" },                                 // sin id
+        { id: "b", type: "notes", w: 5, props: null },
+        null,
+      ],
+      links: [["a", "b"], ["a", "zzz"], ["b", "b"], "roto"],
+      view: { x: 3, zoom: 99 },
+    }));
+    assert.equal(out.version, 2);
+    assert.deepEqual(out.panels.map((p) => p.id), ["a", "b"]);
+    assert.deepEqual(out.panels[0].props, { tabs: [0], active: 0, view: "tabs" });
+    assert.equal(out.panels[0].y, 0); assert.equal(out.panels[1].w, 120);
+    assert.deepEqual(out.links, [["a", "b"]]);
+    assert.deepEqual(out.view, { x: 3, y: 0, zoom: 4 });
+    assert.deepEqual(await page.evaluate(() => window.kern.migrateLayout("basura")), { version: 2, panels: [], links: [], view: { x: 0, y: 0, zoom: 1 } });
+  });
+});

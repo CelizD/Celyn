@@ -28,7 +28,7 @@ import { createBrowser } from "./panels/browser";
 import { createGithub, createGitlab, createLinear, createAccounts } from "./panels/lists";
 import { createAgent, lastAgents, pollAgents } from "./panels/agent";
 import { socket } from "./ws";
-import { clientId, uid, saveLayout, loadLayout, listLayouts, type Layout, type PanelState, type PanelType } from "./state";
+import { clientId, uid, saveLayout, loadLayout, listLayouts, migrateLayout, type Layout, type PanelState, type PanelType } from "./state";
 
 // ---- plugin API ----
 const pluginActions: Action[] = [];
@@ -500,11 +500,12 @@ function importLayout() {
   const inp = Object.assign(document.createElement("input"), { type: "file", accept: ".json,application/json" });
   inp.onchange = async () => {
     try {
-      const j = JSON.parse(await inp.files![0].text());
-      if (!Array.isArray(j.panels)) throw new Error("no es un layout de Kern");
+      const raw = JSON.parse(await inp.files![0].text());
+      if (!raw || !Array.isArray(raw.panels)) throw new Error("no es un layout de Kern");
+      const j = { ...migrateLayout(raw), name: raw.name };
       const map = new Map<string, string>();
       const panels: PanelState[] = j.panels.map((p: PanelState) => { const id = uid(); map.set(p.id, id); return { ...p, x: p.x ?? 0, y: p.y ?? 0, w: p.w ?? 480, h: p.h ?? 360, title: p.title ?? p.type, props: p.props ?? {}, id }; });
-      const links = (j.links ?? []).filter(([a, b]: string[]) => map.has(a) && map.has(b)).map(([a, b]: string[]) => [map.get(a), map.get(b)]);
+      const links = (j.links ?? []).filter(([a, b]: string[]) => map.has(a) && map.has(b)).map(([a, b]: string[]) => [map.get(a)!, map.get(b)!] as [string, string]);
       const name = prompt("Nombre para el layout importado", String(j.name ?? "importado").replace(/[^\w .-]/g, "_"));
       if (!name) return;
       await saveLayout(name, { panels, links, view: j.view ?? { x: 0, y: 0, zoom: 1 } });
@@ -615,5 +616,5 @@ async function loadPlugins() {
 (async () => {
   await loadPlugins();
   await switchLayout(currentLayout);
-  (window as any).kern = { canvas, panels, newPanel, snapshot };
+  (window as any).kern = { canvas, panels, newPanel, snapshot, migrateLayout };
 })();
