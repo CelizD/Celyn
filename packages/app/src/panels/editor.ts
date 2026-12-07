@@ -119,7 +119,8 @@ export function createEditor(props: Record<string, any>, onChange: () => void, s
   const save = async () => {
     if (!props.path) return;
     await put(ed.getValue());
-    if (localStorage.getItem("kern.formatOnSave") === "0") return;
+    const saved = () => window.dispatchEvent(new CustomEvent("kern:saved", { detail: { path: props.path } }));
+    if (localStorage.getItem("kern.formatOnSave") === "0") return saved();
     try {
       // Prettier lee el archivo ya guardado y devuelve el texto formateado
       const f = await (await fetch("/api/format", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ path: props.path }) })).json();
@@ -128,6 +129,7 @@ export function createEditor(props: Record<string, any>, onChange: () => void, s
         await put(f.content);
       }
     } catch { /* sin formateo: queda guardado tal cual */ }
+    saved();
   };
   ed.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, save);
   ed.onDidChangeModelContent(() => { if (!props.path) { props.text = ed.getValue(); onChange(); } });

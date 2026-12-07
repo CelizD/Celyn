@@ -223,7 +223,29 @@ async function sendContext(agentId: string) {
   socketSend({ type: "input", id: agentId, data: ctx.replace(/\\n/g, "\n") });
 }
 
+/** Carpeta del proyecto en uso: la del panel enfocado, o la de cualquier panel que tenga una */
+const projectCwd = () => {
+  const own = focusedPanel()?.state.props?.cwd;
+  if (typeof own === "string" && own) return own;
+  for (const p of [...panels.values()].reverse()) { const c = p.state.props?.cwd; if (typeof c === "string" && c && p.state.type !== "zone") return c; }
+  return "~";
+};
+let projectSearchTimer: ReturnType<typeof setTimeout> | undefined;
+/** Buscar en todo el proyecto desde la paleta: «/texto» */
+async function projectSearch(text: string): Promise<Action[]> {
+  await new Promise<void>((r) => { clearTimeout(projectSearchTimer); projectSearchTimer = setTimeout(r, 250); });
+  const cwd = projectCwd();
+  try {
+    const r = await fetch("/api/search", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ cwd, q: text, max: 40 }) });
+    const j = await r.json();
+    if (!r.ok) return [{ label: `Búsqueda: ${j.error}`, run: () => {} }];
+    const hits: Action[] = (j.matches as { file: string; path: string; line: number; col: number; text: string }[]).map((m) => ({ label: `${m.file}:${m.line}  ${m.text.trim().slice(0, 90)}`, run: () => newPanel("editor", { path: m.path, line: m.line, column: m.col }, m.path.split(/[\\/]/).pop()) }));
+    return hits.length ? hits : [{ label: `Sin resultados para «${text}» en ${cwd}`, run: () => {} }];
+  } catch { return []; }
+}
+
 async function actions(q: string): Promise<Action[]> {
+  if (q.startsWith("/") && q.trim().length > 2) return projectSearch(q.slice(1).trim());
   const base: Action[] = [
     ...pluginActions,
     { label: "Ver registro de auditoría", run: async () => { const a = await (await fetch("/api/audit?n=1")).json(); newPanel("editor", { path: a.file }, "audit.log"); } },
@@ -278,6 +300,7 @@ async function actions(q: string): Promise<Action[]> {
     { label: "Nuevo panel de tests", run: () => newPanel("tests", { cwd: "~" }, "tests") },
     { label: "Nuevo panel de TODO y FIXME", run: () => newPanel("todos", { cwd: "~" }, "TODO") },
     { label: "Nuevo panel de auditoría de dependencias", run: () => newPanel("audit", { cwd: "~" }, "dependencias") },
+    { label: "Buscar en el proyecto (escribe «/texto» en la paleta)", hint: "/texto", run: () => palette.open("/") },
     { label: "Nuevo buscar y reemplazar en el proyecto", run: () => newPanel("search", { cwd: "~" }, "buscar") },
     { label: "Nuevo editor de variables de entorno (.env)", run: () => newPanel("env", { dir: "~" }, "env") },
     { label: "Nuevo panel de logs (seguir archivo o contenedor)", run: () => newPanel("logs", {}, "logs") },

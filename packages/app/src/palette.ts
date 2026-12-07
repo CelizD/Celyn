@@ -20,7 +20,13 @@ export class Palette {
   }
   open(q = "") { this.el.hidden = false; this.input.value = q; this.input.focus(); this.refresh(); }
   close() { this.el.hidden = true; }
-  async refresh() { this.items = await this.source(this.input.value); this.sel = 0; this.render(); }
+  private seq = 0;
+  async refresh() {
+    const n = ++this.seq;
+    const items = await this.source(this.input.value);
+    if (n !== this.seq) return; // llegó otra tecla mientras tanto: este resultado ya está viejo
+    this.items = items; this.sel = 0; this.render();
+  }
   render() {
     this.list.innerHTML = "";
     this.items.slice(0, 50).forEach((a, i) => {

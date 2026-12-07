@@ -28,9 +28,11 @@ const row = (html: string, attrs = "") => `<div class="drow" ${attrs} style="dis
 
 // ---------------------------------------------------------------- Problemas
 export function createProblems(props: Record<string, any>, onChange: () => void, openAt: OpenAt): PanelContent {
-  const { el, q, cwd, st, res } = shell(`<label style="color:var(--dim)"><input type="checkbox" class="warn" checked> avisos</label><button class="run">${withIcon("play", "Analizar", 14)}</button>`);
+  const { el, q, cwd, st, res } = shell(`<label style="color:var(--dim)"><input type="checkbox" class="warn" checked> avisos</label><label style="color:var(--dim)" title="Vuelve a analizar cada vez que guardas un archivo"><input type="checkbox" class="live"> en vivo</label><button class="run">${withIcon("play", "Analizar", 14)}</button>`);
   cwd.value = props.cwd ?? "~";
-  let text = "", busy = false, all: any[] = [];
+  let text = "", busy = false, again = false, all: any[] = [];
+  const live = q<HTMLInputElement>(".live");
+  live.checked = !!props.live;
   const showWarn = q<HTMLInputElement>(".warn");
   const draw = () => {
     const list = all.filter((p) => showWarn.checked || p.severity === "error");
@@ -41,22 +43,28 @@ export function createProblems(props: Record<string, any>, onChange: () => void,
     res.querySelectorAll<HTMLElement>(".drow").forEach((r) => (r.onclick = () => openAt(r.dataset.path!, +r.dataset.line!, +r.dataset.col!)));
   };
   const run = async () => {
-    if (busy) return; busy = true; props.cwd = cwd.value; onChange();
-    st.textContent = "Analizando…"; res.innerHTML = "";
+    if (busy) { again = true; return; }
+    busy = true; props.cwd = cwd.value; onChange();
+    st.textContent = "Analizando…"; if (!live.checked) res.innerHTML = "";
     try {
       const j = await call("/api/problems", { cwd: cwd.value });
       all = j.problems;
       const errs = all.filter((p) => p.severity === "error").length;
       st.innerHTML = j.tools.length ? `${dot(errs ? "err" : "ok")} ${errs} error${errs === 1 ? "" : "es"}, ${all.length - errs} aviso${all.length - errs === 1 ? "" : "s"} · ${esc(j.tools.join(", "))}${j.note ? `<br><span style="color:var(--danger)">${esc(j.note)}</span>` : ""}` : esc(j.note);
       text = all.map((p) => `${p.file}:${p.line} ${p.message}`).join("\n");
-      if (j.tools.length && !all.length && !j.note) res.innerHTML = `<div style="padding:10px;color:var(--ok)">Sin problemas.</div>`;
       draw();
-    } catch (e) { st.textContent = "Error: " + (e as Error).message; } finally { busy = false; }
+      if (j.tools.length && !all.length && !j.note) res.innerHTML = `<div style="padding:10px;color:var(--ok)">Sin problemas.</div>`;
+    } catch (e) { st.textContent = "Error: " + (e as Error).message; } finally { busy = false; if (again) { again = false; void run(); } }
   };
   q(".run").addEventListener("click", run);
   showWarn.addEventListener("change", draw);
+  live.addEventListener("change", () => { props.live = live.checked; onChange(); if (live.checked) void run(); });
   cwd.addEventListener("keydown", (e) => { if (e.key === "Enter") void run(); });
-  return { el, searchText: () => text };
+  // el editor avisa al guardar; se espera un instante por si se guardan varios archivos seguidos
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const onSaved = () => { if (!live.checked) return; clearTimeout(timer); timer = setTimeout(() => void run(), 700); };
+  window.addEventListener("kern:saved", onSaved);
+  return { el, searchText: () => text, dispose: () => { clearTimeout(timer); window.removeEventListener("kern:saved", onSaved); } };
 }
 
 // ---------------------------------------------------------------- Tests

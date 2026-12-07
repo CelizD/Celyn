@@ -1091,3 +1091,45 @@ test("carga: una terminal que escupe 300 mil líneas no congela la interfaz y te
     await page.keyboard.press("Escape");
   });
 });
+
+test("paleta: «/texto» busca en el proyecto y abre el archivo en su línea", async () => {
+  const dir = fs.mkdtempSync(os.tmpdir() + "/kern-psearch-");
+  fs.mkdirSync(dir + "/src");
+  fs.writeFileSync(dir + "/src/uno.ts", "const a = 1;\nconst aguja_unica = 2;\n");
+  fs.writeFileSync(dir + "/otro.md", "nada\n");
+  await withApp(async ({ page }) => {
+    await page.evaluate((cwd) => window.kern.newPanel("git", { cwd }, "g"), dir);
+    await page.keyboard.press("Control+k");
+    await page.fill("#palette-input", "/aguja_unica");
+    await page.locator("#palette-list li", { hasText: "uno.ts:2" }).first().waitFor();
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(() => [...document.querySelectorAll(".panel .name")].some((e) => e.textContent === "uno.ts"));
+    const pos = await page.evaluate(() => { const e = [...window.kern.panels.values()].find((p) => p.state.type === "editor"); return e.state.props.line; });
+    assert.equal(pos, 2);
+  });
+});
+
+test("problemas en vivo: al guardar un archivo se vuelve a analizar solo", async () => {
+  const dir = fs.mkdtempSync(`${os.tmpdir()}/kern-live-`);
+  const bin = `${dir}/node_modules/.bin`;
+  fs.mkdirSync(bin, { recursive: true }); fs.mkdirSync(`${dir}/src`);
+  fs.writeFileSync(`${bin}/tsc`, `#!/bin/sh\nif grep -q ROTO src/a.ts; then echo "src/a.ts(1,1): error TS1: esta roto"; exit 2; fi\nexit 0\n`);
+  fs.chmodSync(`${bin}/tsc`, 0o755);
+  fs.writeFileSync(`${dir}/package.json`, "{}"); fs.writeFileSync(`${dir}/tsconfig.json`, "{}");
+  fs.writeFileSync(`${dir}/src/a.ts`, "const a = 1;\n");
+  await withApp(async ({ page }) => {
+    await page.evaluate(([cwd]) => { window.kern.newPanel("problems", { cwd, live: true }, "problemas"); }, [dir]);
+    const pr = page.locator(".panel", { has: page.locator("input.live") });
+    await pr.locator("input.live").waitFor();
+    assert.equal(await pr.locator("input.live").isChecked(), true, "el modo en vivo se restaura");
+    await pr.locator(".run").click();
+    await page.waitForFunction(() => /Sin problemas/.test(document.body.innerText));
+    await page.evaluate((p) => window.kern.newPanel("editor", { path: p }, "a.ts"), `${dir}/src/a.ts`);
+    await page.waitForSelector(".monaco-editor .view-line");
+    await page.click(".monaco-editor .view-lines");
+    await page.keyboard.press("Control+a");
+    await page.keyboard.type("ROTO");
+    await page.keyboard.press("Control+s");
+    await page.waitForFunction(() => document.body.innerText.includes("esta roto"), null, { timeout: 15000 });
+  });
+});
