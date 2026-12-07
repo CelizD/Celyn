@@ -12,6 +12,22 @@ npm run dev   # daemon :7777 + app http://localhost:5173
 - Las PTY viven en el daemon: recargar la página re-adjunta las terminales con su historial
 - Layouts en `~/.kern/layouts` (`KERN_HOME` para cambiarlo)
 
+## Empezar
+| Quiero… | Comando |
+|---|---|
+| Probarlo en el navegador | `npm install` y `npm run dev` → http://localhost:5173 |
+| Usar la app de escritorio | `npm run desktop` |
+| Generar el instalador de Windows | `npm run dist` (o GitHub → Actions → Instalador) |
+| Servirlo a otros dispositivos | `kern serve` (¡con token!) |
+| Comprobar que todo funciona | `npm run check` y `npm run e2e` |
+
+Atajo principal: **`Ctrl+K`** (paleta de comandos). Los datos viven en `~/.kern`.
+
+## Estado del proyecto
+Hecho: las 5 fases de la hoja de ruta (lienzo, terminales persistentes, editor, notas, zonas, minimapa, git, agentes con worktrees y diff por bloques, replay, macros, snapshots, HTTP/SQL/Docker, navegador, hooks, CLI, plugins, colaboración en vivo, auditoría), app de escritorio, instalador, CI, GitHub, Linear y Slack/Discord.
+
+No hecho (a propósito): firma del instalador y nube/cuentas (requieren servicios de pago), Notion, GitLab, actualizaciones automáticas, versiones para Mac/Linux probadas por un usuario.
+
 ## Fase 2
 - **Zonas** (`Ctrl+Shift+Z`): rectángulos con nombre; los paneles dentro se mueven y se colapsan con la zona (▾). Doble clic en el título para renombrar.
 - **Panel git** (`Ctrl+Shift+G`): status, diff coloreado y últimos commits; escribe la ruta del repo.
