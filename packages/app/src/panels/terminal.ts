@@ -6,7 +6,7 @@ import { socket } from "../ws";
 import { onTheme, xtermTheme } from "../theme";
 import type { PanelContent } from "../panel";
 
-export function createTerminal(id: string, cwd?: string, run?: string): PanelContent {
+export function createTerminal(id: string, cwd?: string, run?: string, envFile?: string): PanelContent {
   const el = document.createElement("div");
   el.style.cssText = "width:100%;height:100%";
   const term = new Terminal({ fontFamily: "ui-monospace, Menlo, monospace", fontSize: 13, theme: xtermTheme(), cursorBlink: true });
@@ -19,7 +19,7 @@ export function createTerminal(id: string, cwd?: string, run?: string): PanelCon
   let ran = false;
   const start = () => {
     try { fit.fit(); } catch {}
-    socket.send({ type: "create", id, cols: term.cols, rows: term.rows, cwd });
+    socket.send({ type: "create", id, cols: term.cols, rows: term.rows, cwd, envFile });
   };
   socket.subscribe(id, (m) => {
     if (m.type === "ready") {

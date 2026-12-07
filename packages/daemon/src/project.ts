@@ -56,3 +56,24 @@ export function runCheck(cwd: string, command: string, timeoutMs = 120_000): Pro
     p.on("close", (code) => finish(code));
   });
 }
+
+/** Lee un archivo .env (clave=valor, comentarios #, comillas, export) y devuelve las variables */
+export function parseDotenv(text: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const l of text.replace(/\r\n?/g, "\n").split("\n")) {
+    const m = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_.]*)\s*=\s*(.*)$/.exec(l);
+    if (!m) continue;
+    let v = m[2].trim();
+    const q = /^(["'])(.*)\1\s*(?:#.*)?$/.exec(v);
+    if (q) v = q[1] === '"' ? q[2].replace(/\\n/g, "\n").replace(/\\"/g, '"') : q[2];
+    else v = v.replace(/\s+#.*$/, "");
+    out[m[1]] = v;
+  }
+  return out;
+}
+
+/** Variables de un .env del proyecto (ruta relativa a la carpeta de la terminal o absoluta); si no existe, no hay variables */
+export async function readEnvFile(cwd: string | undefined, file: string): Promise<Record<string, string>> {
+  const f = path.isAbsolute(expand(file)) && (file.startsWith("/") || file.startsWith("~") || /^[a-zA-Z]:/.test(file)) ? expand(file) : path.join(expand(cwd || "~"), file);
+  try { return parseDotenv(await fs.readFile(f, "utf8")); } catch { return {}; }
+}

@@ -27,3 +27,20 @@ describe("project", () => {
     expect((await runCheck(os.tmpdir(), `node -e "setTimeout(()=>{},5000)"`, 300)).timedOut).toBe(true);
   });
 });
+
+import { parseDotenv, readEnvFile } from "./project.js";
+import fsx from "node:fs";
+import osx from "node:os";
+import pathx from "node:path";
+describe("dotenv", () => {
+  it("lee comillas, export, comentarios y valores vacíos", () => {
+    expect(parseDotenv('A=1\n# nota\nexport B="dos palabras" # coment\nC=\'x#y\'\nD=\nE=val # fuera\n  F = g \nmal línea\nM="a\\nb"')).toEqual({ A: "1", B: "dos palabras", C: "x#y", D: "", E: "val", F: "g", M: "a\nb" });
+  });
+  it("lee el archivo relativo a la carpeta y tolera que no exista", async () => {
+    const d = fsx.mkdtempSync(pathx.join(osx.tmpdir(), "kern-denv-"));
+    fsx.writeFileSync(pathx.join(d, ".env.dev"), "TOKEN=abc\n");
+    expect(await readEnvFile(d, ".env.dev")).toEqual({ TOKEN: "abc" });
+    expect(await readEnvFile(d, pathx.join(d, ".env.dev"))).toEqual({ TOKEN: "abc" });
+    expect(await readEnvFile(d, "no-existe")).toEqual({});
+  });
+});

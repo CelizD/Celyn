@@ -11,7 +11,7 @@ import { saveLayout, loadLayout, listLayouts, KERN_HOME } from "./layouts.js";
 import { AgentManager, ROLES, MEMORY_FILE, run } from "./agents.js";
 import { httpRequest, dockerPs, dockerLogs, dockerAction, sqlQuery, loadHooks, HOOKS_FILE } from "./tools.js";
 import YAML from "yaml";
-import { listDir, detectChecks, runCheck } from "./project.js";
+import { listDir, detectChecks, runCheck, readEnvFile } from "./project.js";
 import { searchFiles, replaceFiles, undoReplace } from "./search.js";
 import { readLog } from "./logs.js";
 import { oauthStart, oauthPoll } from "./oauth.js";
@@ -369,7 +369,7 @@ wss.on("connection", async (ws: WebSocket, req: http.IncomingMessage) => {
     attached.set(id, () => s.listeners.delete(l));
   };
 
-  ws.on("message", (raw) => {
+  ws.on("message", async (raw) => {
     let msg: any;
     try {
       msg = JSON.parse(raw.toString());
@@ -380,7 +380,8 @@ wss.on("connection", async (ws: WebSocket, req: http.IncomingMessage) => {
       case "create": {
         audit("pty.create", { id: msg.id }, req.socket.remoteAddress ?? "");
         const existed = manager.get(msg.id);
-        manager.create(msg.id, msg.cols, msg.rows, msg.cwd);
+        const extraEnv = !existed && typeof msg.envFile === "string" && msg.envFile ? await readEnvFile(msg.cwd, msg.envFile) : {}; // sin envFile no hay await: el orden de mensajes no cambia
+        manager.create(msg.id, msg.cols, msg.rows, msg.cwd, undefined, undefined, extraEnv);
         const s = manager.get(msg.id)!;
         sendJson({ type: "ready", id: msg.id, replay: existed ? s.buffer : "", existed: !!existed });
         if (existed) manager.resize(msg.id, msg.cols, msg.rows);

@@ -775,3 +775,16 @@ test("cliente HTTP: entornos con {{variables}}, peticiones guardadas y comparar 
     });
   } finally { srv.close(); }
 });
+
+test("terminal con .env del proyecto: las variables llegan a la sesión nueva", async () => {
+  const dir = fs.mkdtempSync(`${os.tmpdir()}/kern-envt-`);
+  fs.writeFileSync(`${dir}/.env`, 'KERN_E2E_VAR="valor-del-env"\n');
+  await withApp(async ({ page }) => {
+    await page.evaluate((cwd) => window.kern.newPanel("terminal", { cwd, envFile: ".env" }, "t"), dir);
+    await page.waitForSelector(".xterm");
+    await page.waitForTimeout(800);
+    await page.keyboard.type("echo [$KERN_E2E_VAR]");
+    await page.keyboard.press("Enter");
+    await waitTerm(page, /\[valor-del-env\]/);
+  });
+});

@@ -253,6 +253,15 @@ async function actions(q: string): Promise<Action[]> {
     { label: "Nuevo árbol de archivos", run: () => newPanel("files", { root: "~" }, "archivos") },
     { label: "Nuevo estado del proyecto", run: () => newPanel("status", { cwd: "~" }, "estado") },
     { label: `Formatear al guardar (Prettier): ${localStorage.getItem("kern.formatOnSave") === "0" ? "desactivado, pulsa para activar" : "activado, pulsa para desactivar"}`, run: () => { const off = localStorage.getItem("kern.formatOnSave") === "0"; localStorage.setItem("kern.formatOnSave", off ? "1" : "0"); toast(off ? "Se formateará al guardar si el proyecto tiene Prettier" : "Formato al guardar desactivado"); } },
+    { label: "Variables de entorno de la terminal activa (.env)…", run: () => {
+      const p = focusedPanel();
+      if (!p || p.state.type !== "terminal") return toast("Enfoca primero una terminal");
+      const v = prompt("Archivo .env que se carga al crear la sesión (relativo a la carpeta de la terminal, o ruta completa). Vacío para quitarlo.", p.state.props.envFile ?? ".env");
+      if (v === null) return;
+      if (v.trim()) p.state.props.envFile = v.trim(); else delete p.state.props.envFile;
+      persist();
+      toast(v.trim() ? "Se aplicará a las terminales nuevas de este panel (cierra y vuelve a abrir la terminal para estrenarlo)" : "Variables de entorno quitadas");
+    } },
     { label: "Nuevo panel de problemas (tsc, eslint…)", run: () => newPanel("problems", { cwd: "~" }, "problemas") },
     { label: "Nuevo panel de tests", run: () => newPanel("tests", { cwd: "~" }, "tests") },
     { label: "Nuevo panel de TODO y FIXME", run: () => newPanel("todos", { cwd: "~" }, "TODO") },
