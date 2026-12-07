@@ -19,9 +19,13 @@ Escribe `Ctrl+K` (o pulsa el campo grande) y empieza a teclear lo que quieres ha
 | Quiero… | Cómo |
 |---|---|
 | Un proyecto listo | `Ctrl+K` → **Plantilla: Proyecto web** (pide la carpeta y arranca `npm run dev`) |
+| Revisar y confirmar cambios | Panel **git**: prepara por archivo o por fragmento, escribe el mensaje y pulsa **Confirmar**; ramas, historial y conflictos están ahí mismo |
+| Ver errores de tipos y lint | Panel **Problemas**: un clic salta a la línea |
+| Ver qué test falla | Panel **Tests**: **Repetir fallidos** vuelve a lanzar solo esos |
+| Parar un programa de Node a mitad | Panel **Depurador**: clic en el número de línea y **Depurar** |
 | Ver si todo pasa | Panel **Estado**: indicador verde o rojo de test, lint y build |
 | Buscar en el código | Panel **Buscar**; un clic abre el archivo en esa línea. Reemplazar tiene **Deshacer** |
-| Varias terminales en un panel | Botón **+** y **⫿ Dividir** dentro de la terminal |
+| Varias terminales en un panel | Botón **+** y **Dividir** dentro de la terminal |
 | Apuntar ideas | **Nota** con Markdown y vista previa |
 | Recordar un comando de ayer | Panel **Historial**: busca en todo lo que escribiste |
 | Editar `.env` sin enseñar secretos | Panel **Variables** (valores ocultos; avisa si falta en `.gitignore`) |

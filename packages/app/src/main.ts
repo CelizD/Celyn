@@ -137,7 +137,7 @@ function addPanel(st: PanelState) {
 }
 
 function newPanel(type: PanelType, props: Record<string, any> = {}, title?: string): Panel {
-  const w = ["terminal", "agent", "browser", "docker", "history", "search", "logs"].includes(type) ? 640 : type === "zone" ? 900 : 480, h = type === "terminal" || type === "agent" ? 440 : type === "zone" ? 600 : 360;
+  const w = ["terminal", "agent", "browser", "docker", "history", "search", "logs", "tests", "problems", "todos", "audit"].includes(type) ? 640 : ["git", "debug"].includes(type) ? 780 : type === "zone" ? 900 : 480, h = type === "terminal" || type === "agent" ? 440 : type === "zone" ? 600 : 360;
   const c = canvas.toWorld(window.innerWidth / 2, window.innerHeight / 2);
   const off = panels.size * 24;
   const p = addPanel({ id: uid(), type, x: c.x - w / 2 + off, y: c.y - h / 2 + off, w, h, title: title ?? type, props });

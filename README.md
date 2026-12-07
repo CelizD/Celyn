@@ -125,7 +125,9 @@ Desde la paleta (`Ctrl+K`):
 
 ## Pruebas
 - `npm run check` — tipos, tests del daemon y compilación.
-- `npm run e2e` — 7 pruebas con navegador real (terminal y recarga, `Ctrl+K` con terminal enfocada, cambio de layout sin matar sesiones, zonas, snapshots y macros, agente con diff por bloques y replay, HTTP/SQL/layouts como código, token y secretos). Necesita `npm run build` antes y un Chromium de Playwright (`npx playwright install chromium`).
+- `npm run e2e` — 32 pruebas con navegador real que cubren terminal y recarga, paleta, layouts, zonas, snapshots, agentes, git, paneles de desarrollo, depurador, HTTP, SQL, historial, secretos, compartir en solo lectura, seguridad y reconexión.
+- `npm test` — pruebas unitarias del daemon (git, diagnósticos, depurador, seguridad, historial, secretos…). Usan una carpeta temporal: nunca tocan `~/.kern`.
+- `npm run perf` — mide los fotogramas y la memoria con muchos paneles abiertos (`-- --panels=80 --terminals=40`).
 - GitHub Actions ejecuta todo esto en cada push (`.github/workflows/ci.yml`).
 
 ## Pulido
@@ -182,3 +184,26 @@ Pruebas con bases reales: `KERN_TEST_PG=postgres://… KERN_TEST_MYSQL=mysql://�
 - **Bienvenida** con saludo según la hora, campo "Escribe un comando…" que abre la paleta y botones rápidos.
 - Terminal y editor cambian de tema a la vez (paleta ANSI legible en ambos).
 - Se imita el *estilo* general de aplicaciones de chat modernas; Kern no usa nombres, logos ni marcas de terceros.
+
+## Herramientas de desarrollo
+Todo se crea desde la paleta (`Ctrl+K`) o el menú lateral.
+
+- **Git completo** (panel *git*): preparar y descartar por archivo **o por fragmento**, mensaje y *commit* (con «enmendar»), cambio y creación de ramas, `stash`, `fetch`/`pull`/`push`, pestaña **Historial** con el grafo de commits, **Blame** por línea, resolución de **conflictos** (mía, suya o ya editado) y el diff en vista **unificada o lado a lado**. Doble clic en un archivo lo abre en el editor.
+- **Problemas** (panel *problemas*): ejecuta `tsc`, ESLint, `cargo check`, `go vet` o Ruff según lo que encuentre en la carpeta y lista los errores y avisos por archivo; un clic abre el editor en esa línea. Entiende monorepos (`packages/*`).
+- **Tests** (panel *tests*): detecta Vitest, Jest, pytest, cargo o Go; muestra cada test con su resultado y tiempo, **repetir fallidos** (Vitest y Jest) y, opcionalmente, la **cobertura** si el proyecto tiene el reporte instalado.
+- **Depurador de Node** (panel *depurador*): lanza un script `.js`/`.mjs`/`.cjs` con el inspector, pausa en la primera línea, **puntos de parada con un clic en el número de línea**, continuar, paso, entrar, salir, pila, variables locales y de cierre, evaluar expresiones y la salida del programa. No cubre TypeScript ni Python.
+- **TODO y FIXME** (panel *TODO*): recoge `TODO`, `FIXME`, `HACK` y `XXX` del código, filtrables, con salto al archivo.
+- **Dependencias** (panel *dependencias*): `npm audit` con gravedad, si es directa o indirecta y el arreglo disponible (necesita red).
+- **Formatear al guardar**: al guardar con `Ctrl+S` se aplica Prettier si el proyecto lo tiene instalado (no instala nada). Se activa y desactiva desde la paleta.
+- **Cliente HTTP**: peticiones guardadas, **entornos** con variables `{{base}}` (se guardan solo en el navegador) y **comparar** dos respuestas.
+- **Logs con alertas**: escribe un texto o `/regex/` en «alerta» y las líneas que coincidan se resaltan, se cuentan y avisan.
+- **Variables de entorno por terminal**: paleta → «Variables de entorno de la terminal activa (.env)…». Se cargan al crear la sesión.
+- **Historial a Markdown**: el botón `.md` del panel Historial exporta la sesión lista para pegar en una incidencia (con los secretos ya tachados).
+- **Visita guiada** la primera vez (paleta → «Ver la visita guiada» para repetirla) y **aviso de conexión** con reintentos si el daemon se cae.
+
+## Seguridad en red
+- El daemon rechaza peticiones y WebSockets cuyo `Origin` no sea el propio sitio (una página web ajena no puede usar tu shell) y, sin token y en local, solo atiende al host `localhost`/`127.0.0.1`/`[::1]` (defensa contra *DNS rebinding*). Otros nombres de host se permiten con `KERN_ALLOWED_HOSTS=a.local,b.local`.
+- Tras 10 intentos fallidos de token en un minuto, esa IP queda bloqueada 5 minutos (el propio equipo nunca se bloquea). Los bloqueos y rechazos quedan en `~/.kern/audit.log`.
+- Todas las respuestas llevan `X-Content-Type-Options`, `X-Frame-Options: DENY` y `Referrer-Policy`, y las de `/api/*` no se guardan en caché.
+- Los layouts guardan su versión y los antiguos o dañados se reparan al abrirlos.
+

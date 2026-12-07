@@ -53,11 +53,11 @@ export function createGit(props: Record<string, any>, onChange: () => void, open
     </div>
     <div class="msg" style="display:none;padding:3px 8px;color:var(--danger);white-space:pre-wrap"></div>
     <div class="changes" style="display:flex;flex:1;min-height:0">
-      <div style="width:42%;display:flex;flex-direction:column;border-right:1px solid var(--border);min-width:0">
+      <div style="width:44%;min-width:210px;display:flex;flex-direction:column;border-right:1px solid var(--border)">
         <div class="files" style="flex:1;overflow:auto"></div>
         <div style="border-top:1px solid var(--border);padding:6px;display:flex;flex-direction:column;gap:4px">
           <textarea class="cmsg" rows="2" placeholder="Mensaje del commit" style="resize:vertical;background:var(--code-bg);color:inherit;border:1px solid var(--border);border-radius:4px;padding:3px 6px;font:inherit"></textarea>
-          <div style="display:flex;gap:6px;align-items:center"><button class="commit">Confirmar</button><label style="color:var(--dim)"><input type="checkbox" class="amend"> enmendar el último</label></div>
+          <div style="display:flex;gap:6px;align-items:center"><button class="commit">Confirmar</button><label style="color:var(--dim);white-space:nowrap"><input type="checkbox" class="amend"> enmendar</label></div>
         </div>
       </div>
       <div style="flex:1;min-width:0;display:flex;flex-direction:column">
@@ -99,7 +99,7 @@ export function createGit(props: Record<string, any>, onChange: () => void, open
       row.innerHTML = `<span style="color:var(--warn);width:12px">${esc(code)}</span><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(f.path)}">${esc(f.path)}</span>` +
         (kind === "conflict" ? btn("Mía", "ours", "Quedarme con mi versión") + btn("Suya", "theirs", "Quedarme con la otra versión") + btn("Resuelto", "done", "Marcar como resuelto (ya editado)") :
          kind === "staged" ? btn("−", "un", "Quitar de los preparados") :
-         btn("+", "st", "Preparar") + btn("Descartar", "dis", "Descartar los cambios de este archivo"));
+         btn("+", "st", "Preparar") + btn(icon("trash", 12), "dis", "Descartar los cambios de este archivo"));
       row.onclick = (e) => { if ((e.target as HTMLElement).closest("button")) return; sel = { path: f.path, staged: kind === "staged", untracked }; blameOn = false; refreshList(); showDiff(); };
       row.ondblclick = () => openAt?.(root.replace(/\/$/, "") + "/" + f.path, 1, 1);
       const on = (c: string, fn: () => Promise<unknown>) => row.querySelector(c)?.addEventListener("click", () => act(fn));
@@ -148,7 +148,7 @@ export function createGit(props: Record<string, any>, onChange: () => void, open
         bar.style.cssText = "display:flex;gap:6px;align-items:center;padding:2px 8px;background:var(--panel-2);color:var(--accent)";
         const title = h.split("\n")[0];
         bar.innerHTML = `<span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(title)}</span>` +
-          (sel!.untracked ? "" : sel!.staged ? btn("Quitar fragmento", "hun", "Quitar este fragmento de los preparados") : btn("Preparar fragmento", "hst", "Preparar solo este fragmento") + btn("Descartar fragmento", "hdis", "Descartar solo este fragmento"));
+          (sel!.untracked ? "" : sel!.staged ? btn("Quitar", "hun", "Quitar este fragmento de los preparados") : btn("Preparar", "hst", "Preparar solo este fragmento") + btn("Descartar", "hdis", "Descartar solo este fragmento"));
         const patch = head + h;
         bar.querySelector(".hun")?.addEventListener("click", () => act(() => api("patch", root, { patch, mode: "unstage" })));
         bar.querySelector(".hst")?.addEventListener("click", () => act(() => api("patch", root, { patch, mode: "stage" })));
