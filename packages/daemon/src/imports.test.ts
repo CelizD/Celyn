@@ -2,7 +2,7 @@ import { test, expect } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { relativeSpecs, resolveSpec, collectImports } from "./imports.js";
+import { relativeSpecs, resolveSpec, collectImports, packageName } from "./imports.js";
 
 function proj() {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), "kern-imp-"));
@@ -34,4 +34,35 @@ test("collectImports recorre la clausura sin repetir ni salirse a lo inexistente
   const r = await collectImports(path.join(d, "a.ts"));
   expect(r.map((f) => path.relative(d, f.path)).sort()).toEqual(["b.ts", "c.ts", "dyn.js", path.join("lib", "index.ts")].sort());
   expect(r.find((f) => f.path.endsWith("b.ts"))!.content).toContain("export const b");
+});
+
+test("packageName reconoce paquetes normales, con ámbito y descarta relativos y de Node", () => {
+  expect(packageName("react")).toBe("react");
+  expect(packageName("lodash/fp")).toBe("lodash");
+  expect(packageName("@scope/pkg/sub")).toBe("@scope/pkg");
+  expect(packageName("./x")).toBeNull();
+  expect(packageName("node:fs")).toBeNull();
+  expect(packageName("fs")).toBeNull();
+});
+
+test("collectImports incluye los tipos de paquetes (types, main→.d.ts y @types) y no su código", () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), "kern-types-"));
+  const w = (f: string, c: string) => { fs.mkdirSync(path.dirname(path.join(d, f)), { recursive: true }); fs.writeFileSync(path.join(d, f), c); };
+  w("a.ts", `import { hola } from "mi-lib";\nimport _ from "viejo";\nimport { Q } from "@sc/q";\n`);
+  w("node_modules/mi-lib/package.json", JSON.stringify({ name: "mi-lib", types: "dist/index.d.ts" }));
+  w("node_modules/mi-lib/dist/index.d.ts", `export * from "./util"; export declare function hola(): string;`);
+  w("node_modules/mi-lib/dist/util.d.ts", `export declare const u: number;`);
+  w("node_modules/mi-lib/dist/index.js", `module.exports = {}`);
+  w("node_modules/@types/viejo/package.json", JSON.stringify({ name: "@types/viejo" }));
+  w("node_modules/@types/viejo/index.d.ts", `declare const v: number; export default v;`);
+  w("node_modules/@sc/q/package.json", JSON.stringify({ name: "@sc/q", main: "lib/q.js" }));
+  w("node_modules/@sc/q/lib/q.d.ts", `export declare class Q {}`);
+  return collectImports(path.join(d, "a.ts")).then((r) => {
+    const rel = r.map((f) => path.relative(d, f.path).split(path.sep).join("/")).sort();
+    expect(rel).toEqual([
+      "node_modules/@sc/q/lib/q.d.ts", "node_modules/@sc/q/package.json",
+      "node_modules/@types/viejo/index.d.ts", "node_modules/@types/viejo/package.json",
+      "node_modules/mi-lib/dist/index.d.ts", "node_modules/mi-lib/dist/util.d.ts", "node_modules/mi-lib/package.json",
+    ]);
+  });
 });

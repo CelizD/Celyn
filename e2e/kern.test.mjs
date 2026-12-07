@@ -895,6 +895,30 @@ test("depurador de Node: punto de parada con el clic en la línea, variables, ev
   });
 });
 
+test("editor: F12 en un símbolo de un paquete de node_modules abre su archivo de tipos", async () => {
+  const dir = fs.mkdtempSync(os.tmpdir() + "/kern-pkg-");
+  fs.mkdirSync(dir + "/node_modules/mi-lib", { recursive: true });
+  fs.writeFileSync(dir + "/node_modules/mi-lib/package.json", JSON.stringify({ name: "mi-lib", types: "index.d.ts" }));
+  fs.writeFileSync(dir + "/node_modules/mi-lib/index.d.ts", "// tipos\n\nexport declare function saludar(n: string): string;\n");
+  fs.writeFileSync(dir + "/a.ts", 'import { saludar } from "mi-lib";\nsaludar("x");\n');
+  await withApp(async ({ page }) => {
+    await page.evaluate((p) => window.kern.newPanel("editor", { path: p }, "a.ts"), dir + "/a.ts");
+    await page.waitForSelector(".monaco-editor .view-line");
+    const line = page.locator(".view-line", { hasText: 'saludar("x")' }).first();
+    const deadline = Date.now() + 15000;
+    let opened = false;
+    while (Date.now() < deadline && !opened) {
+      await line.click({ position: { x: 14, y: 8 } });
+      await page.keyboard.press("F12");
+      opened = await page.waitForFunction(() => [...document.querySelectorAll(".panel .name")].some((e) => e.textContent === "index.d.ts"), null, { timeout: 2000 }).then(() => true, () => false);
+    }
+    assert.ok(opened, "se abre index.d.ts");
+    const pos = await page.evaluate(() => { const e = [...window.kern.panels.values()].find((p) => String(p.state.props.path).endsWith("index.d.ts")); return { line: e.state.props.line, path: e.state.props.path }; });
+    assert.equal(pos.line, 3);
+    assert.match(pos.path, /node_modules\/mi-lib\/index\.d\.ts$/);
+  });
+});
+
 for (const [name, file, code, ln] of [
   ["TypeScript", "app.ts", "function doble(n: number): number {\n  const r: number = n * 2;\n  return r;\n}\nconsole.log('listo', doble(21));\n", 3],
   ["Python", "app.py", "def doble(n):\n    r = n * 2\n    return r\n\nprint('listo', doble(21))\n", 3],

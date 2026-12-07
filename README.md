@@ -211,7 +211,7 @@ Todo se crea desde la paleta (`Ctrl+K`) o el menú lateral.
 - **Python** usa el módulo `bdb` de la biblioteca estándar: no hay que instalar nada, solo tener `python3` (`python` en Windows; se puede cambiar con `KERN_PYTHON`). Se puede pausar un programa que corre y poner puntos de parada con el programa en marcha.
 
 ## Editor
-- En archivos JS y TS, `F12` o `Ctrl`+clic sobre un símbolo importado abre su definición en otro panel de editor, en su línea. Kern carga los archivos que se importan con rutas relativas (hasta 60 archivos y 600 KB); los paquetes de `node_modules` no se leen.
+- En archivos JS y TS, `F12` o `Ctrl`+clic sobre un símbolo importado abre su definición en otro panel de editor, en su línea. Kern carga los archivos que se importan con rutas relativas (hasta 60 archivos y 600 KB) y los tipos (`.d.ts`) de los paquetes de `node_modules` que importas (`types`, `main` con su `.d.ts` o `@types/…`; hasta 25 paquetes). El código de los paquetes no se lee.
 
 ## Seguridad en red
 - El daemon rechaza peticiones y WebSockets cuyo `Origin` no sea el propio sitio (una página web ajena no puede usar tu shell) y, sin token y en local, solo atiende al host `localhost`/`127.0.0.1`/`[::1]` (defensa contra *DNS rebinding*). Otros nombres de host se permiten con `KERN_ALLOWED_HOSTS=a.local,b.local`.
