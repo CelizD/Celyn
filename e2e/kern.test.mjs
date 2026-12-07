@@ -893,3 +893,48 @@ test("depurador de Node: punto de parada con el clic en la línea, variables, ev
     assert.match(await p.locator(".con").innerText(), /listo 42/);
   });
 });
+
+test("revisión de PR: archivos, diff con comentarios, comentar una línea y aprobar", async () => {
+  const posts = [];
+  const fake = http.createServer((req, res) => {
+    let t = ""; req.on("data", (c) => (t += c));
+    req.on("end", () => {
+      const j = (o, code = 200) => { res.writeHead(code, { "content-type": "application/json" }); res.end(JSON.stringify(o)); };
+      if (req.method === "POST") { posts.push({ url: req.url, body: JSON.parse(t), auth: req.headers.authorization }); return j({ id: 1 }, 201); }
+      const u = req.url;
+      if (u === "/repos/o/r/pulls/7") return j({ title: "Arregla el login", body: "Detalle del cambio", user: { login: "ana" }, state: "open", head: { ref: "fix", sha: "abc123" }, base: { ref: "main" }, html_url: "http://x/pr/7" });
+      if (u.startsWith("/repos/o/r/pulls/7/files")) return j([{ filename: "src/a.ts", status: "modified", additions: 2, deletions: 1, patch: "@@ -1,3 +1,4 @@\n uno\n-dos\n+DOS\n+extra\n tres" }, { filename: "b.md", status: "added", additions: 1, deletions: 0, patch: "@@ -0,0 +1 @@\n+hola" }]);
+      if (u.startsWith("/repos/o/r/issues/7/comments")) return j([{ id: 1, user: { login: "bob" }, body: "gracias, lo miro", created_at: "2026-01-02T00:00:00Z" }]);
+      if (u.startsWith("/repos/o/r/pulls/7/comments")) return j([{ id: 2, user: { login: "cy" }, body: "¿y el caso vacío?", created_at: "2026-01-01T00:00:00Z", path: "src/a.ts", line: 3 }]);
+      j({}, 404);
+    });
+  });
+  await new Promise((r) => fake.listen(0, "127.0.0.1", r));
+  const s2 = await startDaemon({ port: 7793, env: { KERN_GITHUB_API: `http://127.0.0.1:${fake.address().port}`, GITHUB_TOKEN: "ghp-e2e" } });
+  try {
+    const app = await openApp(s2.url);
+    try {
+      const { page, answers } = app;
+      await page.evaluate(() => window.kern.newPanel("review", { provider: "github", repo: "o/r", number: 7 }, "pr"));
+      const p = page.locator(".panel", { has: page.locator(".ap") });
+      await p.locator(".f").nth(1).waitFor();
+      assert.match(await p.locator(".head").innerText(), /Arregla el login[\s\S]*ana[\s\S]*fix → main/);
+      await p.locator(".f[data-p='src/a.ts']").click();
+      await p.locator(".dl[data-line='3']").waitFor();
+      assert.match(await p.locator(".diff").innerText(), /¿y el caso vacío\?/, "el comentario en línea aparece bajo su línea");
+      assert.match(await p.locator(".conv").innerText(), /gracias, lo miro/);
+      // comentar la línea 2 (la línea añadida «DOS»)
+      answers.push("Mejor un nombre más claro");
+      await p.locator(".dl[data-line='2'] .add").click();
+      await page.waitForFunction(() => document.querySelectorAll(".panel").length > 0);
+      await new Promise((r) => setTimeout(r, 600));
+      assert.deepEqual(posts[0], { url: "/repos/o/r/pulls/7/comments", auth: "Bearer ghp-e2e", body: { body: "Mejor un nombre más claro", commit_id: "abc123", path: "src/a.ts", line: 2, side: "RIGHT" } });
+      // aprobar
+      answers.push("");
+      await p.locator(".ap").click();
+      await new Promise((r) => setTimeout(r, 600));
+      assert.deepEqual(posts[1].body, { event: "APPROVE" });
+      assert.equal(posts[1].url, "/repos/o/r/pulls/7/reviews");
+    } finally { await app.browser.close(); }
+  } finally { s2.stop(); fake.close(); }
+});

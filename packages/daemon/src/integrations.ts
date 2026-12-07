@@ -57,9 +57,9 @@ const exec = (cmd: string, args: string[], cwd?: string) =>
   new Promise<string>((res, rej) => execFile(cmd, args, { cwd, timeout: 8000 }, (e, o, er) => (e ? rej(new Error(er.trim() || e.message)) : res(o))));
 
 // ---------- GitHub ----------
-const GH = () => process.env.KERN_GITHUB_API ?? "https://api.github.com";
+export const GH = () => process.env.KERN_GITHUB_API ?? "https://api.github.com";
 
-async function githubToken() {
+export async function githubToken() {
   return process.env.GITHUB_TOKEN || (await secret("github_token")) || (await exec("gh", ["auth", "token"]).then((t) => t.trim()).catch(() => ""));
 }
 
@@ -145,7 +145,7 @@ export async function gitlabBase() {
   const u = process.env.KERN_GITLAB_API || (await secret("gitlab_url")) || "https://gitlab.com";
   return u.replace(/\/+$/, "").replace(/\/api\/v4$/, "");
 }
-async function gitlabToken() {
+export async function gitlabToken() {
   return process.env.GITLAB_TOKEN || (await secret("gitlab_token"));
 }
 

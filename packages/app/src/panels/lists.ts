@@ -28,12 +28,13 @@ interface ForgeCfg { api: string; placeholder: string; prLabel: string; slug: Re
 const GITHUB: ForgeCfg = { api: "/api/github", placeholder: "dueño/repo  o  carpeta del proyecto (~/mi-app)", prLabel: "Pull requests", slug: /^[\w.-]+\/[\w.-]+$/, settings: "configura uno desde la paleta: Conectar cuentas" };
 const GITLAB: ForgeCfg = { api: "/api/gitlab", placeholder: "grupo/proyecto  o  carpeta del proyecto (~/mi-app)", prLabel: "Merge requests", slug: /^[\w.-]+(\/[\w.-]+)+$/, settings: "conecta tu cuenta desde la paleta: Conectar cuentas" };
 
-export const createGithub = (props: Record<string, any>, onChange: () => void) => createForge(props, onChange, GITHUB);
-export const createGitlab = (props: Record<string, any>, onChange: () => void) => createForge(props, onChange, GITLAB);
+type OpenReview = (provider: "github" | "gitlab", repo: string, number: number, title: string) => void;
+export const createGithub = (props: Record<string, any>, onChange: () => void, openReview?: OpenReview) => createForge(props, onChange, GITHUB, "github", openReview);
+export const createGitlab = (props: Record<string, any>, onChange: () => void, openReview?: OpenReview) => createForge(props, onChange, GITLAB, "gitlab", openReview);
 
-function createForge(props: Record<string, any>, onChange: () => void, cfg: ForgeCfg): PanelContent {
+function createForge(props: Record<string, any>, onChange: () => void, cfg: ForgeCfg, provider: "github" | "gitlab", openReview?: OpenReview): PanelContent {
   const { el, q, input, save } = shell(cfg.placeholder, props, onChange, true, cfg.slug);
-  let text = "";
+  let text = "", lastRepo = "";
   const refresh = async () => {
     save();
     q("msg").textContent = "…";
@@ -42,15 +43,22 @@ function createForge(props: Record<string, any>, onChange: () => void, cfg: Forg
     const r = await fetch(`${cfg.api}?${qs}`);
     const j = await r.json();
     if (!r.ok) { q("msg").innerHTML = `<span style="color:var(--danger)">${icon("warn", 14)} ${esc(j.error)}</span>`; q("body").innerHTML = ""; return; }
+    lastRepo = j.repo;
     q("msg").textContent = `${j.repo}${j.authenticated ? "" : " · sin token (límite bajo; ${cfg.settings})"}`;
     const row = (html: string, url: string) => `<div ${link(url)} class="row" style="padding:5px 8px;border-bottom:1px solid var(--panel-2);cursor:pointer">${html}</div>`;
     q("body").innerHTML =
       `<div style="padding:6px 8px;color:var(--accent)">${cfg.prLabel} (${j.prs.length})</div>` +
-      (j.prs.map((p: any) => row(`${CI[p.ci] ?? CI.none} #${p.number} ${esc(p.title)}${p.draft ? " <i>(borrador)</i>" : ""} <span style="color:var(--dim)">· ${esc(p.author)}</span>`, p.url)).join("") || `<div style="padding:4px 8px;color:var(--dim)">Ninguno abierto</div>`) +
+      (j.prs.map((p: any) => `<div class="row pr" data-pr="${p.number}" data-title="${esc(p.title)}" title="Abrir la revisión" style="padding:5px 8px;border-bottom:1px solid var(--panel-2);cursor:pointer;display:flex;gap:6px;align-items:baseline"><span style="flex:1">${CI[p.ci] ?? CI.none} #${p.number} ${esc(p.title)}${p.draft ? " <i>(borrador)</i>" : ""} <span style="color:var(--dim)">· ${esc(p.author)}</span></span><a ${link(p.url)} title="Abrir en la web" aria-label="Abrir en la web" style="color:var(--dim)">${icon("link", 14)}</a></div>`).join("") || `<div style="padding:4px 8px;color:var(--dim)">Ninguno abierto</div>`) +
       `<div style="padding:10px 8px 6px;color:var(--accent)">Issues (${j.issues.length})</div>` +
       (j.issues.map((i: any) => row(`#${i.number} ${esc(i.title)} ${i.labels.map((l: string) => `<span style="background:var(--chip);border-radius:3px;padding:0 4px">${esc(l)}</span>`).join(" ")}`, i.url)).join("") || `<div style="padding:4px 8px;color:var(--dim)">Ninguno abierto</div>`);
     text = j.prs.map((p: any) => p.title).concat(j.issues.map((i: any) => i.title)).join("\n");
   };
+  el.addEventListener("click", (e) => {
+    const t = e.target as HTMLElement;
+    if (t.closest("[data-url]")) return;
+    const r = t.closest<HTMLElement>(".pr");
+    if (r && openReview && lastRepo) openReview(provider, lastRepo, Number(r.dataset.pr), r.dataset.title ?? "");
+  });
   q("rf").addEventListener("click", refresh);
   input!.addEventListener("keydown", (e) => { if (e.key === "Enter") refresh(); });
   const t = setInterval(() => { if (input!.value.trim()) refresh(); }, 60000);

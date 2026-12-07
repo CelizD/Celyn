@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { execFile } from "node:child_process";
 import * as gitops from "./gitops.js";
+import { reviewDetail, postComment, submitReview, withHeader } from "./reviews.js";
 import { startDebug, debugState, debugCommand, stopAllDebug } from "./debugger.js";
 import { runProblems, runTests, findTodos, runAudit, formatFile } from "./diagnostics.js";
 import { WebSocketServer, WebSocket } from "ws";
@@ -172,6 +173,24 @@ const server = http.createServer(async (req, res) => {
     }
     if (url.pathname === "/api/gitlab") {
       try { return send(200, await gitlabOverview({ repo: url.searchParams.get("repo") ?? "", cwd: url.searchParams.get("cwd") ?? "" })); } catch (e) { return send(400, { error: String((e as Error).message) }); }
+    }
+    if (url.pathname.startsWith("/api/review")) {
+      try {
+        if (url.pathname === "/api/review") {
+          const d = await reviewDetail(String(url.searchParams.get("provider") ?? ""), String(url.searchParams.get("repo") ?? ""), Number(url.searchParams.get("number")));
+          return send(200, { ...d, files: d.files.map((f) => ({ ...f, patch: withHeader(f) })) });
+        }
+        const b = await body(req);
+        if (url.pathname === "/api/review/comment" && req.method === "POST") {
+          audit("review.comment", { provider: b.provider, repo: b.repo, number: b.number, inline: !!b.path }, ip);
+          return send(200, await postComment(String(b.provider), String(b.repo), Number(b.number), String(b.body ?? ""), b.path ? { path: String(b.path), line: Number(b.line), sha: b.sha, baseSha: b.baseSha, startSha: b.startSha } : undefined));
+        }
+        if (url.pathname === "/api/review/submit" && req.method === "POST") {
+          audit("review.submit", { provider: b.provider, repo: b.repo, number: b.number, event: b.event }, ip);
+          return send(200, await submitReview(String(b.provider), String(b.repo), Number(b.number), String(b.event), String(b.body ?? "")));
+        }
+        return send(404, { error: "operación de revisión desconocida" });
+      } catch (e) { return send(400, { error: String((e as Error).message) }); }
     }
     if (url.pathname === "/api/connections") return send(200, await connections());
     if (url.pathname === "/api/linear") {

@@ -20,6 +20,7 @@ import { getKeyMode, setKeyMode } from "./keymode";
 import { createFiles } from "./panels/files";
 import { createStatus } from "./panels/status";
 import { createDebug } from "./panels/debug";
+import { createReview } from "./panels/review";
 import { createProblems, createTests, createTodos, createAudit } from "./panels/dev";
 import { createHistory } from "./panels/history";
 import { createSearch } from "./panels/search";
@@ -99,8 +100,8 @@ function addPanel(st: PanelState) {
     st.type === "terminal" ? createTerminalGroup(st.id, st.props, persist) :
     st.type === "notes" ? createNotes(st.props, persist) :
     pluginPanels.has(st.type) ? pluginPanels.get(st.type)!(st.props, { persist }) :
-    st.type === "github" ? createGithub(st.props, persist) :
-    st.type === "gitlab" ? createGitlab(st.props, persist) :
+    st.type === "github" ? createGithub(st.props, persist, openReview) :
+    st.type === "gitlab" ? createGitlab(st.props, persist, openReview) :
     st.type === "accounts" ? createAccounts(toast) :
     st.type === "linear" ? createLinear(st.props, persist) :
     st.type === "http" ? createHttp(st.props, persist) :
@@ -116,6 +117,7 @@ function addPanel(st: PanelState) {
     st.type === "logs" ? createLogs(st.props, persist, toast) :
     st.type === "env" ? createEnv(st.props, persist, toast) :
     st.type === "status" ? createStatus(st.props, persist) :
+    st.type === "review" ? createReview(st.props, persist, toast) :
     st.type === "debug" ? createDebug(st.props, persist, (path, line, column) => newPanel("editor", { path, line, column }, path.split(/[\\/]/).pop()), toast, st.id) :
     st.type === "problems" ? createProblems(st.props, persist, (path, line, column) => newPanel("editor", { path, line, column }, path.split(/[\\/]/).pop())) :
     st.type === "tests" ? createTests(st.props, persist) :
@@ -136,8 +138,13 @@ function addPanel(st: PanelState) {
   return p;
 }
 
+/** Abre la revisión de un PR o MR en un panel propio */
+function openReview(provider: "github" | "gitlab", repo: string, number: number, title: string) {
+  newPanel("review", { provider, repo, number }, `${provider === "github" ? "PR" : "MR"} #${number} ${title}`.slice(0, 48));
+}
+
 function newPanel(type: PanelType, props: Record<string, any> = {}, title?: string): Panel {
-  const w = ["terminal", "agent", "browser", "docker", "history", "search", "logs", "tests", "problems", "todos", "audit"].includes(type) ? 640 : ["git", "debug"].includes(type) ? 780 : type === "zone" ? 900 : 480, h = type === "terminal" || type === "agent" ? 440 : type === "zone" ? 600 : 360;
+  const w = ["terminal", "agent", "browser", "docker", "history", "search", "logs", "tests", "problems", "todos", "audit"].includes(type) ? 640 : ["git", "debug", "review"].includes(type) ? 780 : type === "zone" ? 900 : 480, h = type === "terminal" || type === "agent" ? 440 : type === "zone" ? 600 : 360;
   const c = canvas.toWorld(window.innerWidth / 2, window.innerHeight / 2);
   const off = panels.size * 24;
   const p = addPanel({ id: uid(), type, x: c.x - w / 2 + off, y: c.y - h / 2 + off, w, h, title: title ?? type, props });
