@@ -28,6 +28,7 @@ import { createBrowser } from "./panels/browser";
 import { createGithub, createGitlab, createLinear, createAccounts } from "./panels/lists";
 import { createAgent, lastAgents, pollAgents } from "./panels/agent";
 import { socket } from "./ws";
+import { showTour, maybeTour } from "./tour";
 import { clientId, uid, saveLayout, loadLayout, listLayouts, migrateLayout, type Layout, type PanelState, type PanelType } from "./state";
 
 // ---- plugin API ----
@@ -262,6 +263,7 @@ async function actions(q: string): Promise<Action[]> {
       persist();
       toast(v.trim() ? "Se aplicará a las terminales nuevas de este panel (cierra y vuelve a abrir la terminal para estrenarlo)" : "Variables de entorno quitadas");
     } },
+    { label: "Ver la visita guiada", run: () => showTour() },
     { label: "Nuevo panel de problemas (tsc, eslint…)", run: () => newPanel("problems", { cwd: "~" }, "problemas") },
     { label: "Nuevo panel de tests", run: () => newPanel("tests", { cwd: "~" }, "tests") },
     { label: "Nuevo panel de TODO y FIXME", run: () => newPanel("todos", { cwd: "~" }, "TODO") },
@@ -618,4 +620,5 @@ async function loadPlugins() {
   await loadPlugins();
   await switchLayout(currentLayout);
   (window as any).kern = { canvas, panels, newPanel, snapshot, migrateLayout };
+  if (panels.size === 0) maybeTour();
 })();

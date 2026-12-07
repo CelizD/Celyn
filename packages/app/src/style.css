@@ -147,3 +147,12 @@ button { display:inline-flex; align-items:center; justify-content:center; gap:5p
 #conn-banner { position:fixed; top:12px; left:50%; transform:translateX(-50%); z-index:200; max-width:min(92vw,640px);
   background:var(--panel); color:var(--text); border:1px solid var(--warn); border-radius:12px; padding:8px 14px; box-shadow:var(--shadow); font:13px var(--sans); }
 #conn-banner button { margin-left:8px; }
+
+/* ---------- Visita guiada ---------- */
+#tour { position:fixed; inset:0; z-index:300; background:rgba(0,0,0,.35); display:grid; place-items:center; padding:16px; }
+.tour-card { background:var(--panel); color:var(--text); border-radius:18px; box-shadow:var(--shadow); padding:22px 24px; width:min(440px,100%); }
+.tour-card h2 { font-family:var(--serif); margin:4px 0 8px; }
+.tour-card p { margin:0 0 16px; line-height:1.5; color:var(--dim); }
+.tour-step { font-size:12px; color:var(--dim); }
+.tour-actions { display:flex; gap:8px; align-items:center; }
+.tour-card button.primary { background:var(--accent); color:#fff; border-color:var(--accent); }

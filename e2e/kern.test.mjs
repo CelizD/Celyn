@@ -828,3 +828,19 @@ test("si el daemon se cae aparece el aviso de conexión y se recupera solo", asy
     } finally { await app.browser.close(); }
   } finally { s2.stop(); }
 });
+
+test("visita guiada: se abre desde la paleta, avanza con Intro y no vuelve a aparecer sola", async () => {
+  await withApp(async ({ page, act }) => {
+    assert.equal(await page.locator("#tour").count(), 0, "no aparece sola bajo automatización");
+    await act("Ver la visita guiada");
+    await page.waitForSelector("#tour");
+    assert.match(await page.locator("#tour .tour-step").innerText(), /Paso 1 de 3/);
+    await page.keyboard.press("Enter");
+    assert.match(await page.locator("#tour .tour-step").innerText(), /Paso 2 de 3/);
+    await page.locator("#tour .next").click();
+    assert.equal(await page.locator("#tour .next").innerText(), "Empezar");
+    await page.keyboard.press("Escape");
+    await page.waitForSelector("#tour", { state: "detached" });
+    assert.equal(await page.evaluate(() => localStorage.getItem("kern.tourDone")), "1");
+  });
+});
