@@ -36,6 +36,8 @@ export class PtyManager {
   create(id: string, cols = 80, rows = 24, cwd?: string, shell?: string, args: string[] = [], env: Record<string, string> = {}): Session {
     const existing = this.sessions.get(id);
     if (existing) return existing;
+    // "~" no lo expande el sistema al hacer chdir
+    if (cwd === "~" || cwd?.startsWith("~/") || cwd?.startsWith("~\\")) cwd = path.join(os.homedir(), cwd.slice(1));
     const sh = shell ?? process.env.SHELL ?? (os.platform() === "win32" ? "powershell.exe" : "bash");
     const proc = pty.spawn(sh, args, {
       name: "xterm-256color",

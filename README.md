@@ -125,7 +125,8 @@ Desde la paleta (`Ctrl+K`):
 
 ## Pruebas
 - `npm run check` — tipos, tests del daemon y compilación.
-- `npm run e2e` — 32 pruebas con navegador real que cubren terminal y recarga, paleta, layouts, zonas, snapshots, agentes, git, paneles de desarrollo, depurador, HTTP, SQL, historial, secretos, compartir en solo lectura, seguridad y reconexión.
+- `npm run e2e:desktop` — abre la app de escritorio real (Electron) y comprueba daemon, terminal, captura rápida, editor y que el daemon se apaga al cerrar. En Linux sin pantalla: `xvfb-run -a npm run e2e:desktop`.
+- `npm run e2e` — 36 pruebas con navegador real que cubren terminal y recarga, paleta, layouts, zonas, snapshots, agentes, git, paneles de desarrollo, depurador, HTTP, SQL, historial, secretos, compartir en solo lectura, seguridad y reconexión.
 - `npm test` — pruebas unitarias del daemon (git, diagnósticos, depurador, seguridad, historial, secretos…). Usan una carpeta temporal: nunca tocan `~/.kern`.
 - `npm run perf` — mide los fotogramas y la memoria con muchos paneles abiertos (`-- --panels=80 --terminals=40`).
 - GitHub Actions ejecuta todo esto en cada push (`.github/workflows/ci.yml`).
