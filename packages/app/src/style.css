@@ -1,0 +1,26 @@
+:root { --bg:#0b0c0f; --panel:#14161b; --border:#262932; --accent:#7c8cff; --text:#d7dae0; --dim:#7b8190; }
+* { box-sizing: border-box; }
+html, body { margin:0; height:100%; overflow:hidden; background:var(--bg); color:var(--text); font:13px -apple-system, "Inter", system-ui, sans-serif; }
+#viewport { position:absolute; inset:0; overflow:hidden; cursor:grab;
+  background-image: radial-gradient(#23262e 1px, transparent 1px); background-size: 24px 24px; }
+#viewport.panning { cursor:grabbing; }
+#world { position:absolute; left:0; top:0; transform-origin:0 0; }
+.panel { position:absolute; background:var(--panel); border:1px solid var(--border); border-radius:8px; display:flex; flex-direction:column; box-shadow:0 8px 30px #0008; }
+.panel.focused { border-color:var(--accent); }
+.panel-title { height:28px; flex:none; display:flex; align-items:center; gap:8px; padding:0 8px; background:#1a1d24; border-radius:7px 7px 0 0; cursor:move; user-select:none; color:var(--dim); }
+.panel-title .name { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.panel-title button { background:none; border:0; color:var(--dim); cursor:pointer; font-size:14px; }
+.panel-title button:hover { color:#ff6b6b; }
+.panel-body { flex:1; min-height:0; position:relative; overflow:hidden; }
+.resize { position:absolute; right:0; bottom:0; width:16px; height:16px; cursor:nwse-resize; }
+.resize::after { content:""; position:absolute; right:3px; bottom:3px; width:8px; height:8px; border-right:2px solid var(--dim); border-bottom:2px solid var(--dim); }
+.panel-body .xterm { height:100%; padding:4px; }
+.notes-area { width:100%; height:100%; background:transparent; border:0; color:var(--text); padding:10px; resize:none; font:13px/1.5 ui-monospace, monospace; outline:none; }
+#hud { position:fixed; left:12px; bottom:12px; background:#14161bcc; border:1px solid var(--border); border-radius:6px; padding:5px 10px; color:var(--dim); pointer-events:none; }
+kbd { background:#23262e; border-radius:3px; padding:1px 4px; }
+#palette { position:fixed; top:15%; left:50%; transform:translateX(-50%); width:520px; background:#171a21; border:1px solid var(--border); border-radius:10px; box-shadow:0 20px 60px #000a; z-index:100000; }
+#palette[hidden] { display:none; }
+#palette-input { width:100%; padding:14px; background:none; border:0; border-bottom:1px solid var(--border); color:var(--text); font-size:15px; outline:none; }
+#palette-list { list-style:none; margin:0; padding:4px; max-height:320px; overflow:auto; }
+#palette-list li { padding:8px 10px; border-radius:5px; cursor:pointer; }
+#palette-list li.sel { background:#252a38; }

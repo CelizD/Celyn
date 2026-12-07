@@ -1,0 +1,71 @@
+import type { Canvas } from "./canvas";
+import type { PanelState } from "./state";
+
+export interface PanelContent {
+  el: HTMLElement;
+  onResize?(): void;
+  focus?(): void;
+  dispose?(): void;
+  /** text used by unified search */
+  searchText?(): string;
+}
+
+export class Panel {
+  el = document.createElement("div");
+  titleEl = document.createElement("span");
+  body = document.createElement("div");
+  content!: PanelContent;
+  static z = 1;
+
+  constructor(public state: PanelState, private canvas: Canvas, private cb: { onChange(): void; onClose(p: Panel): void; onFocus(p: Panel): void }) {
+    this.el.className = "panel";
+    this.el.dataset.id = state.id;
+    const bar = document.createElement("div");
+    bar.className = "panel-title";
+    this.titleEl.className = "name";
+    this.titleEl.textContent = state.title;
+    const close = document.createElement("button");
+    close.textContent = "×";
+    close.onclick = () => cb.onClose(this);
+    bar.append(this.titleEl, close);
+    this.body.className = "panel-body";
+    const rz = document.createElement("div");
+    rz.className = "resize";
+    this.el.append(bar, this.body, rz);
+    this.layout();
+
+    this.el.addEventListener("pointerdown", () => this.focus(), true);
+    this.drag(bar, (dx, dy) => { state.x += dx; state.y += dy; this.layout(); });
+    this.drag(rz, (dx, dy) => { state.w = Math.max(240, state.w + dx); state.h = Math.max(120, state.h + dy); this.layout(); this.content?.onResize?.(); });
+  }
+
+  private drag(handle: HTMLElement, fn: (dx: number, dy: number) => void) {
+    handle.addEventListener("pointerdown", (e) => {
+      if ((e.target as HTMLElement).tagName === "BUTTON") return;
+      e.preventDefault(); e.stopPropagation();
+      this.focus();
+      handle.setPointerCapture(e.pointerId);
+      let lx = e.clientX, ly = e.clientY;
+      const move = (m: PointerEvent) => { fn((m.clientX - lx) / this.canvas.zoom, (m.clientY - ly) / this.canvas.zoom); lx = m.clientX; ly = m.clientY; };
+      const up = () => { handle.removeEventListener("pointermove", move); handle.removeEventListener("pointerup", up); this.cb.onChange(); };
+      handle.addEventListener("pointermove", move);
+      handle.addEventListener("pointerup", up);
+    });
+  }
+
+  layout() {
+    const s = this.state;
+    Object.assign(this.el.style, { left: s.x + "px", top: s.y + "px", width: s.w + "px", height: s.h + "px" });
+  }
+
+  setTitle(t: string) { this.state.title = t; this.titleEl.textContent = t; }
+
+  focus() {
+    document.querySelectorAll(".panel.focused").forEach((p) => p.classList.remove("focused"));
+    this.el.classList.add("focused");
+    this.el.style.zIndex = String(++Panel.z);
+    this.cb.onFocus(this);
+  }
+
+  mount(c: PanelContent) { this.content = c; this.body.append(c.el); }
+}

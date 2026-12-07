@@ -1,0 +1,29 @@
+export type PanelType = "terminal" | "notes" | "editor";
+
+export interface PanelState {
+  id: string;
+  type: PanelType;
+  x: number; y: number; w: number; h: number;
+  title: string;
+  props: Record<string, any>;
+}
+
+export interface Layout {
+  panels: PanelState[];
+  view: { x: number; y: number; zoom: number };
+}
+
+export const uid = () => Math.random().toString(36).slice(2, 10);
+
+export async function saveLayout(name: string, l: Layout) {
+  await fetch(`/api/layout/${encodeURIComponent(name)}`, {
+    method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(l),
+  });
+}
+export async function loadLayout(name: string): Promise<Layout | null> {
+  const r = await fetch(`/api/layout/${encodeURIComponent(name)}`);
+  return r.ok ? r.json() : null;
+}
+export async function listLayouts(): Promise<string[]> {
+  return (await fetch("/api/layouts")).json();
+}
