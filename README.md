@@ -207,8 +207,8 @@ Todo se crea desde la paleta (`Ctrl+K`) o el menú lateral.
 
 ## Depurador
 - Panel **Depurador**: escribe la carpeta y el script y pulsa Depurar. Admite Node (`.js`, `.mjs`, `.cjs`), TypeScript (`.ts`, `.mts`, `.cts`) y Python (`.py`). Puntos de parada con clic en el número de línea, pila, variables, evaluar expresiones y pasos (continuar, sobre, entrar, salir).
-- **TypeScript** se ejecuta con el soporte nativo de Node 22.6 o superior, que quita los tipos sin cambiar las líneas, así que los puntos de parada caen donde los ves. Solo sirve la sintaxis que se puede borrar sin más: no `enum`, `namespace` ni propiedades en parámetros de constructor; los imports relativos llevan la extensión (`./util.ts`).
-- **Python** usa el módulo `bdb` de la biblioteca estándar: no hay que instalar nada, solo tener `python3` (`python` en Windows; se puede cambiar con `KERN_PYTHON`). Python no permite pausar un programa que ya corre (usa puntos de parada) y los puntos de parada que añadas mientras corre se aplican en la siguiente pausa.
+- **TypeScript** se ejecuta con el soporte nativo de Node 22.7 o superior (con `enum` y `namespace` incluidos). Node reescribe esas partes, así que Kern traduce las líneas con el source map y los puntos de parada y la pila muestran las líneas de tu `.ts`. Los imports relativos llevan la extensión (`./util.ts`). Con Node 22.6 solo funciona la sintaxis que se puede borrar sin más.
+- **Python** usa el módulo `bdb` de la biblioteca estándar: no hay que instalar nada, solo tener `python3` (`python` en Windows; se puede cambiar con `KERN_PYTHON`). Se puede pausar un programa que corre y poner puntos de parada con el programa en marcha.
 
 ## Editor
 - En archivos JS y TS, `F12` o `Ctrl`+clic sobre un símbolo importado abre su definición en otro panel de editor, en su línea. Kern carga los archivos que se importan con rutas relativas (hasta 60 archivos y 600 KB); los paquetes de `node_modules` no se leen.

@@ -70,6 +70,29 @@ describe("depurador", () => {
     expect(debugState("ts1").output.join("\n")).toContain("mul 42");
   }, 30000);
 
+  it("depura TypeScript con enum y namespace: las líneas siguen siendo las del .ts", async () => {
+    fs.writeFileSync(path.join(dir, "en.ts"), [
+      "enum Color { Rojo, Verde }",
+      "namespace N { export const k = 2 }",
+      "function f(c: Color): number {",
+      "  const r = c + N.k;", // 4
+      "  return r;",          // 5
+      "}",
+      "console.log('v', f(Color.Verde));",
+      "",
+    ].join("\n"));
+    let st = await startDebug("ts2", "en.ts", dir, [], [{ file: "en.ts", line: 5 }]);
+    expect(st.status, JSON.stringify(st.output)).toBe("paused");
+    st = (await debugCommand("ts2", "continue")) as any;
+    expect(st.frames[0]).toMatchObject({ fn: "f", line: 5 });
+    expect(st.scopes.find((x) => x.name === "Local")!.vars).toEqual(expect.arrayContaining([{ name: "r", value: "3", type: "number" }]));
+    st = (await debugCommand("ts2", "stepOut")) as any;
+    expect(st.frames[0].line).toBe(7);
+    st = (await debugCommand("ts2", "continue", { wait: 8000 })) as any;
+    expect(st.status).toBe("exited");
+    expect(debugState("ts2").output.join("\n")).toContain("v 3");
+  }, 30000);
+
   const hasPython = (() => { try { return spawnSync(process.platform === "win32" ? "python" : "python3", ["--version"]).status === 0; } catch { return false; } })();
   it.skipIf(!hasPython)("depura Python: parada, pila, variables, evaluar, pasos y salida", async () => {
     fs.writeFileSync(path.join(dir, "app.py"), [
@@ -108,5 +131,33 @@ describe("depurador", () => {
     expect(st.status).toBe("exited");
     expect(st.exitCode).toBe(1);
     expect(debugState("py2").output.join("\n")).toMatch(/ValueError: boom/);
+  }, 30000);
+
+  it.skipIf(!hasPython)("Python: pausa un programa que corre y aplica puntos de parada puestos en caliente", async () => {
+    fs.writeFileSync(path.join(dir, "bucle.py"), [
+      "import time",
+      "n = 0",
+      "while n < 4000:",
+      "    n += 1",       // 4
+      "    time.sleep(0.01)",
+      "print('fin', n)",
+      "",
+    ].join("\n"));
+    let st = await startDebug("py3", "bucle.py", dir);
+    expect(st.status).toBe("paused");
+    st = (await debugCommand("py3", "continue", { wait: 300 })) as any;
+    expect(st.status).toBe("running");
+    st = (await debugCommand("py3", "pause")) as any;
+    expect(st.status).toBe("paused");
+    expect(path.basename(st.frames[0].file)).toBe("bucle.py");
+    // punto de parada puesto con el programa corriendo
+    await debugCommand("py3", "continue");
+    await debugCommand("py3", "breakpoints", { file: "bucle.py", lines: [4] });
+    const end = Date.now() + 8000;
+    while (debugState("py3").status !== "paused" && Date.now() < end) await new Promise((r) => setTimeout(r, 50));
+    st = debugState("py3");
+    expect(st.status).toBe("paused");
+    expect(st.frames[0].line).toBe(4);
+    await debugCommand("py3", "stop");
   }, 30000);
 });

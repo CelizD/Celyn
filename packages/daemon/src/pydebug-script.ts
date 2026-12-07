@@ -1,7 +1,7 @@
 // Puente de depuración para Python: usa el módulo bdb de la biblioteca estándar (sin instalar nada)
 // y habla con el daemon por un socket local con una línea de JSON por mensaje.
 export const PY_DEBUG_SCRIPT = String.raw`
-import bdb, json, os, socket, sys, traceback
+import bdb, json, os, queue, socket, sys, threading, traceback
 
 port = int(sys.argv[1]); script = sys.argv[2]; sys.argv = [script] + sys.argv[3:]
 sock = socket.create_connection(("127.0.0.1", port))
@@ -25,11 +25,37 @@ def vars_of(d):
         out.append({"name": k, "value": short(v), "type": type(v).__name__})
     return out
 
+cmds = queue.Queue()
+paused = threading.Event()
+
+def reader():
+    # Lee al daemon en un hilo aparte para atender órdenes aunque el programa esté corriendo
+    for line in rd:
+        m = json.loads(line)
+        if not paused.is_set() and m["cmd"] in ("breaks", "pause"):
+            apply_live(m)
+        else:
+            cmds.put(m)
+    cmds.put({"cmd": "stop"})
+
+def apply_breaks(m):
+    dbg.clear_all_breaks()
+    for fl, lines in m["files"].items():
+        for ln in lines: dbg.set_break(dbg.canonic(fl), int(ln))
+
+def apply_live(m):
+    if m["cmd"] == "breaks": apply_breaks(m)
+    elif m["cmd"] == "pause": dbg.set_step()  # se detiene en la siguiente línea que ejecute el hilo principal
+
 class Dbg(bdb.Bdb):
     def __init__(self):
         super().__init__(skip=["bdb", "importlib*", "threading", "runpy", "codecs", "encodings*"])
         self.frames = []
         self.first = True
+
+    def set_continue(self):
+        # como bdb, pero sin apagar el rastreo cuando no hay puntos de parada: así se puede pausar o añadir uno con el programa corriendo
+        self._set_stopinfo(self.botframe, None, -1)
 
     def user_call(self, frame, arg):
         pass
@@ -62,20 +88,19 @@ class Dbg(bdb.Bdb):
         pass
 
     def wait_cmd(self):
+        paused.set()
         while True:
-            line = rd.readline()
-            if not line:
-                self.set_quit(); return
-            m = json.loads(line)
+            m = cmds.get()
             c = m["cmd"]
+            if c in ("continue", "next", "step", "out"): paused.clear()
             if c == "continue": self.set_continue(); return
             if c == "next": self.set_next(self.frames[0]); return
             if c == "step": self.set_step(); return
             if c == "out": self.set_return(self.frames[0]); return
             if c == "breaks":
-                self.clear_all_breaks()
-                for fl, lines in m["files"].items():
-                    for ln in lines: self.set_break(self.canonic(fl), int(ln))
+                apply_breaks(m)
+            elif c == "pause":
+                pass
             elif c == "eval":
                 try:
                     fr = self.frames[int(m.get("frame", 0))]
@@ -87,6 +112,7 @@ class Dbg(bdb.Bdb):
                 self.set_quit(); return
 
 dbg = Dbg()
+threading.Thread(target=reader, daemon=True).start()
 code = 0
 try:
     sys.path.insert(0, os.path.dirname(script))
