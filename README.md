@@ -82,3 +82,13 @@ npm run desktop     # compila la interfaz, instala Electron la 1.ª vez y abre l
 - **Macros** (paleta): "Macro: grabar…" → haz tus acciones de paleta (incluidas las respuestas a sus diálogos) → "Macro: detener". Se ejecutan con "Macro: ejecutar <nombre>". Se guardan en `~/.kern/macros.json`. Solo graban acciones de la paleta, no teclas ni clics sueltos.
 - **Agentes en Windows**: usan PowerShell (`$KERN_PROMPT` se traduce a `$env:KERN_PROMPT`); ya no hace falta bash.
 - `Ctrl+K` y los atajos `Ctrl+Shift+…` funcionan también con una terminal o el editor enfocados.
+
+## Instalador
+```bash
+npm run dist            # genera el instalador de tu sistema en desktop/release/
+npm run dist -- --dir   # solo la carpeta de la app, sin instalador (para probar)
+```
+- En Windows produce `Kern-Setup-<versión>.exe` (NSIS). La app instalada **no necesita Node ni la carpeta del proyecto**: lleva la interfaz y el daemon dentro y lo ejecuta con el runtime de Electron.
+- Sin instalar nada en tu máquina: en GitHub → pestaña **Actions → Instalador → Run workflow**; al terminar, descarga el artefacto `Kern-Windows`. Al subir un tag `v*` también lo adjunta a la release.
+- El instalador no está firmado: Windows SmartScreen mostrará un aviso ("Más información → Ejecutar de todas formas").
+- Los datos (layouts, memoria, auditoría…) siguen en `~/.kern`.
