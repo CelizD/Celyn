@@ -20,7 +20,7 @@ import { listSessions, searchHistory, exportSession, clearHistory, purgeHistory 
 import { getSettings, updateSettings } from "./settings.js";
 import { makeStreamRedactor } from "./redact.js";
 import { secretNames, setSecret, secretsProtection, dbConnectionNames, dbConnectionUrl, githubOverview, gitlabOverview, connections, linearIssues, notify } from "./integrations.js";
-import { TOKEN, HOST, authed, setCookie, audit, readAudit, AUDIT_FILE, APP_DIST, serveStatic, listPlugins, servePlugin, PLUGINS_DIR } from "./security.js";
+import { TOKEN, HOST, authed, setCookie, sameOrigin, hostAllowed, blocked, recordFail, SECURITY_HEADERS, audit, readAudit, AUDIT_FILE, APP_DIST, serveStatic, listPlugins, servePlugin, PLUGINS_DIR } from "./security.js";
 
 const PORT = Number(process.env.KERN_PORT ?? 7777);
 const manager = new PtyManager();
@@ -51,6 +51,13 @@ const server = http.createServer(async (req, res) => {
     res.end(JSON.stringify(data));
   };
   const ip = req.socket.remoteAddress ?? "";
+  for (const [k, v] of Object.entries(SECURITY_HEADERS)) res.setHeader(k, v);
+  if (url.pathname.startsWith("/api/")) res.setHeader("cache-control", "no-store");
+  if (!hostAllowed(req) || !sameOrigin(req)) {
+    audit("origin.blocked", { path: url.pathname, origin: String(req.headers.origin ?? ""), host: String(req.headers.host ?? "") }, ip);
+    res.writeHead(403, { "content-type": "text/plain; charset=utf-8" });
+    return void res.end("Kern: petición de otro origen rechazada.");
+  }
   try {
     // enlaces de solo lectura: la página y sus recursos estáticos son públicos; lo sensible (el ws) exige el token del enlace
     const shareMatch = req.method === "GET" && url.pathname.match(/^\/s\/([\w-]+)$/);
@@ -60,7 +67,12 @@ const server = http.createServer(async (req, res) => {
       if (await serveStatic("/share.html", res)) return;
     }
     const publicAsset = req.method === "GET" && (url.pathname.startsWith("/assets/") || url.pathname === "/favicon.svg");
+    if (!publicAsset && blocked(ip)) {
+      res.writeHead(429, { "content-type": "text/plain; charset=utf-8", "retry-after": "300" });
+      return void res.end("Kern: demasiados intentos fallidos. Espera unos minutos.");
+    }
     if (!publicAsset && !authed(req, url)) {
+      recordFail(ip);
       audit("auth.fail", { path: url.pathname }, ip);
       res.writeHead(401, { "content-type": "text/plain; charset=utf-8" });
       return void res.end("Kern: token requerido. Abre la URL con ?token=...");
@@ -327,8 +339,11 @@ const wss = new WebSocketServer({
   verifyClient: (info: { req: http.IncomingMessage }) => {
     const u = new URL(info.req.url ?? "/", "http://x");
     if (u.searchParams.get("share")) return !!getShare(u.searchParams.get("share")!);
+    const ip = info.req.socket.remoteAddress ?? "";
+    if (!hostAllowed(info.req) || !sameOrigin(info.req)) { audit("origin.blocked", { path: "/ws", origin: String(info.req.headers.origin ?? "") }, ip); return false; }
+    if (blocked(ip)) return false;
     const ok = authed(info.req, u);
-    if (!ok) audit("auth.fail", { path: "/ws" }, info.req.socket.remoteAddress ?? "");
+    if (!ok) { recordFail(ip); audit("auth.fail", { path: "/ws" }, ip); }
     return ok;
   },
 });

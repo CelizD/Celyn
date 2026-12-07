@@ -1,0 +1,46 @@
+import { describe, it, expect, beforeEach } from "vitest";
+import type http from "node:http";
+import { sameOrigin, hostAllowed, blocked, recordFail, resetFails, AUTH_LIMIT } from "./security.js";
+
+const req = (headers: Record<string, string>) => ({ headers }) as unknown as http.IncomingMessage;
+
+describe("seguridad web", () => {
+  beforeEach(() => resetFails());
+
+  it("acepta peticiones sin Origin y del mismo sitio; rechaza otros orígenes", () => {
+    expect(sameOrigin(req({ host: "localhost:7777" }))).toBe(true);
+    expect(sameOrigin(req({ host: "localhost:7777", origin: "http://localhost:7777" }))).toBe(true);
+    expect(sameOrigin(req({ host: "localhost:7777", origin: "https://evil.example" }))).toBe(false);
+    expect(sameOrigin(req({ host: "localhost:7777", origin: "http://localhost:8888" }))).toBe(false);
+    expect(sameOrigin(req({ host: "localhost:7777", origin: "null" }))).toBe(false);
+  });
+
+  it("sin token y en local solo atiende a localhost (DNS rebinding)", () => {
+    expect(hostAllowed(req({ host: "localhost:7777" }))).toBe(true);
+    expect(hostAllowed(req({ host: "127.0.0.1:7777" }))).toBe(true);
+    expect(hostAllowed(req({ host: "[::1]:7777" }))).toBe(true);
+    expect(hostAllowed(req({ host: "rebind.evil.example:7777" }))).toBe(false);
+    expect(hostAllowed(req({}))).toBe(false);
+  });
+
+  it("bloquea una IP tras demasiados fallos y la libera pasado el castigo; el localhost nunca se bloquea", () => {
+    const t0 = 1_000_000;
+    for (let i = 0; i < AUTH_LIMIT.max - 1; i++) recordFail("203.0.113.9", t0 + i);
+    expect(blocked("203.0.113.9", t0 + 100)).toBe(false);
+    recordFail("203.0.113.9", t0 + 200);
+    expect(blocked("203.0.113.9", t0 + 300)).toBe(true);
+    expect(blocked("203.0.113.9", t0 + AUTH_LIMIT.lockMs + 1000)).toBe(false);
+    expect(blocked("198.51.100.1", t0)).toBe(false);
+    for (let i = 0; i < 50; i++) recordFail("127.0.0.1", t0);
+    for (let i = 0; i < 50; i++) recordFail("::ffff:127.0.0.1", t0);
+    expect(blocked("127.0.0.1", t0)).toBe(false);
+    expect(blocked("::ffff:127.0.0.1", t0)).toBe(false);
+  });
+
+  it("los fallos antiguos no se acumulan", () => {
+    const t0 = 5_000_000;
+    for (let i = 0; i < AUTH_LIMIT.max - 1; i++) recordFail("203.0.113.7", t0);
+    recordFail("203.0.113.7", t0 + AUTH_LIMIT.windowMs + 10);
+    expect(blocked("203.0.113.7", t0 + AUTH_LIMIT.windowMs + 20)).toBe(false);
+  });
+});

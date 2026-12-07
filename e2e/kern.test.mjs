@@ -844,3 +844,28 @@ test("visita guiada: se abre desde la paleta, avanza con Intro y no vuelve a apa
     assert.equal(await page.evaluate(() => localStorage.getItem("kern.tourDone")), "1");
   });
 });
+
+test("seguridad: una página ajena no puede usar el daemon (Origin y Host) y las respuestas llevan cabeceras de protección", async () => {
+  const u = new URL(d.url);
+  const raw = (method, path, headers = {}, body) => new Promise((resolve, reject) => {
+    const r = http.request({ host: u.hostname, port: u.port, method, path, headers }, (res) => { let t = ""; res.on("data", (c) => (t += c)); res.on("end", () => resolve({ status: res.statusCode, headers: res.headers, text: t })); });
+    r.on("error", reject); r.end(body);
+  });
+  const payload = JSON.stringify({ cwd: "~", command: "echo hola" });
+  const ok = await raw("POST", "/api/run", { host: `${u.hostname}:${u.port}`, "content-type": "application/json" }, payload);
+  assert.equal(ok.status, 200);
+  assert.equal(ok.headers["x-content-type-options"], "nosniff");
+  assert.equal(ok.headers["x-frame-options"], "DENY");
+  assert.equal(ok.headers["cache-control"], "no-store");
+  const evil = await raw("POST", "/api/run", { host: `${u.hostname}:${u.port}`, origin: "https://evil.example", "content-type": "text/plain" }, payload);
+  assert.equal(evil.status, 403);
+  assert.doesNotMatch(evil.text, /hola/);
+  const rebind = await raw("POST", "/api/run", { host: "rebind.evil.example", "content-type": "application/json" }, payload);
+  assert.equal(rebind.status, 403);
+  // el WebSocket de otro origen también se rechaza
+  const wsStatus = await new Promise((resolve) => {
+    const r = http.request({ host: u.hostname, port: u.port, path: "/ws", headers: { connection: "Upgrade", upgrade: "websocket", "sec-websocket-version": "13", "sec-websocket-key": "dGhlIHNhbXBsZSBub25jZQ==", origin: "https://evil.example" } });
+    r.on("response", (res) => resolve(res.statusCode)); r.on("upgrade", () => resolve(101)); r.on("error", () => resolve(0)); r.end();
+  });
+  assert.notEqual(wsStatus, 101);
+});

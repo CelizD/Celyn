@@ -24,6 +24,49 @@ export function authed(req: http.IncomingMessage, url: URL): boolean {
   return [bearer, cookieToken(req), url.searchParams.get("token") ?? ""].some((t) => t && eq(t, TOKEN));
 }
 
+// ---------- defensa contra páginas web ajenas y fuerza bruta ----------
+const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]", "::1"]);
+const extraHosts = new Set((process.env.KERN_ALLOWED_HOSTS ?? "").split(",").map((h) => h.trim().toLowerCase()).filter(Boolean));
+const hostName = (h: string) => h.toLowerCase().replace(/:\d+$/, "");
+
+/** Si la petición trae Origin (navegadores en POST, PUT, DELETE y WebSocket), debe ser el mismo sitio.
+ *  Impide que cualquier página que visites use el daemon de tu máquina. */
+export function sameOrigin(req: http.IncomingMessage): boolean {
+  const origin = req.headers.origin;
+  if (!origin) return true;
+  try { return new URL(String(origin)).host.toLowerCase() === String(req.headers.host ?? "").toLowerCase(); } catch { return false; }
+}
+
+/** Sin token y en local, solo se atiende a localhost (evita el «DNS rebinding»). Con token o abierto a la red manda el token. */
+export function hostAllowed(req: http.IncomingMessage): boolean {
+  if (TOKEN || !LOOPBACK.has(HOST.toLowerCase())) return true;
+  const h = hostName(String(req.headers.host ?? ""));
+  return LOOPBACK.has(h) || extraHosts.has(h);
+}
+
+const fails = new Map<string, { n: number; first: number; until: number }>();
+export const AUTH_LIMIT = { max: 10, windowMs: 60_000, lockMs: 5 * 60_000 };
+/** true si esta IP está bloqueada por demasiados intentos fallidos */
+export function blocked(ip: string, now = Date.now()): boolean { if (isLoopbackIp(ip)) return false; const f = fails.get(ip); return !!f && f.until > now; }
+const isLoopbackIp = (ip: string) => /^(::1|(::ffff:)?127\.\d+\.\d+\.\d+)$/.test(ip);
+export function recordFail(ip: string, now = Date.now()): void {
+  if (isLoopbackIp(ip)) return; // evita bloquearte a ti mismo desde esta máquina
+  let f = fails.get(ip);
+  if (!f || now - f.first > AUTH_LIMIT.windowMs) f = { n: 0, first: now, until: 0 };
+  f.n++;
+  if (f.n >= AUTH_LIMIT.max) f.until = now + AUTH_LIMIT.lockMs;
+  fails.set(ip, f);
+  if (fails.size > 5000) for (const [k, v] of fails) if (v.until < now && now - v.first > AUTH_LIMIT.windowMs) fails.delete(k);
+}
+export const resetFails = () => fails.clear();
+
+export const SECURITY_HEADERS: Record<string, string> = {
+  "x-content-type-options": "nosniff",
+  "referrer-policy": "no-referrer",
+  "x-frame-options": "DENY",
+  "cross-origin-opener-policy": "same-origin",
+};
+
 export const setCookie = (res: http.ServerResponse) =>
   res.setHeader("set-cookie", `kern=${TOKEN}; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000`);
 
