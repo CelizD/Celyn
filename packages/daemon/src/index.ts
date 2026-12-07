@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { execFile } from "node:child_process";
 import * as gitops from "./gitops.js";
+import { runProblems, runTests, findTodos, runAudit, formatFile } from "./diagnostics.js";
 import { WebSocketServer, WebSocket } from "ws";
 import { PtyManager } from "./pty.js";
 import { saveLayout, loadLayout, listLayouts, KERN_HOME } from "./layouts.js";
@@ -190,6 +191,29 @@ const server = http.createServer(async (req, res) => {
     }
     if (url.pathname === "/api/logs/read") {
       try { return send(200, await readLog(url.searchParams.get("path") ?? "", Number(url.searchParams.get("offset") ?? -1))); }
+      catch (e) { return send(400, { error: String((e as Error).message) }); }
+    }
+    if (url.pathname === "/api/problems" && req.method === "POST") {
+      try { const b = await body(req); audit("problems", { cwd: b.cwd }, ip); return send(200, await runProblems(String(b.cwd ?? "~"))); }
+      catch (e) { return send(400, { error: String((e as Error).message) }); }
+    }
+    if (url.pathname === "/api/tests" && req.method === "POST") {
+      try {
+        const b = await body(req);
+        audit("tests", { cwd: b.cwd, coverage: !!b.coverage, only: Array.isArray(b.only) ? b.only.length : 0 }, ip);
+        return send(200, await runTests(String(b.cwd ?? "~"), { coverage: !!b.coverage, only: Array.isArray(b.only) ? b.only.map(String) : undefined }));
+      } catch (e) { return send(400, { error: String((e as Error).message) }); }
+    }
+    if (url.pathname === "/api/todos") {
+      try { return send(200, await findTodos(url.searchParams.get("cwd") ?? "~")); }
+      catch (e) { return send(400, { error: String((e as Error).message) }); }
+    }
+    if (url.pathname === "/api/audit-deps" && req.method === "POST") {
+      try { const b = await body(req); audit("audit-deps", { cwd: b.cwd }, ip); return send(200, await runAudit(String(b.cwd ?? "~"))); }
+      catch (e) { return send(400, { error: String((e as Error).message) }); }
+    }
+    if (url.pathname === "/api/format" && req.method === "POST") {
+      try { const b = await body(req); return send(200, await formatFile(resolveFile(String(b.path ?? "")))); }
       catch (e) { return send(400, { error: String((e as Error).message) }); }
     }
     if (url.pathname === "/api/project/detect") return send(200, { checks: await detectChecks(url.searchParams.get("cwd") ?? "~") });

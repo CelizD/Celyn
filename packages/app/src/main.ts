@@ -19,6 +19,7 @@ import { withIcon } from "./icons";
 import { getKeyMode, setKeyMode } from "./keymode";
 import { createFiles } from "./panels/files";
 import { createStatus } from "./panels/status";
+import { createProblems, createTests, createTodos, createAudit } from "./panels/dev";
 import { createHistory } from "./panels/history";
 import { createSearch } from "./panels/search";
 import { createLogs } from "./panels/logs";
@@ -113,6 +114,10 @@ function addPanel(st: PanelState) {
     st.type === "logs" ? createLogs(st.props, persist) :
     st.type === "env" ? createEnv(st.props, persist, toast) :
     st.type === "status" ? createStatus(st.props, persist) :
+    st.type === "problems" ? createProblems(st.props, persist, (path, line, column) => newPanel("editor", { path, line, column }, path.split(/[\\/]/).pop())) :
+    st.type === "tests" ? createTests(st.props, persist) :
+    st.type === "todos" ? createTodos(st.props, persist, (path, line, column) => newPanel("editor", { path, line, column }, path.split(/[\\/]/).pop())) :
+    st.type === "audit" ? createAudit(st.props, persist) :
     st.type === "history" ? createHistory(st.props, persist, {
       label: (id) => panels.get(id.replace(/-t\d+$/, ""))?.state.title,
       goTo: (id) => { const t = panels.get(id.replace(/-t\d+$/, "")); if (!t) return false; canvas.centerOn(t.state.x, t.state.y, t.state.w, t.state.h); t.focus(); return true; },
@@ -247,6 +252,11 @@ async function actions(q: string): Promise<Action[]> {
     { label: "Nuevo cliente SQL (SQLite, Postgres, MySQL)", run: () => newPanel("sql", {}, "sql") },
     { label: "Nuevo árbol de archivos", run: () => newPanel("files", { root: "~" }, "archivos") },
     { label: "Nuevo estado del proyecto", run: () => newPanel("status", { cwd: "~" }, "estado") },
+    { label: `Formatear al guardar (Prettier): ${localStorage.getItem("kern.formatOnSave") === "0" ? "desactivado, pulsa para activar" : "activado, pulsa para desactivar"}`, run: () => { const off = localStorage.getItem("kern.formatOnSave") === "0"; localStorage.setItem("kern.formatOnSave", off ? "1" : "0"); toast(off ? "Se formateará al guardar si el proyecto tiene Prettier" : "Formato al guardar desactivado"); } },
+    { label: "Nuevo panel de problemas (tsc, eslint…)", run: () => newPanel("problems", { cwd: "~" }, "problemas") },
+    { label: "Nuevo panel de tests", run: () => newPanel("tests", { cwd: "~" }, "tests") },
+    { label: "Nuevo panel de TODO y FIXME", run: () => newPanel("todos", { cwd: "~" }, "TODO") },
+    { label: "Nuevo panel de auditoría de dependencias", run: () => newPanel("audit", { cwd: "~" }, "dependencias") },
     { label: "Nuevo buscar y reemplazar en el proyecto", run: () => newPanel("search", { cwd: "~" }, "buscar") },
     { label: "Nuevo editor de variables de entorno (.env)", run: () => newPanel("env", { dir: "~" }, "env") },
     { label: "Nuevo panel de logs (seguir archivo o contenedor)", run: () => newPanel("logs", {}, "logs") },

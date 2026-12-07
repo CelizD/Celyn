@@ -2,6 +2,7 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { execSync } from "node:child_process";
+import os from "node:os";
 import http from "node:http";
 import { startDaemon, openApp, tempRepo, waitTerm, termText } from "./helpers.mjs";
 
@@ -675,5 +676,59 @@ test("git completo: preparar por archivo y por fragmento, commit, vista lado a l
     await g.locator(".newbr").click();
     await page.waitForFunction(() => document.querySelector(".panel .branches")?.value === "feature/e2e");
     assert.equal(execSync("git rev-parse --abbrev-ref HEAD", { cwd: dir }).toString().trim(), "feature/e2e");
+  });
+});
+
+test("paneles de desarrollo: problemas, tests con repetir fallidos, TODO y formateo al guardar", async () => {
+  const dir = fs.mkdtempSync(`${os.tmpdir()}/kern-dev-`);
+  const bin = `${dir}/node_modules/.bin`;
+  fs.mkdirSync(bin, { recursive: true }); fs.mkdirSync(`${dir}/src`);
+  const fake = (name, body) => { fs.writeFileSync(`${bin}/${name}`, `#!/bin/sh\n${body}\n`); fs.chmodSync(`${bin}/${name}`, 0o755); };
+  fake("tsc", `echo "src/a.ts(3,7): error TS2322: tipo incorrecto"\necho "src/a.ts(9,1): warning TS6133: variable sin usar"\nexit 2`);
+  const res = (names) => JSON.stringify({ testResults: [{ name: "/x/m.test.ts", status: "failed", assertionResults: names }] });
+  fake("vitest", `case "$*" in *"-t"*) echo '${res([{ fullName: "resta", status: "passed" }])}' ;; *) echo '${res([{ fullName: "suma", status: "passed", duration: 2 }, { fullName: "resta", status: "failed", failureMessages: ["expected 1 to be 2"] }])}'; exit 1 ;; esac`);
+  fake("prettier", `sed 's/ *$//; s/;;*$/;/' "$1" | tr -s ' '`);
+  fs.writeFileSync(`${dir}/package.json`, JSON.stringify({ devDependencies: { vitest: "2" } }));
+  fs.writeFileSync(`${dir}/tsconfig.json`, "{}");
+  fs.writeFileSync(`${dir}/src/a.ts`, "const a = 1;\n// TODO: pendiente de revisar\n// FIXME(dani) roto\n");
+  await withApp(async ({ page }) => {
+    const open = (t, n) => page.evaluate(([t, n]) => window.kern.newPanel(t, { cwd: "~" }, n), [t, n]);
+    // problemas
+    await open("problems", "problemas");
+    const p = page.locator(".panel", { has: page.locator(".drow, .warn") }).last();
+    const panel = (sel) => page.locator(".panel", { has: page.locator(sel) });
+    await panel("input.warn").locator(".cwd").fill(dir);
+    await panel("input.warn").locator(".run").click();
+    await page.waitForFunction(() => document.body.innerText.includes("tipo incorrecto"));
+    assert.match(await panel("input.warn").locator(".st").innerText(), /1 error, 1 aviso/);
+    await panel("input.warn").locator(".drow").first().click();
+    await page.waitForFunction(() => [...document.querySelectorAll(".panel .name")].some((e) => e.textContent === "a.ts"));
+    // tests
+    await open("tests", "tests");
+    const t = panel("input.cov");
+    await t.locator(".cwd").fill(dir); await t.locator(".run").click();
+    await t.locator(".drow[data-s='fail']").waitFor();
+    assert.match(await t.locator(".st").innerText(), /1 correctos, 1 fallidos/);
+    await t.locator(".rerun").click();
+    await t.locator(".drow[data-s='pass']").nth(1).waitFor();
+    assert.match(await t.locator(".st").innerText(), /2 correctos, 0 fallidos/);
+    // TODO
+    await open("todos", "TODO");
+    const td = panel("select.kind");
+    await td.locator(".cwd").fill(dir); await td.locator(".cwd").press("Enter");
+    await td.locator(".drow").nth(1).waitFor();
+    assert.match(await td.locator(".res").innerText(), /pendiente de revisar[\s\S]*roto \(dani\)/);
+    await td.locator(".kind").selectOption("FIXME");
+    assert.equal(await td.locator(".drow").count(), 1);
+    // formateo al guardar: el editor sustituye el texto por el de Prettier
+    fs.writeFileSync(`${dir}/src/b.ts`, "const   b  =  2;;\n");
+    await page.evaluate((f) => window.kern.newPanel("editor", { path: f }, "b.ts"), `${dir}/src/b.ts`);
+    await page.waitForSelector(".monaco-editor .view-line");
+    await page.waitForFunction(() => document.querySelector(".monaco-editor")?.textContent?.includes("const"));
+    await page.locator(".monaco-editor").last().click();
+    await page.keyboard.press("Control+s");
+    await page.waitForFunction(() => [...document.querySelectorAll(".monaco-editor .view-lines")].some((v) => /const b = 2;$/.test(v.textContent.replace(/\s+/g, " ").trim())), null, { timeout: 8000 })
+      .catch(async (e) => { throw new Error(e.message + " | disco=" + JSON.stringify(fs.readFileSync(`${dir}/src/b.ts`, "utf8")) + " | editores=" + JSON.stringify(await page.evaluate(() => [...document.querySelectorAll(".monaco-editor .view-lines")].map((v) => v.textContent)))); });
+    assert.equal(fs.readFileSync(`${dir}/src/b.ts`, "utf8"), "const b = 2;\n");
   });
 });
