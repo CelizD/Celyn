@@ -811,3 +811,20 @@ test("layouts antiguos o dañados se migran sin romper la app", async () => {
     assert.deepEqual(await page.evaluate(() => window.kern.migrateLayout("basura")), { version: 2, panels: [], links: [], view: { x: 0, y: 0, zoom: 1 } });
   });
 });
+
+test("si el daemon se cae aparece el aviso de conexión y se recupera solo", async () => {
+  const port = 7791;
+  let s2 = await startDaemon({ port });
+  try {
+    const app = await openApp(s2.url);
+    try {
+      await app.page.evaluate(() => window.kern.newPanel("notes", {}, "n"));
+      s2.stop();
+      await app.page.waitForSelector("#conn-banner", { timeout: 15000 });
+      assert.match(await app.page.locator("#conn-banner").innerText(), /Sin conexión con el daemon/);
+      s2 = await startDaemon({ port });
+      await app.page.waitForSelector("#conn-banner", { state: "detached", timeout: 30000 });
+      await app.page.waitForFunction(() => /recuperada/.test(document.querySelector("#toasts")?.textContent ?? ""));
+    } finally { await app.browser.close(); }
+  } finally { s2.stop(); }
+});

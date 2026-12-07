@@ -142,3 +142,8 @@ button { display:inline-flex; align-items:center; justify-content:center; gap:5p
 .dot.idle { background:transparent; box-shadow:inset 0 0 0 1.5px var(--dim); } .dot.off { background:var(--dot); box-shadow:inset 0 0 0 1px var(--dim); }
 .dot.run { background:transparent; box-shadow:inset 0 0 0 2px var(--accent); animation:kern-pulse 1s ease-in-out infinite; }
 @keyframes kern-pulse { 50% { opacity:.35; } }
+
+/* ---------- Aviso de conexión perdida ---------- */
+#conn-banner { position:fixed; top:12px; left:50%; transform:translateX(-50%); z-index:200; max-width:min(92vw,640px);
+  background:var(--panel); color:var(--text); border:1px solid var(--warn); border-radius:12px; padding:8px 14px; box-shadow:var(--shadow); font:13px var(--sans); }
+#conn-banner button { margin-left:8px; }

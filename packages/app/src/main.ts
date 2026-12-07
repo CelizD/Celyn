@@ -426,6 +426,7 @@ function toast(text: string) {
   toasts.append(t);
   setTimeout(() => t.remove(), 6000);
 }
+socket.onStatus((up) => { if (up) toast("Conexión con el daemon recuperada"); });
 async function applyTemplate(t: Template) {
   const dir = prompt(`Carpeta del proyecto para «${t.name}»`, localStorage.getItem("kern.tplDir") ?? "~/");
   if (!dir) return;
