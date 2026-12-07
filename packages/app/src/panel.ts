@@ -5,7 +5,8 @@ export interface PanelContent {
   el: HTMLElement;
   onResize?(): void;
   focus?(): void;
-  dispose?(): void;
+  /** permanent=true: el panel se cierra de verdad (se mata la sesión); false: solo se desconecta (cambio de layout) */
+  dispose?(permanent?: boolean): void;
   /** called when a collaborator changes this panel's props */
   update?(props: Record<string, any>): void;
   /** text used by unified search */

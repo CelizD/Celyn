@@ -63,7 +63,7 @@ function addPanel(st: PanelState) {
     onMove: (pp, dx, dy) => { if (pp.state.type === "zone") dragMembers.forEach((m) => { m.state.x += dx; m.state.y += dy; m.layout(); }); },
     onCollapse: syncCollapsed,
     onFocus: (pp) => pp.content?.focus?.(),
-    onClose: (pp) => { pp.content?.dispose?.(); pp.el.remove(); panels.delete(pp.state.id); persist(); },
+    onClose: (pp) => { pp.content?.dispose?.(true); pp.el.remove(); panels.delete(pp.state.id); persist(); },
   });
   const c =
     st.type === "terminal" ? createTerminal(st.id, st.props.cwd) :
@@ -76,7 +76,7 @@ function addPanel(st: PanelState) {
       const t = newPanel("terminal", {}, `docker: ${cname}`);
       setTimeout(() => socketSend({ type: "input", id: t.state.id, data: `docker exec -it ${cid} sh\r` }), 800);
     }) :
-    st.type === "agent" ? createAgent(st.props, (t) => { p.setTitle(t); }, () => { p.content?.dispose?.(); p.el.remove(); panels.delete(st.id); persist(); }) :
+    st.type === "agent" ? createAgent(st.props, (t) => { p.setTitle(t); }, () => { p.content?.dispose?.(true); p.el.remove(); panels.delete(st.id); persist(); }) :
     st.type === "git" ? createGit(st.props, persist) :
     st.type === "zone" ? createZone() :
     st.type === "editor" ? createEditor(st.props, persist, (t) => { p.setTitle(t); persist(); }) :
@@ -183,7 +183,19 @@ async function actions(q: string): Promise<Action[]> {
     { label: "Zoom para ver todo", run: () => canvas.fit([...panels.values()].map((p) => p.state)) },
     { label: "Zoom 100%", run: () => canvas.zoomAt(window.innerWidth / 2, window.innerHeight / 2, 1) },
   ];
-  for (const n of await listLayouts()) base.push({ label: `Cargar layout: ${n}`, run: () => switchLayout(n) });
+  const all = await listLayouts();
+  for (const n of all.filter((x) => !x.startsWith("snap-"))) base.push({ label: `Cargar layout: ${n}`, run: () => switchLayout(n) });
+  base.push({ label: "Guardar snapshot del layout…", hint: "copia con nombre; no cambia de layout", run: async () => { const n = prompt("Nombre del snapshot (ej. review, debug)"); if (n) { await saveLayout("snap-" + n, snapshot()); toast(`Snapshot "${n}" guardado`); } } });
+  for (const n of all.filter((x) => x.startsWith("snap-"))) base.push({ label: `Snapshot: ${n.slice(5)}`, hint: "aplica sin cerrar terminales", run: async () => { const l = await loadLayout(n); if (l) { mergeLayout(l); canvas.set(l.view.x, l.view.y, l.view.zoom); persist(); } } });
+  // macros
+  const macros = await loadMacros();
+  base.push(recording
+    ? { label: `Macro: detener grabación (${recording.steps.length} pasos)`, run: stopRecording }
+    : { label: "Macro: grabar…", hint: "graba las acciones de la paleta", run: startRecording });
+  for (const n of Object.keys(macros)) {
+    base.push({ label: `Macro: ejecutar ${n}`, hint: `${macros[n].length} pasos`, run: () => runMacro(n, macros[n]) });
+    base.push({ label: `Macro: borrar ${n}`, run: async () => { delete macros[n]; await saveMacros(macros); toast(`Macro "${n}" borrada`); } });
+  }
   for (const p of panels.values()) base.push({ label: `Ir a: ${p.state.title}`, hint: p.state.type, run: () => { canvas.centerOn(p.state.x, p.state.y, p.state.w, p.state.h); p.focus(); } });
   if (!q) return base;
   const res = base.filter((a) => fuzzy(q, a.label));
@@ -235,9 +247,8 @@ function editBindings() {
 window.addEventListener("keydown", (e) => {
   if (!(e.ctrlKey || e.metaKey) || !e.shiftKey) return;
   const act = Object.keys(keys).find((a) => keys[a].toLowerCase() === e.key.toLowerCase());
-  if (act && commands[act]) { e.preventDefault(); commands[act](); }
-  if (e.key === "Escape") return;
-});
+  if (act && commands[act]) { e.preventDefault(); e.stopPropagation(); commands[act](); }
+}, true);
 window.addEventListener("keydown", (e) => { if (e.key === "Escape" && document.body.classList.contains("focus-mode")) toggleFocus(); });
 
 // ---- toasts + commands from the CLI / hooks ----
@@ -287,7 +298,48 @@ window.kernDesktop?.onQuickCapture(() => {
 });
 
 const minimap = new Minimap(canvas, panels);
-new Palette(actions);
+// ---- macros: graban acciones de la paleta (y las respuestas a sus diálogos) ----
+interface Step { label: string; answers: (string | null)[] }
+type Macros = Record<string, Step[]>;
+let recording: { name: string; steps: Step[] } | null = null;
+const loadMacros = async (): Promise<Macros> => (await fetch("/api/macros")).json();
+const saveMacros = (m: Macros) => fetch("/api/macros", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(m) });
+const realPrompt = window.prompt.bind(window);
+let replayAnswers: (string | null)[] | null = null;
+window.prompt = (msg?: string, def?: string) => {
+  if (replayAnswers) return replayAnswers.shift() ?? null;
+  const r = realPrompt(msg, def);
+  if (recording && recording.steps.length) recording.steps[recording.steps.length - 1].answers.push(r);
+  return r;
+};
+function startRecording() {
+  const n = realPrompt("Nombre de la macro");
+  if (!n) return;
+  recording = { name: n, steps: [] };
+  toast(`Grabando macro "${n}"… (paleta → "Macro: detener grabación")`);
+}
+async function stopRecording() {
+  if (!recording) return;
+  const macros = await loadMacros();
+  macros[recording.name] = recording.steps;
+  await saveMacros(macros);
+  toast(`Macro "${recording.name}" guardada (${recording.steps.length} pasos)`);
+  recording = null;
+}
+async function runMacro(name: string, steps: Step[]) {
+  toast(`Ejecutando macro "${name}"…`);
+  for (const s of steps) {
+    const a = (await actions("")).find((x) => x.label === s.label);
+    if (!a) { toast(`Macro "${name}": no encuentro la acción "${s.label}"`); return; }
+    replayAnswers = [...s.answers];
+    try { await a.run(); } finally { replayAnswers = null; }
+    await new Promise((r) => setTimeout(r, 250));
+  }
+}
+
+new Palette(actions, (a) => {
+  if (recording && !a.label.startsWith("Macro:")) recording.steps.push({ label: a.label, answers: [] });
+});
 
 async function loadPlugins() {
   const api = {

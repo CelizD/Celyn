@@ -6,7 +6,7 @@ export class Palette {
   list = document.getElementById("palette-list")!;
   items: Action[] = [];
   sel = 0;
-  constructor(private source: (q: string) => Action[] | Promise<Action[]>) {
+  constructor(private source: (q: string) => Action[] | Promise<Action[]>, private onRun: (a: Action) => void = () => {}) {
     this.input.addEventListener("input", () => this.refresh());
     this.input.addEventListener("keydown", (e) => {
       if (e.key === "Escape") this.close();
@@ -15,8 +15,8 @@ export class Palette {
       else if (e.key === "Enter") { this.run(this.items[this.sel]); }
     });
     window.addEventListener("keydown", (e) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); this.el.hidden ? this.open() : this.close(); }
-    });
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); e.stopPropagation(); this.el.hidden ? this.open() : this.close(); }
+    }, true); // captura: xterm/Monaco no deben tragarse el atajo
   }
   open() { this.el.hidden = false; this.input.value = ""; this.input.focus(); this.refresh(); }
   close() { this.el.hidden = true; }
@@ -31,7 +31,7 @@ export class Palette {
       this.list.append(li);
     });
   }
-  async run(a?: Action) { if (!a) return; this.close(); await a.run(); }
+  async run(a?: Action) { if (!a) return; this.close(); this.onRun(a); await a.run(); }
 }
 
 export function fuzzy(q: string, s: string) {

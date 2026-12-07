@@ -1,4 +1,5 @@
 import type { PanelContent } from "../panel";
+import { Terminal } from "@xterm/xterm";
 import { createTerminal } from "./terminal";
 
 export interface AgentRow { id: string; name: string; role: string; repo: string; branch: string; worktree: string; status: "working" | "waiting" | "idle" | "done" }
@@ -45,24 +46,70 @@ export function createAgent(props: Record<string, any>, setTitle: (t: string) =>
   el.innerHTML = `
     <div class="ag-bar" style="display:flex;gap:6px;align-items:center;padding:4px 8px;border-bottom:1px solid #262932;font-size:12px">
       <span class="ag-status" style="flex:1;color:#7b8190"></span>
-      <button data-v="term">Terminal</button><button data-v="diff">Diff</button><button data-a="commit">Commit</button><button data-a="remove">Eliminar</button>
+      <button data-v="term">Terminal</button><button data-v="diff">Diff</button><button data-v="replay">Replay</button><button data-a="commit">Commit</button><button data-a="remove">Eliminar</button>
     </div>
     <div class="ag-term" style="flex:1;min-height:0"></div>
+    <div class="ag-replay" style="flex:1;min-height:0;display:none;flex-direction:column">
+      <div style="display:flex;gap:8px;align-items:center;padding:4px 8px;font-size:12px;border-bottom:1px solid #262932">
+        <button class="rp-play">▶</button><input class="rp-seek" type="range" min="0" max="0" value="0" style="flex:1"><span class="rp-time" style="color:#7b8190;min-width:90px"></span>
+        <select class="rp-speed"><option value="1">1×</option><option value="4" selected>4×</option><option value="16">16×</option></select>
+      </div>
+      <div class="rp-term" style="flex:1;min-height:0"></div>
+    </div>
     <div class="ag-diff" style="flex:1;min-height:0;overflow:auto;display:none;font:12px ui-monospace,monospace;padding:6px"></div>`;
   const term = createTerminal(id, props.worktree);
   el.querySelector(".ag-term")!.append(term.el);
   const diffEl = el.querySelector<HTMLElement>(".ag-diff")!;
   const termEl = el.querySelector<HTMLElement>(".ag-term")!;
   const statusEl = el.querySelector<HTMLElement>(".ag-status")!;
-  let view: "term" | "diff" = "term";
+  let view: "term" | "diff" | "replay" = "term";
   let diffText = "";
 
-  const show = (v: "term" | "diff") => {
+  const replayEl = el.querySelector<HTMLElement>(".ag-replay")!;
+  const show = (v: "term" | "diff" | "replay") => {
     view = v;
     termEl.style.display = v === "term" ? "" : "none";
     diffEl.style.display = v === "diff" ? "" : "none";
-    if (v === "diff") loadDiff(); else term.onResize?.();
+    replayEl.style.display = v === "replay" ? "flex" : "none";
+    if (v !== "replay") stopReplay();
+    if (v === "diff") loadDiff(); else if (v === "replay") loadReplay(); else term.onResize?.();
   };
+
+  // ---- replay: reconstruye la terminal del agente hasta cualquier instante ----
+  let events: { t: number; d: string }[] = [];
+  let rterm: Terminal | undefined;
+  let pos = 0, playing: number | undefined;
+  const seek = el.querySelector<HTMLInputElement>(".rp-seek")!;
+  const playBtn = el.querySelector<HTMLButtonElement>(".rp-play")!;
+  const timeEl = el.querySelector<HTMLElement>(".rp-time")!;
+  const speedEl = el.querySelector<HTMLSelectElement>(".rp-speed")!;
+  const fmt = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}`;
+  const renderTo = (n: number) => {
+    if (!rterm) return;
+    if (n < pos) { rterm.reset(); pos = 0; }
+    rterm.write(events.slice(pos, n).map((e) => e.d).join(""));
+    pos = n;
+    seek.value = String(n);
+    timeEl.textContent = `${fmt(events[Math.max(0, n - 1)]?.t ?? 0)} / ${fmt(events[events.length - 1]?.t ?? 0)}`;
+  };
+  const stopReplay = () => { if (playing) clearTimeout(playing); playing = undefined; playBtn.textContent = "▶"; };
+  const step = () => {
+    if (pos >= events.length) return stopReplay();
+    renderTo(pos + 1);
+    const gap = Math.min(1000, (events[pos]?.t ?? 0) - (events[pos - 1]?.t ?? 0));
+    playing = window.setTimeout(step, Math.max(5, gap / Number(speedEl.value)));
+  };
+  const loadReplay = async () => {
+    const r = await (await fetch(`/api/agent/${id}/replay`)).json();
+    events = r.events ?? [];
+    const host = el.querySelector<HTMLElement>(".rp-term")!;
+    if (!rterm) { rterm = new Terminal({ fontSize: 13, theme: { background: "#14161b" }, disableStdin: true, convertEol: false }); rterm.open(host); }
+    rterm.reset(); pos = 0;
+    seek.max = String(events.length);
+    renderTo(events.length);
+  };
+  playBtn.onclick = () => { if (playing) return stopReplay(); if (pos >= events.length) { rterm?.reset(); pos = 0; } playBtn.textContent = "⏸"; step(); };
+  seek.oninput = () => { stopReplay(); renderTo(Number(seek.value)); };
 
   const loadDiff = async () => {
     const r = await fetch(`/api/agent/${id}/diff`);
@@ -123,7 +170,7 @@ export function createAgent(props: Record<string, any>, setTitle: (t: string) =>
     el,
     onResize: () => term.onResize?.(),
     focus: () => term.focus?.(),
-    dispose: () => { unsub(); term.dispose?.(); },
+    dispose: (permanent) => { unsub(); stopReplay(); rterm?.dispose(); term.dispose?.(permanent); },
     searchText: () => diffText + "\n" + (term.searchText?.() ?? ""),
   };
 }

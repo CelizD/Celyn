@@ -5,7 +5,7 @@ import path from "node:path";
 import { execFile } from "node:child_process";
 import { WebSocketServer, WebSocket } from "ws";
 import { PtyManager } from "./pty.js";
-import { saveLayout, loadLayout, listLayouts } from "./layouts.js";
+import { saveLayout, loadLayout, listLayouts, KERN_HOME } from "./layouts.js";
 import { AgentManager, ROLES, MEMORY_FILE, run } from "./agents.js";
 import { httpRequest, dockerPs, dockerLogs, dockerAction, sqlQuery, loadHooks, HOOKS_FILE } from "./tools.js";
 import YAML from "yaml";
@@ -76,11 +76,12 @@ const server = http.createServer(async (req, res) => {
       try { return send(200, await agents.create(await body(req))); }
       catch (e) { return send(400, { error: String((e as Error).message) }); }
     }
-    const am = url.pathname.match(/^\/api\/agent\/([^/]+)\/(diff|hunk|commit|remove)$/);
+    const am = url.pathname.match(/^\/api\/agent\/([^/]+)\/(diff|hunk|commit|remove|replay)$/);
     if (am) {
       try {
         const [, aid, op] = am;
         if (op === "diff") return send(200, { diff: await agents.diff(aid) });
+        if (op === "replay") return send(200, { events: await agents.replay(aid) });
         const b = await body(req);
         if (op === "hunk") { await agents.hunk(aid, b.action, b.patch, b.file, !!b.isNew); return send(200, { ok: true }); }
         if (op === "commit") { await agents.commit(aid, b.message); return send(200, { ok: true }); }
@@ -99,6 +100,11 @@ const server = http.createServer(async (req, res) => {
         if (url.pathname === "/api/docker/logs") return send(200, { logs: await dockerLogs(url.searchParams.get("id") ?? "", 300) });
         if (url.pathname === "/api/docker/action") { const b = await body(req); await dockerAction(b.id, b.action); return send(200, { ok: true }); }
       } catch (e) { return send(400, { error: String((e as Error).message) }); }
+    }
+    if (url.pathname === "/api/macros") {
+      const f = path.join(KERN_HOME, "macros.json");
+      if (req.method === "PUT") { await fs.mkdir(KERN_HOME, { recursive: true }); await fs.writeFile(f, JSON.stringify(await body(req), null, 2)); return send(200, { ok: true }); }
+      return send(200, JSON.parse(await fs.readFile(f, "utf8").catch(() => "{}")));
     }
     if (url.pathname === "/api/hooks") {
       if (req.method === "PUT") { await fs.writeFile(HOOKS_FILE, JSON.stringify(await body(req), null, 2)); return send(200, { ok: true }); }

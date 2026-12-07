@@ -32,7 +32,7 @@ export function createTerminal(id: string, cwd?: string): PanelContent {
     el,
     onResize() { try { fit.fit(); } catch {} },
     focus() { term.focus(); },
-    dispose() { socket.send({ type: "kill", id }); socket.unsubscribe(id); term.dispose(); },
+    dispose(permanent?: boolean) { if (permanent) socket.send({ type: "kill", id }); socket.unsubscribe(id); term.dispose(); },
     searchText() { return ser.serialize().replace(/\x1b\[[0-9;?]*[A-Za-z]/g, ""); },
   };
 }

@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import fs from "node:fs/promises";
+import { createWriteStream, type WriteStream } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { KERN_HOME } from "./layouts.js";
@@ -29,6 +30,16 @@ export const ROLES: Record<string, string> = {
 
 export const MEMORY_FILE = path.join(KERN_HOME, "memory.md");
 const REGISTRY = path.join(KERN_HOME, "agents.json");
+export const REPLAYS = path.join(KERN_HOME, "replays");
+
+/** Shell + args to run an agent command. On Windows uses PowerShell and maps $KERN_X -> $env:KERN_X. */
+export function shellFor(command: string, platform = process.platform): { shell: string; args: string[] } {
+  if (platform === "win32") {
+    const cmd = command.replace(/\$(?!env:)(KERN_[A-Z_]+)/g, "$$env:$1");
+    return { shell: "powershell.exe", args: ["-NoProfile", "-Command", cmd] };
+  }
+  return { shell: "bash", args: ["-lc", command] };
+}
 
 export function run(cwd: string, cmd: string, args: string[], input?: string): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -86,12 +97,19 @@ export class AgentManager {
   }
 
   start(info: AgentInfo) {
-    const s = this.ptys.create(info.id, 120, 30, info.worktree, "bash", ["-lc", info.command], { KERN_PROMPT: info.prompt, KERN_MEMORY: MEMORY_FILE, KERN_AGENT_ID: info.id });
+    const { shell, args } = shellFor(info.command);
+    const s = this.ptys.create(info.id, 120, 30, info.worktree, shell, args, { KERN_PROMPT: info.prompt, KERN_MEMORY: MEMORY_FILE, KERN_AGENT_ID: info.id });
     const live: Live = { lastOutput: Date.now(), tail: "", exited: false };
     this.live.set(info.id, live);
+    // grabación para replay: una línea JSON por evento {t: ms desde el inicio, d: datos}
+    fs.mkdir(REPLAYS, { recursive: true }).catch(() => {});
+    const rec: WriteStream = createWriteStream(path.join(REPLAYS, info.id + ".jsonl"), { flags: "a" });
+    const t0 = Date.now();
     s.listeners.add((ev) => {
-      if (ev.type === "output") { live.lastOutput = Date.now(); live.tail = (live.tail + ev.data).slice(-400); }
-      else live.exited = true;
+      if (ev.type === "output") {
+        live.lastOutput = Date.now(); live.tail = (live.tail + ev.data).slice(-400);
+        rec.write(JSON.stringify({ t: Date.now() - t0, d: ev.data }) + "\n");
+      } else { live.exited = true; rec.end(); }
     });
   }
 
@@ -137,6 +155,14 @@ export class AgentManager {
   async commit(id: string, message: string) {
     const a = this.get(id);
     return git(a.worktree, ["commit", "-m", message || `kern: ${a.name}`]);
+  }
+
+  async replay(id: string) {
+    this.get(id);
+    try {
+      const raw = await fs.readFile(path.join(REPLAYS, id + ".jsonl"), "utf8");
+      return raw.split("\n").filter(Boolean).map((l) => JSON.parse(l) as { t: number; d: string }).slice(-20000);
+    } catch { return []; }
   }
 
   async remove(id: string) {

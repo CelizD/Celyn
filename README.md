@@ -74,3 +74,11 @@ npm run desktop     # compila la interfaz, instala Electron la 1.ª vez y abre l
 - **Quick capture**: `Ctrl+Alt+Space` (cámbialo con `KERN_QUICK_KEY`) trae Kern al frente y crea una nota lista para escribir, esté donde esté el foco.
 - Una sola instancia: abrir Kern otra vez enfoca la ventana existente.
 - Requiere Node instalado. Aún no hay instalador empaquetado (`.exe`); es la versión de desarrollo.
+
+## Pendientes cerrados
+- **Cambiar de layout ya no mata las terminales**: solo cerrar un panel (×) termina su sesión. Al volver a un layout, las terminales se re-adjuntan con su historial.
+- **Snapshots** (paleta): "Guardar snapshot del layout…" guarda una copia con nombre sin cambiar de layout; "Snapshot: <nombre>" la aplica (crea, mueve y quita paneles sin matar sesiones).
+- **Replay de agentes**: cada agente graba su salida con tiempos en `~/.kern/replays/`. En su panel, botón **Replay**: barra para rebobinar a cualquier instante, play/pausa y velocidad 1×/4×/16×.
+- **Macros** (paleta): "Macro: grabar…" → haz tus acciones de paleta (incluidas las respuestas a sus diálogos) → "Macro: detener". Se ejecutan con "Macro: ejecutar <nombre>". Se guardan en `~/.kern/macros.json`. Solo graban acciones de la paleta, no teclas ni clics sueltos.
+- **Agentes en Windows**: usan PowerShell (`$KERN_PROMPT` se traduce a `$env:KERN_PROMPT`); ya no hace falta bash.
+- `Ctrl+K` y los atajos `Ctrl+Shift+…` funcionan también con una terminal o el editor enfocados.
