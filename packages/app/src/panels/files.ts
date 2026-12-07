@@ -1,4 +1,5 @@
 import type { PanelContent } from "../panel";
+import { icon, withIcon, dot } from "../icons";
 const esc = (s: string) => String(s).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]!);
 
 interface Ent { name: string; path: string; dir: boolean }
@@ -8,9 +9,9 @@ export function createFiles(props: Record<string, any>, onChange: () => void, op
   el.style.cssText = "display:flex;flex-direction:column;height:100%;font:13px var(--sans)";
   el.innerHTML = `
     <div style="display:flex;gap:6px;padding:6px;border-bottom:1px solid var(--border)">
-      <button class="up" title="Carpeta superior">↑</button>
+      <button class="up" title="Carpeta superior" aria-label="Carpeta superior">${icon("up", 15)}</button>
       <input class="root" style="flex:1;background:var(--code-bg);color:inherit;border:1px solid var(--border);border-radius:8px;padding:3px 8px" placeholder="carpeta (~/proyecto)">
-      <button class="refresh">↻</button>
+      <button class="refresh" title="Actualizar" aria-label="Actualizar">${icon("refresh", 15)}</button>
     </div>
     <div class="tree" style="flex:1;overflow:auto;padding:4px 0"></div>`;
   const root = el.querySelector<HTMLInputElement>(".root")!;
@@ -28,7 +29,7 @@ export function createFiles(props: Record<string, any>, onChange: () => void, op
 
   const render = async (container: HTMLElement, p: string, depth: number) => {
     let j;
-    try { j = await fetchDir(p); } catch (e) { container.innerHTML = `<div style="padding:4px 10px;color:var(--danger)">⚠ ${esc((e as Error).message)}</div>`; return; }
+    try { j = await fetchDir(p); } catch (e) { container.innerHTML = `<div style="padding:4px 10px;color:var(--danger)">${icon("warn", 14)} ${esc((e as Error).message)}</div>`; return; }
     if (depth === 0) { parent = j.parent; root.value = j.path; props.root = j.path; }
     container.replaceChildren();
     for (const e of j.entries) {
@@ -37,7 +38,8 @@ export function createFiles(props: Record<string, any>, onChange: () => void, op
       row.dataset.path = e.path;
       row.style.cssText = `padding:2px 8px 2px ${8 + depth * 16}px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis`;
       const isOpen = e.dir && open.has(e.path);
-      row.textContent = `${e.dir ? (isOpen ? "▾ 📂" : "▸ 📁") : "   📄"} ${e.name}`;
+      row.innerHTML = `${icon(e.dir ? (isOpen ? "chevDown" : "chevRight") : "file", 14)} ${icon(e.dir ? "folder" : "file", 14)} <span>${esc(e.name)}</span>`;
+      if (!e.dir) row.firstElementChild!.setAttribute("style", "visibility:hidden");
       row.onmouseenter = () => (row.style.background = "var(--accent-soft)");
       row.onmouseleave = () => (row.style.background = "");
       container.append(row);

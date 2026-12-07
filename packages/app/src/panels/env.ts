@@ -1,4 +1,5 @@
 import type { PanelContent } from "../panel";
+import { icon, withIcon, dot } from "../icons";
 const esc = (s: string) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 const field = "background:var(--code-bg);color:inherit;border:1px solid var(--border);border-radius:8px;padding:3px 8px;font:12px ui-monospace,monospace";
 
@@ -23,7 +24,7 @@ export function createEnv(props: Record<string, any>, onChange: () => void, toas
   el.style.cssText = "display:flex;flex-direction:column;height:100%;font:13px var(--sans)";
   el.innerHTML = `
     <div style="display:flex;gap:6px;padding:6px;border-bottom:1px solid var(--border)">
-      <input class="dir" style="flex:1;${field}" placeholder="carpeta del proyecto"><input class="fname" style="width:110px;${field}" value=".env"><button class="load">Abrir</button><button class="save">💾 Guardar</button>
+      <input class="dir" style="flex:1;${field}" placeholder="carpeta del proyecto"><input class="fname" style="width:110px;${field}" value=".env"><button class="load">Abrir</button><button class="save">${withIcon("save", "Guardar", 15)}</button>
     </div>
     <div class="warn" style="padding:4px 10px;color:var(--warn);display:none"></div>
     <div class="rows" style="flex:1;overflow:auto;padding:4px 0"></div>
@@ -42,7 +43,7 @@ export function createEnv(props: Record<string, any>, onChange: () => void, toas
       const r = document.createElement("div");
       r.className = "env-row"; r.dataset.key = l.key;
       r.style.cssText = "display:flex;gap:6px;padding:2px 8px;align-items:center";
-      r.innerHTML = `<span style="width:38%;overflow:hidden;text-overflow:ellipsis;font:12px ui-monospace,monospace"><b>${esc(l.key)}</b></span><input class="v" type="${reveal.has(i) ? "text" : "password"}" value="${esc(l.value)}" style="flex:1;${field}"><button class="eye" title="Mostrar/ocultar">${reveal.has(i) ? "🙈" : "👁"}</button><button class="del" title="Quitar">×</button>`;
+      r.innerHTML = `<span style="width:38%;overflow:hidden;text-overflow:ellipsis;font:12px ui-monospace,monospace"><b>${esc(l.key)}</b></span><input class="v" type="${reveal.has(i) ? "text" : "password"}" value="${esc(l.value)}" style="flex:1;${field}"><button class="eye" title="Mostrar/ocultar">${icon(reveal.has(i) ? "eyeOff" : "eye", 15)}</button><button class="del" title="Quitar">×</button>`;
       r.querySelector<HTMLInputElement>(".v")!.oninput = (e) => { l.value = (e.target as HTMLInputElement).value; dirty = true; };
       r.querySelector<HTMLInputElement>(".v")!.onkeydown = (e) => e.stopPropagation();
       r.querySelector<HTMLElement>(".eye")!.onclick = () => { reveal.has(i) ? reveal.delete(i) : reveal.add(i); draw(); };
@@ -57,7 +58,7 @@ export function createEnv(props: Record<string, any>, onChange: () => void, toas
       const r = await fetch(`/api/file?path=${encodeURIComponent(dir.value.replace(/[\\/]+$/, "") + "/.gitignore")}`);
       const ign = r.ok ? ((await r.json()).content as string) : "";
       const covered = ign.split("\n").some((l) => { const t = l.trim(); return t === fname.value || t === "/" + fname.value || t === ".env*" || t === "*.env"; });
-      if (!covered && /^\.env/.test(fname.value)) { warn.style.display = "block"; warn.textContent = `⚠ ${fname.value} no está en .gitignore: podrías subir tus secretos a git sin querer.`; }
+      if (!covered && /^\.env/.test(fname.value)) { warn.style.display = "block"; warn.textContent = `Aviso: ${fname.value} no está en .gitignore: podrías subir tus secretos a git sin querer.`; }
     } catch {}
   };
   const load = async () => {

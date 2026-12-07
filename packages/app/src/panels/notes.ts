@@ -1,5 +1,6 @@
 import type { PanelContent } from "../panel";
 import { renderMarkdown, toggleTask } from "../markdown";
+import { icon, withIcon, dot } from "../icons";
 
 type Fmt = { label: string; title: string; run: (ta: HTMLTextAreaElement) => void };
 
@@ -22,11 +23,11 @@ const FORMATS: Fmt[] = [
   { label: "B", title: "Negrita", run: (t) => wrap(t, "**") },
   { label: "I", title: "Cursiva", run: (t) => wrap(t, "*") },
   { label: "H", title: "Título", run: (t) => prefix(t, () => "## ") },
-  { label: "•", title: "Lista", run: (t) => prefix(t, () => "- ") },
+  { label: "Lista", title: "Lista con viñetas", run: (t) => prefix(t, () => "- ") },
   { label: "1.", title: "Lista numerada", run: (t) => prefix(t, (i) => `${i + 1}. `) },
-  { label: "☑", title: "Tarea", run: (t) => prefix(t, () => "- [ ] ") },
+  { label: "[ ]", title: "Tarea", run: (t) => prefix(t, () => "- [ ] ") },
   { label: "</>", title: "Código", run: (t) => (t.value.slice(t.selectionStart, t.selectionEnd).includes("\n") ? wrap(t, "```\n", "\n```", "código") : wrap(t, "`", "`", "código")) },
-  { label: "🔗", title: "Enlace", run: (t) => wrap(t, "[", "](https://)", "texto") },
+  { label: "Enlace", title: "Insertar enlace", run: (t) => wrap(t, "[", "](https://)", "texto") },
 ];
 
 export function createNotes(props: Record<string, any>, onChange: () => void): PanelContent {
@@ -60,7 +61,7 @@ export function createNotes(props: Record<string, any>, onChange: () => void): P
     ta.style.display = preview ? "none" : "";
     view.style.display = preview ? "block" : "none";
     bar.querySelectorAll<HTMLButtonElement>(".fmt").forEach((b) => (b.style.opacity = preview ? ".35" : "1"));
-    toggle.textContent = preview ? "✎ Editar" : "👁 Vista previa";
+    toggle.innerHTML = preview ? withIcon("edit", "Editar", 14) : withIcon("eye", "Vista previa", 14);
     if (preview) view.innerHTML = renderMarkdown(ta.value) || `<span style="color:var(--dim)">Nada que mostrar todavía</span>`;
     props.mode = preview ? "preview" : "edit";
   };

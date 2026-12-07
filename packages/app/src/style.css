@@ -53,7 +53,7 @@ body.focus-mode .panel:not(.focused), body.focus-mode #minimap, body.focus-mode 
 #minimap i.mm-zone { background:var(--warn-soft); border-color:var(--warn); }
 #minimap i.mm-view { background:none; border:1px solid var(--text); }
 
-/* ---------- Menú ☰ y barra lateral ---------- */
+/* ---------- Menú y barra lateral ---------- */
 #menu-btn { position:fixed; top:14px; left:14px; z-index:80000; width:40px; height:40px; padding:0; border-radius:12px; background:var(--panel); box-shadow:var(--shadow); font-size:20px; line-height:1; display:grid; place-items:center; }
 #sb-veil { position:fixed; inset:0; background:var(--overlay); z-index:89000; opacity:0; pointer-events:none; transition:opacity .2s; }
 #sidebar { position:fixed; top:0; left:0; bottom:0; width:310px; max-width:88vw; background:var(--panel); border-right:1px solid var(--border); z-index:90000; transform:translateX(-102%); visibility:hidden; transition:transform .22s ease, visibility 0s linear .22s; display:flex; flex-direction:column; }
@@ -132,3 +132,13 @@ body.sb-open #sb-veil { opacity:1; pointer-events:auto; }
   .empty-card h1 { font-size:30px; }
   #empty .hint { display:none; }
 }
+
+/* ---------- Iconos y puntos de estado ---------- */
+.ic { display:inline-block; vertical-align:-3px; flex:none; }
+button .ic + span, button span + .ic { margin-left:5px; }
+button { display:inline-flex; align-items:center; justify-content:center; gap:5px; }
+.dot { display:inline-block; width:9px; height:9px; border-radius:50%; vertical-align:middle; background:var(--dim); flex:none; }
+.dot.ok { background:var(--ok); } .dot.err { background:var(--danger); } .dot.warn { background:var(--warn); }
+.dot.idle { background:transparent; box-shadow:inset 0 0 0 1.5px var(--dim); } .dot.off { background:var(--dot); box-shadow:inset 0 0 0 1px var(--dim); }
+.dot.run { background:transparent; box-shadow:inset 0 0 0 2px var(--accent); animation:kern-pulse 1s ease-in-out infinite; }
+@keyframes kern-pulse { 50% { opacity:.35; } }

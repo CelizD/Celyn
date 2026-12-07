@@ -1,4 +1,5 @@
 import type { PanelContent } from "../panel";
+import { icon, withIcon, dot } from "../icons";
 const esc = (s: string) => String(s).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]!);
 const field = "background:var(--code-bg);color:inherit;border:1px solid var(--border);border-radius:8px;padding:3px 8px";
 interface M { file: string; path: string; line: number; col: number; text: string }
@@ -10,7 +11,7 @@ export function createSearch(props: Record<string, any>, onChange: () => void, o
     <div style="display:flex;flex-direction:column;gap:5px;padding:6px;border-bottom:1px solid var(--border)">
       <div style="display:flex;gap:6px"><input class="cwd" style="flex:1;${field}" placeholder="carpeta del proyecto"><input class="inc" style="width:120px;${field}" placeholder="*.ts,*.md"></div>
       <div style="display:flex;gap:6px"><input class="q" style="flex:1;${field}" placeholder="Buscar…"><button class="cs" title="Distinguir mayúsculas">Aa</button><button class="rx" title="Expresión regular">.*</button><button class="go">Buscar</button></div>
-      <div style="display:flex;gap:6px"><input class="rep" style="flex:1;${field}" placeholder="Reemplazar por…"><button class="doRep" title="Reemplaza en los archivos marcados">Reemplazar</button><button class="undoRep" title="Deshace el último reemplazo (solo los archivos que no has vuelto a tocar)">↶ Deshacer</button></div>
+      <div style="display:flex;gap:6px"><input class="rep" style="flex:1;${field}" placeholder="Reemplazar por…"><button class="doRep" title="Reemplaza en los archivos marcados">Reemplazar</button><button class="undoRep" title="Deshace el último reemplazo (solo los archivos que no has vuelto a tocar)">${withIcon("undo", "Deshacer", 14)}</button></div>
     </div>
     <div class="st" style="padding:4px 10px;color:var(--dim)"></div>
     <div class="res" style="flex:1;overflow:auto"></div>`;
@@ -53,7 +54,7 @@ export function createSearch(props: Record<string, any>, onChange: () => void, o
   const search = async () => {
     save(); st.textContent = "Buscando…";
     const { ok, j } = await post("/api/search", { cwd: cwd.value, q: qi.value, regex: rx, caseSensitive: cs, include: inc.value });
-    if (!ok) { st.textContent = "⚠ " + j.error; res.replaceChildren(); return; }
+    if (!ok) { st.textContent = "Error: " + j.error; res.replaceChildren(); return; }
     last = j.matches; checked.clear(); last.forEach((m) => checked.add(m.file));
     st.textContent = `${j.matches.length} resultado${j.matches.length === 1 ? "" : "s"} en ${j.files} archivo${j.files === 1 ? "" : "s"}${j.truncated ? " (recortado)" : ""}`;
     text = last.map((m) => m.text).join("\n");
@@ -64,7 +65,7 @@ export function createSearch(props: Record<string, any>, onChange: () => void, o
   q(".doRep").onclick = async () => {
     const files = [...checked];
     if (!last.length || !files.length) { toast("Busca primero y marca archivos"); return; }
-    if (!confirm(`¿Reemplazar «${qi.value}» por «${rep.value}» en ${files.length} archivo(s)? Puedes deshacerlo con ↶ Deshacer.`)) return;
+    if (!confirm(`¿Reemplazar «${qi.value}» por «${rep.value}» en ${files.length} archivo(s)? Puedes deshacerlo con «Deshacer».`)) return;
     const { ok, j } = await post("/api/replace", { cwd: cwd.value, q: qi.value, replace: rep.value, regex: rx, caseSensitive: cs, files });
     toast(ok ? `${j.replacements} reemplazos en ${j.changed} archivos` : j.error);
     if (ok) search();

@@ -15,6 +15,7 @@ import { createSql } from "./panels/sql";
 import { createDocker } from "./panels/docker";
 import qrcode from "qrcode-generator";
 import { Links } from "./links";
+import { withIcon } from "./icons";
 import { getKeyMode, setKeyMode } from "./keymode";
 import { createFiles } from "./panels/files";
 import { createStatus } from "./panels/status";
@@ -241,7 +242,7 @@ async function actions(q: string): Promise<Action[]> {
     { label: "Configurar clave de Linear…", run: () => setSecret("linear_key", "API key de Linear") },
     { label: "Configurar webhook de Slack…", run: () => setSecret("slack_webhook", "URL del webhook entrante de Slack") },
     { label: "Configurar webhook de Discord…", run: () => setSecret("discord_webhook", "URL del webhook de Discord") },
-    { label: "Probar notificación (Slack/Discord)", run: async () => { const r = await fetch("/api/notify", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: "🔔 Prueba desde Kern" }) }); const j = await r.json(); toast(r.ok ? (j.sent.length ? `Enviado a: ${j.sent.join(", ")}` : "No hay webhooks configurados") : j.error); } },
+    { label: "Probar notificación (Slack/Discord)", run: async () => { const r = await fetch("/api/notify", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: "Prueba desde Kern" }) }); const j = await r.json(); toast(r.ok ? (j.sent.length ? `Enviado a: ${j.sent.join(", ")}` : "No hay webhooks configurados") : j.error); } },
     { label: "Nuevo cliente HTTP", run: () => newPanel("http", {}, "http") },
     { label: "Nuevo cliente SQL (SQLite, Postgres, MySQL)", run: () => newPanel("sql", {}, "sql") },
     { label: "Nuevo árbol de archivos", run: () => newPanel("files", { root: "~" }, "archivos") },
@@ -378,9 +379,9 @@ document.getElementById("greeting")!.textContent = hour < 6 ? "Buenas noches" : 
 document.getElementById("empty-input")!.addEventListener("click", () => palette.open());
 (async () => {
   const chips = document.getElementById("empty-chips")!;
-  for (const [label, re] of [["⌨️ Nueva terminal", /^Nueva terminal$/], ["📝 Nueva nota", /^Nueva nota$/], ["🤖 Lanzar agente", /^Lanzar agente…$/], ["🔑 Conectar cuentas", /^Conectar cuentas/]] as [string, RegExp][]) {
+  for (const [ico, label, re] of [["terminal", "Nueva terminal", /^Nueva terminal$/], ["notes", "Nueva nota", /^Nueva nota$/], ["agent", "Lanzar agente", /^Lanzar agente…$/], ["key", "Conectar cuentas", /^Conectar cuentas/]] as [string, string, RegExp][]) {
     const b = document.createElement("button");
-    b.textContent = label;
+    b.innerHTML = withIcon(ico, label);
     b.addEventListener("click", async () => (await actions("")).find((a) => re.test(a.label))?.run());
     chips.append(b);
   }
@@ -432,7 +433,7 @@ async function showMobileQr() {
     card.innerHTML = `<h3 style="font-family:var(--serif)">Kern solo escucha en este equipo</h3><p style="color:var(--dim)">Para abrirlo desde el móvil, reinicia Kern con acceso a la red y un token:</p><pre style="text-align:left;background:var(--code-bg);padding:10px;border-radius:10px;overflow:auto">KERN_HOST=0.0.0.0 KERN_TOKEN=elige-una-clave kern</pre><p style="color:var(--dim)">Luego vuelve a abrir esta opción.</p><button>Cerrar</button>`;
   } else {
     const qr = qrcode(0, "M"); qr.addData(j.urls[0]); qr.make();
-    card.innerHTML = `<h3 style="font-family:var(--serif);margin-top:0">Escanea con el móvil</h3><div class="qr" style="background:#fff;padding:10px;border-radius:12px;display:inline-block">${qr.createSvgTag({ cellSize: 5, margin: 0, scalable: true })}</div><p style="word-break:break-all;font:12px ui-monospace,monospace">${j.urls.map((u: string) => u.replace(/token=[^&]+/, "token=••••")).join("<br>")}</p><p style="color:var(--dim);font-size:12.5px">El móvil debe estar en la misma red. ${j.auth ? "El código incluye tu token: no lo enseñes ni lo captures." : "⚠ Sin token: cualquiera en tu red podría entrar. Define KERN_TOKEN."}</p><button>Cerrar</button>`;
+    card.innerHTML = `<h3 style="font-family:var(--serif);margin-top:0">Escanea con el móvil</h3><div class="qr" style="background:#fff;padding:10px;border-radius:12px;display:inline-block">${qr.createSvgTag({ cellSize: 5, margin: 0, scalable: true })}</div><p style="word-break:break-all;font:12px ui-monospace,monospace">${j.urls.map((u: string) => u.replace(/token=[^&]+/, "token=••••")).join("<br>")}</p><p style="color:var(--dim);font-size:12.5px">El móvil debe estar en la misma red. ${j.auth ? "El código incluye tu token: no lo enseñes ni lo captures." : "Aviso: sin token, cualquiera en tu red podría entrar. Define KERN_TOKEN."}</p><button>Cerrar</button>`;
     const svg = card.querySelector<SVGElement>(".qr svg"); if (svg) { svg.style.width = "220px"; svg.style.height = "220px"; }
   }
   card.querySelector("button")!.onclick = close;
@@ -448,7 +449,7 @@ async function shareTerminal(redact = true) {
   const tab = props.tabs?.includes(props.active) ? props.active : 0;
   if (!confirm(redact
     ? "Quien abra el enlace verá esta terminal EN DIRECTO (solo lectura), incluido lo que ya hay en pantalla.\n\nKern tacha los tokens y claves que detecta, pero no puede garantizarlo todo.\n\n¿Compartir?"
-    : "⚠ SIN ocultar secretos: quien abra el enlace verá TODO lo que muestre esta terminal, incluidas contraseñas o tokens.\n\n¿Compartir de todos modos?")) return;
+    : "ATENCIÓN, SIN ocultar secretos: quien abra el enlace verá TODO lo que muestre esta terminal, incluidas contraseñas o tokens.\n\n¿Compartir de todos modos?")) return;
   const mins = Number(prompt("¿Cuántos minutos estará disponible el enlace?", "30"));
   if (!mins) return;
   const r = await fetch("/api/share", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: tab === 0 ? p.state.id : `${p.state.id}-t${tab}`, minutes: mins, redact }) });
@@ -516,7 +517,7 @@ const presenceEl = document.createElement("span");
 document.getElementById("hud")!.append(presenceEl);
 
 socket.onCommand(async (m) => {
-  if (m.action === "presence") presenceEl.textContent = m.count > 1 ? ` · 👥 ${m.count}` : "";
+  if (m.action === "presence") presenceEl.textContent = m.count > 1 ? ` · ${m.count} conectados` : "";
   else if (m.action === "layout-updated") {
     if (m.name === currentLayout && m.from !== clientId) { const l = await loadLayout(m.name); if (l) mergeLayout(l); }
   }

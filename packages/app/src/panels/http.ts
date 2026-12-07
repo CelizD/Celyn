@@ -25,7 +25,7 @@ export function createHttp(props: Record<string, any>, onChange: () => void): Pa
     q("st").textContent = "…";
     const r = await fetch("/api/http", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ method: m.value, url: u.value, headers, body: b.value }) });
     const j = await r.json();
-    if (!r.ok) { q("st").textContent = "⚠ " + j.error; q("out").textContent = ""; return; }
+    if (!r.ok) { q("st").textContent = "Error: " + j.error; q("out").textContent = ""; return; }
     q("st").textContent = `${j.status} ${j.statusText} · ${j.ms} ms`;
     let body = j.body;
     try { body = JSON.stringify(JSON.parse(body), null, 2); } catch {}

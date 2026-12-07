@@ -8,6 +8,7 @@ import type { PanelContent } from "../panel";
 import { getTheme, onTheme } from "../theme";
 import { attachKeyMode } from "../keymode";
 import { renderMarkdown } from "../markdown";
+import { icon, withIcon, dot } from "../icons";
 
 (self as any).MonacoEnvironment = {
   getWorker: (_id: string, label: string) =>
@@ -31,7 +32,7 @@ export function createEditor(props: Record<string, any>, onChange: () => void, s
   view.style.cssText = "display:none;flex:1;min-height:0;overflow:auto;padding:10px 18px";
   const prevBtn = document.createElement("button");
   prevBtn.className = "md-edit-toggle";
-  prevBtn.textContent = "👁 Vista previa";
+  prevBtn.innerHTML = withIcon("eye", "Vista previa", 14);
   prevBtn.style.cssText = "display:none;position:absolute;top:6px;right:18px;z-index:5;padding:1px 10px;font-size:12px";
   el.style.position = "relative";
   el.append(prevBtn, host, view, status);
@@ -52,7 +53,7 @@ export function createEditor(props: Record<string, any>, onChange: () => void, s
   const syncPreview = () => {
     const on = isMd() && previewing;
     prevBtn.style.display = isMd() ? "block" : "none";
-    prevBtn.textContent = on ? "✎ Editar" : "👁 Vista previa";
+    prevBtn.innerHTML = on ? withIcon("edit", "Editar", 14) : withIcon("eye", "Vista previa", 14);
     host.style.display = on ? "none" : "block";
     view.style.display = on ? "block" : "none";
     if (on) view.innerHTML = renderMarkdown(ed.getValue());

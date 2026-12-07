@@ -1,4 +1,5 @@
 import type { PanelContent } from "../panel";
+import { icon, withIcon, dot } from "../icons";
 const esc = (s: string) => String(s).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]!);
 const field = "background:var(--code-bg);color:inherit;border:1px solid var(--border);border-radius:4px;padding:4px 6px;font:12px ui-monospace,monospace";
 
@@ -6,7 +7,7 @@ export function createSql(props: Record<string, any>, onChange: () => void): Pan
   const el = document.createElement("div");
   el.style.cssText = "display:flex;flex-direction:column;height:100%;gap:6px;padding:8px;font-size:12px";
   el.innerHTML = `
-    <div style="display:flex;gap:6px"><input class="db" list="dbnames" style="flex:1;${field}" placeholder="archivo SQLite, postgres://… / mysql://… o @conexión" title="SQLite: ruta del archivo. Postgres/MySQL: URL de conexión; pulsa 💾 para guardarla con nombre (@nombre) y que la contraseña no quede en el layout."><datalist id="dbnames"></datalist><button class="save" title="Guardar esta URL con un nombre (queda fuera del layout)">💾</button><button class="forget" title="Olvidar esta conexión guardada" style="display:none">🗑</button><button class="go">Ejecutar (Ctrl+Enter)</button></div>
+    <div style="display:flex;gap:6px"><input class="db" list="dbnames" style="flex:1;${field}" placeholder="archivo SQLite, postgres://… / mysql://… o @conexión" title="SQLite: ruta del archivo. Postgres/MySQL: URL de conexión; pulsa Guardar para guardarla con nombre (@nombre) y que la contraseña no quede en el layout."><datalist id="dbnames"></datalist><button class="save" title="Guardar esta URL con un nombre (queda fuera del layout)" aria-label="Guardar conexión">${icon("save", 15)}</button><button class="forget" title="Olvidar esta conexión guardada" style="display:none" aria-label="Olvidar conexión">${icon("trash", 15)}</button><button class="go">Ejecutar (Ctrl+Enter)</button></div>
     <textarea class="q" rows="4" style="${field}" placeholder="SELECT * FROM tabla;"></textarea>
     <div class="st" style="color:var(--dim)"></div>
     <div class="res" style="flex:1;overflow:auto"></div>`;
@@ -27,7 +28,7 @@ export function createSql(props: Record<string, any>, onChange: () => void): Pan
     const n = prompt("Nombre para esta conexión (ej. produccion-lectura)");
     if (!n) return;
     const r = await putSecret("db:" + n.trim(), db.value.trim());
-    if (!r.ok) { st.textContent = "⚠ " + ((await r.json()).error ?? "no se pudo guardar"); return; }
+    if (!r.ok) { st.textContent = "Error: " + ((await r.json()).error ?? "no se pudo guardar"); return; }
     db.value = "@" + n.trim(); save(); sync(); loadNames();
     st.textContent = "Conexión guardada: la contraseña ya no aparece en el layout";
   };
@@ -42,7 +43,7 @@ export function createSql(props: Record<string, any>, onChange: () => void): Pan
     st.textContent = "…";
     const r = await fetch("/api/sql", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ db: db.value, query: q.value }) });
     const j = await r.json();
-    if (!r.ok) { st.textContent = "⚠ " + j.error; res.innerHTML = ""; return; }
+    if (!r.ok) { st.textContent = "Error: " + j.error; res.innerHTML = ""; return; }
     st.textContent = j.changes !== undefined ? `${j.changes} filas afectadas` : `${j.total} filas`;
     res.innerHTML = j.columns.length ? `<table style="border-collapse:collapse;font:12px ui-monospace,monospace"><tr>${j.columns.map((c: string) => `<th style="text-align:left;padding:3px 8px;border-bottom:1px solid var(--border);color:var(--accent)">${esc(c)}</th>`).join("")}</tr>` +
       j.rows.map((row: any) => `<tr>${j.columns.map((c: string) => `<td style="padding:3px 8px;border-bottom:1px solid var(--panel-2)">${esc(row[c] ?? "NULL")}</td>`).join("")}</tr>`).join("") + "</table>" : "";

@@ -183,17 +183,17 @@ test("cuentas: conectar GitHub y GitLab (servidores simulados) y ver PRs/MRs con
       await app.act("Nuevo panel de GitLab");
       await app.page.fill(".panel:last-child .in", "grp/proj");
       await app.page.keyboard.press("Enter");
-      await app.page.waitForFunction(() => document.body.innerText.includes("Merge requests (1)") && document.body.innerText.includes("🔴 #5"));
+      await app.page.waitForFunction(() => document.body.innerText.includes("Merge requests (1)") && document.body.innerText.includes("#5") && !!document.querySelector(".dot.err"));
       assert.deepEqual(app.errors, []);
     } finally { await app.browser.close(); }
   } finally { s.stop(); mock.close(); }
 });
 
-test("estilo: bienvenida con saludo, menú ☰ (paneles, crear, ir a) y tema claro/oscuro persistente", async () => {
+test("estilo: bienvenida con saludo, menú lateral (paneles, crear, ir a) y tema claro/oscuro persistente", async () => {
   await withApp(async ({ page, act, panels }) => {
     assert.match(await page.locator("#greeting").innerText(), /Buen/);
     assert.ok((await page.locator("#empty-chips button").count()) >= 3, "botones rápidos en la bienvenida");
-    // ☰ abre la barra lateral; su botón "Terminal" crea un panel
+    // el botón de menú abre la barra lateral; su botón "Terminal" crea un panel
     await page.click("#menu-btn");
     await page.waitForSelector("body.sb-open #sidebar .sb-grid button");
     await page.locator("#sidebar .sb-grid button", { hasText: "Nota" }).click();
@@ -236,7 +236,7 @@ test("archivos, estado del proyecto e historial de terminales", async () => {
     await page.waitForSelector(".ft-row[data-path$='hola.txt']");
     await page.locator(".ft-row[data-path$='hola.txt']").dblclick();
     await page.waitForFunction(() => [...document.querySelectorAll(".panel .name")].some((e) => e.textContent === "hola.txt"));
-    // 2) estado: detecta scripts y marca 🟢/🔴
+    // 2) estado: detecta scripts y marca ok/error
     await act("Nuevo estado del proyecto");
     const st = page.locator(".panel", { has: page.locator(".checks") });
     await st.locator(".cwd").fill(dir);

@@ -11,7 +11,7 @@ term.open(document.getElementById("term")!);
 let ended = false;
 function connect() {
   const ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws?share=${encodeURIComponent(token)}`);
-  ws.onopen = () => (state.textContent = "● en directo");
+  ws.onopen = () => (state.textContent = "en directo");
   ws.onmessage = (e) => {
     const m = JSON.parse(e.data);
     if (m.type === "ready") { if (m.redacted) state.title = "Se ocultan tokens y claves detectados"; if (m.cols && m.rows) term.resize(m.cols, m.rows); term.reset(); term.write(m.replay ?? ""); }

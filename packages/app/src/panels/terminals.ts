@@ -1,5 +1,6 @@
 import type { PanelContent } from "../panel";
 import { createTerminal } from "./terminal";
+import { icon, withIcon, dot } from "../icons";
 
 /** Un panel de terminal con pestañas y vista dividida. La primera pestaña usa el id del panel (compatible con layouts antiguos). */
 export function createTerminalGroup(panelId: string, props: Record<string, any>, onChange: () => void): PanelContent {
@@ -49,7 +50,7 @@ export function createTerminalGroup(panelId: string, props: Record<string, any>,
     add.className = "tadd"; add.textContent = "+"; add.title = "Nueva terminal en este panel"; add.style.cssText = "padding:0 9px";
     add.onclick = addTab;
     const sp = document.createElement("button");
-    sp.className = "tsplit"; sp.textContent = split ? "▭ Pestañas" : "⫿ Dividir"; sp.title = "Alternar vista dividida"; sp.style.cssText = "padding:0 9px;font-size:12px;margin-left:auto";
+    sp.className = "tsplit"; sp.innerHTML = split ? withIcon("tabs", "Pestañas", 14) : withIcon("split", "Dividir", 14); sp.title = "Alternar vista dividida"; sp.style.cssText = "padding:0 9px;font-size:12px;margin-left:auto";
     sp.onclick = () => { split = !split; props.view = split ? "split" : "tabs"; onChange(); draw(); };
     bar.append(add, sp);
     terms.forEach((t, n) => { t.box.style.display = split || n === active ? "block" : "none"; t.box.style.borderLeft = split && n !== props.tabs[0] ? "1px solid var(--border)" : "none"; });

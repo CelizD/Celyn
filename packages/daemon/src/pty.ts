@@ -1,6 +1,22 @@
 import * as pty from "node-pty";
 import os from "node:os";
+import fs from "node:fs";
+import path from "node:path";
+import { createRequire } from "node:module";
 import { makeRecorder } from "./history.js";
+
+/** En macOS el paquete de node-pty puede traer `spawn-helper` sin permiso de ejecución (posix_spawnp failed). */
+function fixSpawnHelper() {
+  if (process.platform === "win32") return;
+  try {
+    const root = path.dirname(createRequire(import.meta.url).resolve("node-pty/package.json"));
+    for (const d of [path.join(root, "prebuilds", `${process.platform}-${process.arch}`), path.join(root, "build", "Release")]) {
+      const f = path.join(d, "spawn-helper");
+      if (fs.existsSync(f)) fs.chmodSync(f, 0o755);
+    }
+  } catch { /* si falla, node-pty informará del error real */ }
+}
+fixSpawnHelper();
 
 const MAX_BUFFER = 200_000;
 

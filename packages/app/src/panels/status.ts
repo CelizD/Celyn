@@ -1,4 +1,5 @@
 import type { PanelContent } from "../panel";
+import { icon, withIcon, dot } from "../icons";
 const esc = (s: string) => String(s).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]!);
 
 interface Check { name: string; command: string; state?: "idle" | "run" | "ok" | "fail"; ms?: number; output?: string }
@@ -9,7 +10,7 @@ export function createStatus(props: Record<string, any>, onChange: () => void): 
   el.innerHTML = `
     <div style="display:flex;gap:6px;padding:6px;border-bottom:1px solid var(--border)">
       <input class="cwd" style="flex:1;background:var(--code-bg);color:inherit;border:1px solid var(--border);border-radius:8px;padding:3px 8px" placeholder="carpeta del proyecto (~/proyecto)">
-      <button class="all">▶ Todo</button><button class="detect" title="Detectar comprobaciones">↻</button>
+      <button class="all">${withIcon("play", "Todo", 14)}</button><button class="detect" title="Detectar comprobaciones" aria-label="Detectar comprobaciones">${icon("refresh", 15)}</button>
     </div>
     <div class="git" style="padding:6px 10px;border-bottom:1px solid var(--border)"></div>
     <div class="checks" style="overflow:auto;flex:none;max-height:50%"></div>
@@ -23,18 +24,18 @@ export function createStatus(props: Record<string, any>, onChange: () => void): 
   let checks: Check[] = (props.checks ?? []).map((c: Check) => ({ name: c.name, command: c.command, state: "idle" }));
   let shown = -1;
   const save = () => { props.cwd = cwd.value; props.checks = checks.map(({ name, command }) => ({ name, command })); onChange(); };
-  const icon = (c: Check) => ({ idle: "⚪", run: "⏳", ok: "🟢", fail: "🔴" })[c.state ?? "idle"];
+  const stIcon = (c: Check) => dot(({ idle: "idle", run: "run", ok: "ok", fail: "err" } as const)[c.state ?? "idle"]);
 
   const draw = () => {
     list.replaceChildren();
-    if (!checks.length) list.innerHTML = `<div style="padding:8px 10px;color:var(--dim)">Sin comprobaciones. Pulsa ↻ para detectarlas o añade un comando.</div>`;
+    if (!checks.length) list.innerHTML = `<div style="padding:8px 10px;color:var(--dim)">Sin comprobaciones. Pulsa «Detectar» para encontrarlas o añade un comando.</div>`;
     checks.forEach((c, i) => {
       const row = document.createElement("div");
       row.className = "chk";
       row.dataset.name = c.name;
       row.dataset.state = c.state ?? "idle";
       row.style.cssText = `display:flex;align-items:center;gap:8px;padding:4px 10px;cursor:pointer;${i === shown ? "background:var(--accent-soft)" : ""}`;
-      row.innerHTML = `<span>${icon(c)}</span><b>${esc(c.name)}</b><span style="color:var(--dim);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(c.command)}</span><span style="color:var(--dim)">${c.ms != null ? (c.ms / 1000).toFixed(1) + " s" : ""}</span><button class="go">▶</button><button class="rm" title="Quitar">×</button>`;
+      row.innerHTML = `<span>${stIcon(c)}</span><b>${esc(c.name)}</b><span style="color:var(--dim);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(c.command)}</span><span style="color:var(--dim)">${c.ms != null ? (c.ms / 1000).toFixed(1) + " s" : ""}</span><button class="go" aria-label="Ejecutar">${icon("play", 14)}</button><button class="rm" title="Quitar">×</button>`;
       row.onclick = () => { shown = i; draw(); showOut(); };
       row.querySelector<HTMLElement>(".go")!.onclick = (e) => { e.stopPropagation(); shown = i; run(c); };
       row.querySelector<HTMLElement>(".rm")!.onclick = (e) => { e.stopPropagation(); checks.splice(i, 1); shown = -1; save(); draw(); showOut(); };
@@ -52,7 +53,7 @@ export function createStatus(props: Record<string, any>, onChange: () => void): 
       const r = await fetch("/api/run", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ cwd: cwd.value, command: c.command }) });
       const j = await r.json();
       c.state = j.code === 0 ? "ok" : "fail"; c.ms = j.ms;
-      c.output = (j.timedOut ? "⏱ Tiempo agotado\n" : "") + (j.output || `(sin salida, código ${j.code})`);
+      c.output = (j.timedOut ? "Tiempo agotado\n" : "") + (j.output || `(sin salida, código ${j.code})`);
     } catch (e) { c.state = "fail"; c.output = String(e); }
     draw(); showOut();
   };
@@ -64,7 +65,7 @@ export function createStatus(props: Record<string, any>, onChange: () => void): 
       const j = await r.json();
       if (!r.ok) { gitEl.innerHTML = `<span style="color:var(--dim)">Sin repositorio git</span>`; return; }
       const n = (j.files ?? j.changes ?? []).length;
-      gitEl.innerHTML = `🌿 <b>${esc(j.branch ?? "?")}</b> · ${n ? `<span style="color:var(--warn)">${n} cambio${n === 1 ? "" : "s"} sin confirmar</span>` : `<span style="color:var(--ok)">limpio</span>`}`;
+      gitEl.innerHTML = `${icon("branch", 14)} <b>${esc(j.branch ?? "?")}</b> · ${n ? `<span style="color:var(--warn)">${n} cambio${n === 1 ? "" : "s"} sin confirmar</span>` : `<span style="color:var(--ok)">limpio</span>`}`;
     } catch { gitEl.textContent = ""; }
   };
   const detect = async () => {

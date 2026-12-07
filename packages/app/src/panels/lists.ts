@@ -1,7 +1,8 @@
 import type { PanelContent } from "../panel";
+import { icon, withIcon, dot } from "../icons";
 
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
-const CI: Record<string, string> = { success: "🟢", failure: "🔴", pending: "🟡", none: "⚪" };
+const CI: Record<string, string> = { success: dot("ok"), failure: dot("err"), pending: dot("warn"), none: dot("idle") };
 const field = "background:var(--code-bg);color:inherit;border:1px solid var(--border);border-radius:4px;padding:3px 6px;font:12px ui-monospace,monospace";
 const link = (url: string) => `data-url="${esc(url)}" style="cursor:pointer"`;
 
@@ -10,7 +11,7 @@ function shell(placeholder: string, props: Record<string, any>, onChange: () => 
   el.style.cssText = "display:flex;flex-direction:column;height:100%;font-size:12px";
   el.innerHTML = `<div style="display:flex;gap:6px;padding:6px;border-bottom:1px solid var(--border)">
       ${withInput ? `<input class="in" style="flex:1;${field}" placeholder="${placeholder}">` : `<span class="hd" style="flex:1;color:var(--dim);align-self:center"></span>`}
-      <button class="rf">↻</button></div>
+      <button class="rf" title="Actualizar" aria-label="Actualizar">${icon("refresh", 15)}</button></div>
     <div class="msg" style="padding:4px 8px;color:var(--dim)"></div>
     <div class="body" style="flex:1;overflow:auto"></div>`;
   const q = <T extends HTMLElement>(c: string) => el.querySelector<T>("." + c)!;
@@ -40,12 +41,12 @@ function createForge(props: Record<string, any>, onChange: () => void, cfg: Forg
     const qs = cfg.slug.test(v) ? `repo=${encodeURIComponent(v)}` : `cwd=${encodeURIComponent(v || "~")}`;
     const r = await fetch(`${cfg.api}?${qs}`);
     const j = await r.json();
-    if (!r.ok) { q("msg").innerHTML = `<span style="color:var(--danger)">⚠ ${esc(j.error)}</span>`; q("body").innerHTML = ""; return; }
+    if (!r.ok) { q("msg").innerHTML = `<span style="color:var(--danger)">${icon("warn", 14)} ${esc(j.error)}</span>`; q("body").innerHTML = ""; return; }
     q("msg").textContent = `${j.repo}${j.authenticated ? "" : " · sin token (límite bajo; ${cfg.settings})"}`;
     const row = (html: string, url: string) => `<div ${link(url)} class="row" style="padding:5px 8px;border-bottom:1px solid var(--panel-2);cursor:pointer">${html}</div>`;
     q("body").innerHTML =
       `<div style="padding:6px 8px;color:var(--accent)">${cfg.prLabel} (${j.prs.length})</div>` +
-      (j.prs.map((p: any) => row(`${CI[p.ci] ?? "⚪"} #${p.number} ${esc(p.title)}${p.draft ? " <i>(borrador)</i>" : ""} <span style="color:var(--dim)">· ${esc(p.author)}</span>`, p.url)).join("") || `<div style="padding:4px 8px;color:var(--dim)">Ninguno abierto</div>`) +
+      (j.prs.map((p: any) => row(`${CI[p.ci] ?? CI.none} #${p.number} ${esc(p.title)}${p.draft ? " <i>(borrador)</i>" : ""} <span style="color:var(--dim)">· ${esc(p.author)}</span>`, p.url)).join("") || `<div style="padding:4px 8px;color:var(--dim)">Ninguno abierto</div>`) +
       `<div style="padding:10px 8px 6px;color:var(--accent)">Issues (${j.issues.length})</div>` +
       (j.issues.map((i: any) => row(`#${i.number} ${esc(i.title)} ${i.labels.map((l: string) => `<span style="background:var(--chip);border-radius:3px;padding:0 4px">${esc(l)}</span>`).join(" ")}`, i.url)).join("") || `<div style="padding:4px 8px;color:var(--dim)">Ninguno abierto</div>`);
     text = j.prs.map((p: any) => p.title).concat(j.issues.map((i: any) => i.title)).join("\n");
@@ -64,7 +65,7 @@ export function createLinear(props: Record<string, any>, onChange: () => void): 
     q("msg").textContent = "…";
     const r = await fetch("/api/linear");
     const j = await r.json();
-    if (!r.ok) { q("msg").innerHTML = `<span style="color:var(--danger)">⚠ ${esc(j.error)}</span>`; q("body").innerHTML = ""; return; }
+    if (!r.ok) { q("msg").innerHTML = `<span style="color:var(--danger)">${icon("warn", 14)} ${esc(j.error)}</span>`; q("body").innerHTML = ""; return; }
     q("hd").textContent = `Asignadas a ${j.user}`;
     q("msg").textContent = `${j.issues.length} issues abiertas`;
     q("body").innerHTML = j.issues.map((i: any) => `<div ${link(i.url)} style="padding:5px 8px;border-bottom:1px solid var(--panel-2)"><b style="color:var(--accent)">${esc(i.identifier)}</b> ${esc(i.title)} <span style="color:var(--dim)">· ${esc(i.state?.name)}</span></div>`).join("");
@@ -128,7 +129,7 @@ export function createAccounts(toast: (t: string) => void): PanelContent {
 
   const card = (name: string, c: any, extra: string) => `
     <div style="border:1px solid var(--border);border-radius:8px;padding:12px;margin-bottom:12px">
-      <div style="font-size:15px;margin-bottom:6px"><b>${name}</b> ${c.connected ? `<span style="color:var(--ok)">● conectado como ${esc(c.user)}</span>` : c.hasToken ? `<span style="color:var(--danger)">● token inválido</span>` : `<span style="color:var(--dim)">○ sin conectar</span>`}</div>
+      <div style="font-size:15px;margin-bottom:6px"><b>${name}</b> ${c.connected ? `<span style="color:var(--ok)">${dot("ok")} conectado como ${esc(c.user)}</span>` : c.hasToken ? `<span style="color:var(--danger)">${dot("err")} token inválido</span>` : `<span style="color:var(--dim)">${dot("off")} sin conectar</span>`}</div>
       <div style="color:var(--dim);margin-bottom:8px">${extra}${c.source ? ` · token desde ${esc(c.source)}` : ""}${c.error ? `<br><span style="color:var(--danger)">${esc(c.error)}</span>` : ""}</div>
       ${flow?.name === name ? `<div class="flow" style="margin:8px 0;padding:8px;background:var(--accent-soft);border-radius:8px">${flow.html}</div>` : `<button data-o="${name}">${c.hasToken ? "Volver a iniciar sesión" : "Iniciar sesión"}</button> `}
       <button data-a="${name}">${c.hasToken ? "Cambiar token" : "Pegar un token"}</button>
@@ -138,7 +139,7 @@ export function createAccounts(toast: (t: string) => void): PanelContent {
   let lastC: any = null;
   const paint = () => {
     const c = lastC;
-    el.innerHTML = `<div style="color:var(--dim);margin-bottom:12px">Los tokens se guardan solo en tu equipo (<code>~/.kern/secrets.json</code>) y Kern nunca los muestra. ${({ dpapi: "🔒 Cifrados con Windows (DPAPI).", keychain: "🔒 Cifrados con el Llavero de macOS.", "secret-service": "🔒 Cifrados con el llavero del sistema.", none: "⚠ Sin cifrar (no hay llavero disponible): solo los protegen los permisos del archivo." } as Record<string, string>)[protection]}</div>` +
+    el.innerHTML = `<div style="color:var(--dim);margin-bottom:12px">Los tokens se guardan solo en tu equipo (<code>~/.kern/secrets.json</code>) y Kern nunca los muestra. ${({ dpapi: "Cifrados con Windows (DPAPI).", keychain: "Cifrados con el Llavero de macOS.", "secret-service": "Cifrados con el llavero del sistema.", none: "Aviso: sin cifrar (no hay llavero disponible): solo los protegen los permisos del archivo." } as Record<string, string>)[protection]}</div>` +
       card("GitHub", c.github, "github.com") + card("GitLab", c.gitlab, esc(c.gitlab.host));
     el.querySelector('[data-o="GitHub"]')?.addEventListener("click", () => login("github", "GitHub"));
     el.querySelector('[data-o="GitLab"]')?.addEventListener("click", () => login("gitlab", "GitLab"));

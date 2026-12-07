@@ -1,4 +1,5 @@
 import type { PanelContent } from "../panel";
+import { icon, withIcon, dot } from "../icons";
 const esc = (s: string) => String(s).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]!);
 const field = "background:var(--code-bg);color:inherit;border:1px solid var(--border);border-radius:8px;padding:3px 8px";
 const MAX_LINES = 5000;
@@ -14,7 +15,7 @@ export function createLogs(props: Record<string, any>, onChange: () => void): Pa
     <div style="display:flex;gap:6px;padding:6px;border-bottom:1px solid var(--border)">
       <input class="src" style="flex:2;${field}" placeholder="archivo (~/app.log) o docker:contenedor">
       <input class="flt" style="flex:1;${field}" placeholder="filtrar (texto)">
-      <button class="lvl" title="Solo errores y avisos">⚠ Solo errores</button><button class="pause">⏸</button><button class="clr">🧹</button>
+      <button class="lvl" title="Solo errores y avisos">${withIcon("warn", "Solo errores", 14)}</button><button class="pause" aria-label="Pausar">${icon("pause", 15)}</button><button class="clr" title="Limpiar" aria-label="Limpiar">${icon("clear", 15)}</button>
     </div>
     <div class="st" style="padding:2px 10px;color:var(--dim);font-size:12px"></div>
     <pre class="out" style="flex:1;margin:0;padding:6px 10px;overflow:auto;font:12px/1.45 ui-monospace,monospace;white-space:pre-wrap;word-break:break-all"></pre>`;
@@ -24,7 +25,7 @@ export function createLogs(props: Record<string, any>, onChange: () => void): Pa
   let lines: string[] = [], offset = -1, paused = false, onlyErr = !!props.onlyErr, timer: number | undefined, busy = false;
 
   const save = () => { props.src = src.value; props.flt = flt.value; props.onlyErr = onlyErr; onChange(); };
-  const paintBtns = () => { lvlB.style.borderColor = onlyErr ? "var(--accent)" : ""; pauseB.textContent = paused ? "▶" : "⏸"; };
+  const paintBtns = () => { lvlB.style.borderColor = onlyErr ? "var(--accent)" : ""; pauseB.innerHTML = icon(paused ? "play" : "pause", 15); };
   const render = () => {
     const f = flt.value.toLowerCase();
     const vis = lines.filter((l) => (!f || l.toLowerCase().includes(f)) && (!onlyErr || ["err", "warn"].includes(level(l))));
@@ -52,7 +53,7 @@ export function createLogs(props: Record<string, any>, onChange: () => void): Pa
         if (j.text) add(j.text);
       }
       render();
-    } catch (e) { st.textContent = "⚠ " + (e as Error).message; }
+    } catch (e) { st.textContent = "Error: " + (e as Error).message; }
     busy = false;
   };
   const restart = () => { lines = []; offset = -1; save(); render(); poll(); };

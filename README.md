@@ -1,6 +1,6 @@
 # Kern
 
-> 👉 **¿Primera vez?** Lee la [guía de inicio con capturas](docs/guia.md).
+> **¿Primera vez?** Lee la [guía de inicio con capturas](docs/guia.md).
 
 Lienzo infinito de trabajo: terminales reales (node-pty), editores (Monaco), notas, con sesiones persistentes.
 
@@ -31,7 +31,7 @@ Hecho: las 5 fases de la hoja de ruta (lienzo, terminales persistentes, editor, 
 No hecho (a propósito): firma del instalador y nube/cuentas (requieren servicios de pago), Notion, GitLab, actualizaciones automáticas, versiones para Mac/Linux probadas por un usuario.
 
 ## Fase 2
-- **Zonas** (`Ctrl+Shift+Z`): rectángulos con nombre; los paneles dentro se mueven y se colapsan con la zona (▾). Doble clic en el título para renombrar.
+- **Zonas** (`Ctrl+Shift+Z`): rectángulos con nombre; los paneles dentro se mueven y se colapsan con la zona. Doble clic en el título para renombrar.
 - **Panel git** (`Ctrl+Shift+G`): status, diff coloreado y últimos commits; escribe la ruta del repo.
 - **Minimapa** (`Ctrl+Shift+M`): clic para saltar.
 - **Modo focus** (`Ctrl+Shift+F`, `Esc` para salir).
@@ -75,10 +75,10 @@ kern open --layout debug --project ~/mi-app
 ```
 
 ## Fase 5 — Escala
-> ⚠ Kern da una **shell completa** de la máquina. Si lo expones fuera de `localhost`, usa siempre token y, fuera de una red de confianza, un túnel cifrado (SSH, Tailscale, proxy HTTPS): el token viaja en claro por HTTP.
+> **Aviso:** Kern da una **shell completa** de la máquina. Si lo expones fuera de `localhost`, usa siempre token y, fuera de una red de confianza, un túnel cifrado (SSH, Tailscale, proxy HTTPS): el token viaja en claro por HTTP.
 
 - **Modo headless / otros dispositivos**: `kern serve` compila la interfaz (primera vez), genera un token y sirve todo desde un solo proceso en `0.0.0.0:7777`; imprime la URL `http://…:7777/?token=…`. Cualquier dispositivo que abra esa URL ve los mismos layouts y las mismas terminales vivas. Variables: `KERN_TOKEN`, `KERN_HOST`, `KERN_PORT`, `KERN_HOME`. Sin token solo se escucha en `127.0.0.1`.
-- **Colaboración en vivo**: varios navegadores sobre el mismo layout ven al instante paneles creados, movidos, borrados y el texto de las notas (gana la última edición); las terminales se comparten de verdad (misma PTY). El HUD muestra 👥 con el número de conectados.
+- **Colaboración en vivo**: varios navegadores sobre el mismo layout ven al instante paneles creados, movidos, borrados y el texto de las notas (gana la última edición); las terminales se comparten de verdad (misma PTY). El HUD muestra con el número de conectados.
 - **Auditoría**: `~/.kern/audit.log` (JSON por línea): conexiones, intentos fallidos de autenticación, creación/cierre de terminales, escrituras de la API (agentes, hunks, commits, layouts, archivos) y hooks ejecutados. `kern audit` o paleta → "Ver registro de auditoría".
 - **Plugins**: módulos JS en `~/.kern/plugins/*.js` con `export default (kern) => { … }`. API: `registerAction(label, fn)`, `registerPanel(type, (props, ctx) => ({ el, dispose, searchText }))`, `newPanel`, `toast`. Ejemplo: `examples/plugins/clock.js`. Los plugins se ejecutan con todos los permisos de la página: instala solo los que confíes.
 
@@ -88,7 +88,7 @@ npm install         # ligero: no incluye Electron
 npm run desktop     # compila la interfaz, instala Electron la 1.ª vez y abre la ventana
 ```
 - Arranca el daemon por su cuenta (usa el `node` del sistema; si ya hay uno en el puerto 7777, lo reutiliza) y lo cierra al salir.
-- **Navegador real**: los paneles de navegador usan un `<webview>` con atrás/adelante, sesión persistente y botón 🛠 de DevTools. Ya no hay límites de iframe.
+- **Navegador real**: los paneles de navegador usan un `<webview>` con atrás/adelante, sesión persistente y botón de DevTools. Ya no hay límites de iframe.
 - **Quick capture**: `Ctrl+Alt+Space` (cámbialo con `KERN_QUICK_KEY`) trae Kern al frente y crea una nota lista para escribir, esté donde esté el foco.
 - Una sola instancia: abrir Kern otra vez enfoca la ventana existente.
 - Requiere Node instalado. Aún no hay instalador empaquetado (`.exe`); es la versión de desarrollo.
@@ -113,11 +113,11 @@ npm run dist -- --dir   # solo la carpeta de la app, sin instalador (para probar
 
 ## Integraciones
 Desde la paleta (`Ctrl+K`):
-- **Panel de GitHub**: PRs abiertos con semáforo de CI (🟢🔴🟡, combina estados y GitHub Actions) e issues. Escribe `dueño/repo` o una carpeta con remoto de GitHub. Clic en una fila la abre. Se actualiza cada minuto. Token: "Configurar token de GitHub…", o la variable `GITHUB_TOKEN`, o tu sesión de `gh` si la tienes. Sin token funciona en repos públicos con límite bajo.
+- **Panel de GitHub**: PRs abiertos con indicador de CI (verde, rojo o ámbar; combina estados y GitHub Actions) e issues. Escribe `dueño/repo` o una carpeta con remoto de GitHub. Clic en una fila la abre. Se actualiza cada minuto. Token: "Configurar token de GitHub…", o la variable `GITHUB_TOKEN`, o tu sesión de `gh` si la tienes. Sin token funciona en repos públicos con límite bajo.
 - **Panel de Linear**: tus issues abiertas asignadas. "Configurar clave de Linear…" (o `LINEAR_API_KEY`).
 - **Slack / Discord**: "Configurar webhook de …" y "Probar notificación". Desde los hooks, añade `notify`:
   ```json
-  [{ "event": "agent.done", "notify": "✅ {name} terminó en {branch}" }]
+  [{ "event": "agent.done", "notify": "{name} terminó en {branch}" }]
   ```
 - Los tokens se guardan en `~/.kern/secrets.json` (permiso 600 en Linux/Mac) y **nunca se devuelven a la interfaz**; solo se puede sobrescribirlos o borrarlos. En Windows el archivo queda con los permisos de tu carpeta de usuario. Al escribir un token en el diálogo se ve en pantalla.
 - Variables para GitHub Enterprise o pruebas: `KERN_GITHUB_API`, `KERN_LINEAR_API`.
@@ -137,25 +137,25 @@ Desde la paleta (`Ctrl+K`):
 Paleta (`Ctrl+K`) → **Conectar cuentas (GitHub y GitLab)…**: un panel que muestra con qué usuario estás conectado en cada servicio (se comprueba contra su API), con botones para conectar, cambiar o desconectar el token.
 - **GitHub**: token personal (github.com/settings/tokens). Si no hay token, usa la variable `GITHUB_TOKEN` o tu sesión de `gh`.
 - **GitLab**: token de acceso personal con scope `read_api`. Sirve también para **instancias propias** (la app pide la dirección, p. ej. `https://git.empresa.com`). Variable alternativa: `GITLAB_TOKEN`.
-- Paneles **GitHub** y **GitLab** (paleta): PRs/MRs abiertos con el estado de CI (🟢🔴🟡) e issues; escribe `dueño/repo`, `grupo/proyecto` o una carpeta cuyo remoto sea de ese servicio.
+- Paneles **GitHub** y **GitLab** (paleta): PRs/MRs abiertos con el estado de CI (verde, rojo o ámbar) e issues; escribe `dueño/repo`, `grupo/proyecto` o una carpeta cuyo remoto sea de ese servicio.
 - Cada persona conecta su propia cuenta en su propio equipo; los tokens no se envían a ningún sitio salvo a GitHub/GitLab.
 - No es un "Iniciar sesión con GitHub" (OAuth): eso exige registrar una aplicación y, para GitLab, un servidor de callback. Con tokens personales todo funciona sin cuentas ni servidores de pago.
 
 ## Archivos, estado del proyecto e historial
 
-Tres paneles nuevos (☰ → Crear, o `Ctrl+K`):
+Tres paneles nuevos (menú lateral → Crear, o `Ctrl+K`):
 
-- **🗂️ Árbol de archivos**: carpetas desplegables; doble clic en un archivo lo abre en un editor. Oculta `.git` y `node_modules`.
-- **🚦 Estado del proyecto**: rama de git y cambios sin confirmar, más comprobaciones con 🟢/🔴 y duración. Detecta solas los scripts `test`, `lint`, `typecheck`, `check` y `build` de `package.json` (y pytest, cargo, go); también puedes añadir comandos propios. Cada comprobación tiene un límite de 2 minutos.
-- **🕘 Historial de terminales**: todo lo que muestran las terminales se guarda con hora en `~/.kern/history`. Se puede buscar en todas las sesiones, exportar a `.txt` o `.json` y borrar (una sesión o todo).
+- **Árbol de archivos**: carpetas desplegables; doble clic en un archivo lo abre en un editor. Oculta `.git` y `node_modules`.
+- **Estado del proyecto**: rama de git y cambios sin confirmar, más comprobaciones con indicador verde o rojo y duración. Detecta solas los scripts `test`, `lint`, `typecheck`, `check` y `build` de `package.json` (y pytest, cargo, go); también puedes añadir comandos propios. Cada comprobación tiene un límite de 2 minutos.
+- **Historial de terminales**: todo lo que muestran las terminales se guarda con hora en `~/.kern/history`. Se puede buscar en todas las sesiones, exportar a `.txt` o `.json` y borrar (una sesión o todo).
 
-> **Privacidad:** el historial guarda la salida tal cual, así que puede incluir datos sensibles que se impriman en pantalla. Se queda en tu equipo; bórralo con 🗑 cuando quieras.
+> **Privacidad:** el historial guarda la salida tal cual, así que puede incluir datos sensibles que se impriman en pantalla. Se queda en tu equipo; bórralo con el botón de papelera cuando quieras.
 
 ## Enlaces, Markdown, SQL remoto, actualizaciones y Vim/Emacs
 
 - **Enlaces visuales**: `Ctrl+K` → «enlazar» une el panel activo con otro mediante una línea punteada que los sigue al moverlos. Se guarda en el layout; doble clic sobre la línea la quita.
 - **Notas en Markdown**: barra de formato (negrita, cursiva, título, listas, tareas, código, enlace), `Ctrl+I` cursiva y `Ctrl+Shift+P` para alternar la vista previa. Las casillas `- [ ]` se marcan desde la vista previa. El HTML se escapa siempre.
-- **SQL**: además de archivos SQLite, el panel acepta URLs `postgres://usuario:clave@host:5432/base` y `mysql://…` (también MariaDB). Devuelve hasta 1000 filas, con 30 s de límite, y la contraseña se oculta en los errores. Pulsa 💾 para guardar la URL con un nombre (`@mi-base`): se guarda en `~/.kern/secrets.json` (permisos 600, solo escritura desde la interfaz) y la contraseña ya no queda en el layout. Si dejas la URL en el panel, sí se guarda en el layout; usa entonces un usuario de solo lectura.
+- **SQL**: además de archivos SQLite, el panel acepta URLs `postgres://usuario:clave@host:5432/base` y `mysql://…` (también MariaDB). Devuelve hasta 1000 filas, con 30 s de límite, y la contraseña se oculta en los errores. Pulsa Guardar para guardar la URL con un nombre (`@mi-base`): se guarda en `~/.kern/secrets.json` (permisos 600, solo escritura desde la interfaz) y la contraseña ya no queda en el layout. Si dejas la URL en el panel, sí se guarda en el layout; usa entonces un usuario de solo lectura.
 - **Actualizaciones automáticas** (app instalada): Kern comprueba GitHub Releases al arrancar y cada 6 h, descarga la nueva versión y te avisa para reiniciar (o se instala al cerrar). «Buscar actualizaciones de Kern» en `Ctrl+K` lo fuerza. Para publicar una versión: `git tag v0.1.0 && git push origin v0.1.0`; el workflow *Instalador* sube el `.exe`, su `.blockmap` y `latest.yml`. Sin certificado de firma, Windows mostrará el aviso de SmartScreen en la primera instalación.
 - **Teclado del editor**: `Ctrl+K` → «Teclado del editor: Vim / Emacs / normal». Se recuerda y se aplica a todos los editores abiertos.
 
@@ -166,7 +166,7 @@ Pruebas con bases reales: `KERN_TEST_PG=postgres://… KERN_TEST_MYSQL=mysql://�
 - **Plantillas**: `Ctrl+K` → «Plantilla: Proyecto web / Revisión de código / Backend y base de datos». Pide la carpeta del proyecto, crea un layout nuevo con los paneles colocados y arranca los comandos iniciales (por ejemplo `npm run dev`; solo la primera vez, nunca al reconectar). «Guardar el layout actual como plantilla…» crea las tuyas.
 - **Exportar / importar layouts**: a un archivo `.json` con ids nuevos; no incluye agentes ni URLs de bases de datos con contraseña.
 - **Terminal con pestañas y vista dividida**: botón **+** dentro del panel y **⫿ Dividir**. Cada pestaña es una sesión persistente.
-- **Markdown en el editor**: al abrir un `.md` aparece **👁 Vista previa** (mismo renderizado seguro que las notas).
+- **Markdown en el editor**: al abrir un `.md` aparece **Vista previa** (mismo renderizado seguro que las notas).
 - **Buscar y reemplazar en el proyecto**: panel con resultados agrupados por archivo; un clic abre el editor en la línea exacta. Filtro por archivos (`*.ts,*.md`), mayúsculas y regex. Reemplazar actúa solo en los archivos marcados y no se puede deshacer (usa git).
 - **Panel de logs**: sigue un archivo (`tail -f`, detecta rotaciones) o un contenedor (`docker:nombre`), con filtro, solo errores y colores por nivel.
 - **Tema automático**: `Ctrl+K` → «Tema automático»: seguir al sistema, o claro de día (7:00–19:00) y oscuro de noche.
@@ -178,7 +178,7 @@ Pruebas con bases reales: `KERN_TEST_PG=postgres://… KERN_TEST_MYSQL=mysql://�
 
 ## Aspecto (tema claro y oscuro)
 - **Tema claro cálido** por defecto (crema, acento terracota, títulos con serif) y **oscuro cálido**. Sigue el tema del sistema hasta que lo cambies (paleta → "Cambiar tema claro/oscuro", o en la barra lateral); la elección se recuerda.
-- **Menú ☰** (arriba a la izquierda, o `Ctrl+B`): barra lateral con **Crear** (terminal, nota, editor, git, navegador, HTTP, SQL, Docker, GitHub, GitLab, zona, agente), **Paneles abiertos** (clic para ir al panel, × para cerrarlo), **Layouts** y snapshots, y **Cuentas y ajustes** (cuentas, atajos, hooks, plugins, auditoría, webhooks, tema). Reutiliza las acciones de la paleta.
+- **Menú lateral** (arriba a la izquierda, o `Ctrl+B`): barra lateral con **Crear** (terminal, nota, editor, git, navegador, HTTP, SQL, Docker, GitHub, GitLab, zona, agente), **Paneles abiertos** (clic para ir al panel, × para cerrarlo), **Layouts** y snapshots, y **Cuentas y ajustes** (cuentas, atajos, hooks, plugins, auditoría, webhooks, tema). Reutiliza las acciones de la paleta.
 - **Bienvenida** con saludo según la hora, campo "Escribe un comando…" que abre la paleta y botones rápidos.
 - Terminal y editor cambian de tema a la vez (paleta ANSI legible en ambos).
 - Se imita el *estilo* general de aplicaciones de chat modernas; Kern no usa nombres, logos ni marcas de terceros.

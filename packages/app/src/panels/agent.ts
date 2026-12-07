@@ -2,10 +2,11 @@ import type { PanelContent } from "../panel";
 import { Terminal } from "@xterm/xterm";
 import { createTerminal } from "./terminal";
 import { onTheme, xtermTheme } from "../theme";
+import { icon, withIcon, dot } from "../icons";
 
 export interface AgentRow { id: string; name: string; role: string; repo: string; branch: string; worktree: string; status: "working" | "waiting" | "idle" | "done" }
 
-const ICON: Record<string, string> = { working: "🟢 trabajando", waiting: "🟡 esperando aprobación", idle: "⚪ inactivo", done: "⚫ terminado" };
+const ICON: Record<string, string> = { working: `${dot("ok")} trabajando`, waiting: `${dot("warn")} esperando aprobación`, idle: `${dot("idle")} inactivo`, done: `${dot("off")} terminado` };
 const esc = (s: string) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]!);
 
 // shared poller
@@ -52,7 +53,7 @@ export function createAgent(props: Record<string, any>, setTitle: (t: string) =>
     <div class="ag-term" style="flex:1;min-height:0"></div>
     <div class="ag-replay" style="flex:1;min-height:0;display:none;flex-direction:column">
       <div style="display:flex;gap:8px;align-items:center;padding:4px 8px;font-size:12px;border-bottom:1px solid var(--border)">
-        <button class="rp-play">▶</button><input class="rp-seek" type="range" min="0" max="0" value="0" style="flex:1"><span class="rp-time" style="color:var(--dim);min-width:90px"></span>
+        <button class="rp-play" aria-label="Reproducir">${icon("play", 14)}</button><input class="rp-seek" type="range" min="0" max="0" value="0" style="flex:1"><span class="rp-time" style="color:var(--dim);min-width:90px"></span>
         <select class="rp-speed"><option value="1">1×</option><option value="4" selected>4×</option><option value="16">16×</option></select>
       </div>
       <div class="rp-term" style="flex:1;min-height:0"></div>
@@ -93,7 +94,7 @@ export function createAgent(props: Record<string, any>, setTitle: (t: string) =>
     seek.value = String(n);
     timeEl.textContent = `${fmt(events[Math.max(0, n - 1)]?.t ?? 0)} / ${fmt(events[events.length - 1]?.t ?? 0)}`;
   };
-  const stopReplay = () => { if (playing) clearTimeout(playing); playing = undefined; playBtn.textContent = "▶"; };
+  const stopReplay = () => { if (playing) clearTimeout(playing); playing = undefined; playBtn.innerHTML = icon("play", 14); };
   const step = () => {
     if (pos >= events.length) return stopReplay();
     renderTo(pos + 1);
@@ -109,7 +110,7 @@ export function createAgent(props: Record<string, any>, setTitle: (t: string) =>
     seek.max = String(events.length);
     renderTo(events.length);
   };
-  playBtn.onclick = () => { if (playing) return stopReplay(); if (pos >= events.length) { rterm?.reset(); pos = 0; } playBtn.textContent = "⏸"; step(); };
+  playBtn.onclick = () => { if (playing) return stopReplay(); if (pos >= events.length) { rterm?.reset(); pos = 0; } playBtn.innerHTML = icon("pause", 14); step(); };
   seek.oninput = () => { stopReplay(); renderTo(Number(seek.value)); };
 
   const loadDiff = async () => {
@@ -122,10 +123,10 @@ export function createAgent(props: Record<string, any>, setTitle: (t: string) =>
     files.forEach((f, fi) => {
       const box = document.createElement("div");
       box.style.cssText = "margin-bottom:12px;border:1px solid var(--border);border-radius:6px";
-      box.innerHTML = `<div style="padding:4px 8px;background:var(--panel-2);color:var(--accent)">${esc(f.file)}${f.isNew ? " (nuevo)" : ""}${f.isNew ? ` <span style="float:right"><button data-fi="${fi}" data-act="approve">✓ Aprobar</button> <button data-fi="${fi}" data-act="reject">✗ Rechazar</button></span>` : ""}</div>`;
+      box.innerHTML = `<div style="padding:4px 8px;background:var(--panel-2);color:var(--accent)">${esc(f.file)}${f.isNew ? " (nuevo)" : ""}${f.isNew ? ` <span style="float:right"><button data-fi="${fi}" data-act="approve">Aprobar</button> <button data-fi="${fi}" data-act="reject">Rechazar</button></span>` : ""}</div>`;
       f.hunks.forEach((h, hi) => {
         const hb = document.createElement("div");
-        hb.innerHTML = (f.isNew ? "" : `<div style="padding:3px 8px;text-align:right"><button data-fi="${fi}" data-hi="${hi}" data-act="approve">✓ Aprobar bloque</button> <button data-fi="${fi}" data-hi="${hi}" data-act="reject">✗ Rechazar</button></div>`) +
+        hb.innerHTML = (f.isNew ? "" : `<div style="padding:3px 8px;text-align:right"><button data-fi="${fi}" data-hi="${hi}" data-act="approve">Aprobar bloque</button> <button data-fi="${fi}" data-hi="${hi}" data-act="reject">Rechazar</button></div>`) +
           `<pre style="margin:0;padding:4px 8px;overflow:auto">` + h.text.split("\n").map((l) => {
             const c = l.startsWith("+") ? "var(--ok)" : l.startsWith("-") ? "var(--danger)" : l.startsWith("@@") ? "var(--accent)" : "inherit";
             return `<div style="color:${c}">${esc(l) || " "}</div>`;
@@ -161,7 +162,7 @@ export function createAgent(props: Record<string, any>, setTitle: (t: string) =>
   const unsub = subscribe((rows) => {
     const me = rows.find((r) => r.id === id);
     if (!me) { statusEl.textContent = "agente no encontrado"; return; }
-    statusEl.textContent = `${ICON[me.status]} · ${me.role} · ${me.branch}`;
+    statusEl.innerHTML = `${ICON[me.status]} · ${me.role} · ${me.branch}`;
     setTitle(`${me.name} — ${me.status}`);
     el.dataset.status = me.status;
     if (view === "diff" && me.status === "working") loadDiff();

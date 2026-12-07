@@ -1,10 +1,12 @@
 import type { Action } from "./palette";
 import type { Panel } from "./panel";
 import { getTheme, toggleTheme, onTheme } from "./theme";
+import { icon } from "./icons";
 
+/** Tipo de panel -> nombre de icono (ver icons.ts) */
 const ICON: Record<string, string> = {
-  terminal: "⌨️", notes: "📝", editor: "📄", git: "🌿", github: "🐙", gitlab: "🦊", linear: "📐", http: "🌐", sql: "🗄️", docker: "🐳",
-  browser: "🧭", files: "🗂️", status: "🚦", history: "🕘", search: "🔎", logs: "📜", env: "🔐", agent: "🤖", zone: "▭", accounts: "🔑", clock: "🕐",
+  terminal: "terminal", notes: "notes", editor: "editor", git: "git", github: "github", gitlab: "gitlab", linear: "linear", http: "http", sql: "sql", docker: "docker",
+  browser: "browser", files: "files", status: "status", history: "history", search: "search", logs: "logs", env: "env", agent: "agent", zone: "zone", accounts: "accounts",
 };
 
 interface Deps {
@@ -15,7 +17,7 @@ interface Deps {
   currentLayout: () => string;
 }
 
-/** Barra lateral (☰). Reutiliza las acciones de la paleta: no duplica lógica. */
+/** Barra lateral (menú). Reutiliza las acciones de la paleta: no duplica lógica. */
 export function initSidebar(d: Deps) {
   const scroll = document.getElementById("sb-scroll")!;
   const body = document.body;
@@ -41,7 +43,8 @@ export function initSidebar(d: Deps) {
   const item = (ico: string, label: string, onClick: () => void, extra?: HTMLElement, active = false) => {
     const b = el("div", "sb-item" + (active ? " active" : ""));
     b.setAttribute("role", "button"); b.tabIndex = 0;
-    b.append(el("span", "ico", ico), el("span", "lbl", label));
+    const ic = el("span", "ico"); ic.innerHTML = icon(ico, 17);
+    b.append(ic, el("span", "lbl", label));
     if (extra) b.append(extra);
     b.addEventListener("click", onClick);
     b.addEventListener("keydown", (e) => { if (e.key === "Enter") onClick(); });
@@ -58,15 +61,15 @@ export function initSidebar(d: Deps) {
     scroll.append(el("div", "sb-title", "Crear"));
     const grid = el("div", "sb-grid");
     const create: [string, string, RegExp][] = [
-      ["⌨️", "Terminal", /^Nueva terminal$/], ["📝", "Nota", /^Nueva nota$/], ["📄", "Editor", /^Nuevo editor$/], ["🌿", "Git", /^Nuevo panel de git$/],
-      ["🧭", "Navegador", /^Nuevo navegador$/], ["🌐", "HTTP", /^Nuevo cliente HTTP$/], ["🗄️", "SQL", /^Nuevo cliente SQL/], ["🐳", "Docker", /^Nuevo panel de Docker$/],
-      ["🐙", "GitHub", /^Nuevo panel de GitHub/], ["🦊", "GitLab", /^Nuevo panel de GitLab/], ["▭", "Zona", /^Nueva zona$/], ["🤖", "Agente", /^Lanzar agente…$/],
-      ["🗂️", "Archivos", /^Nuevo árbol de archivos$/], ["🚦", "Estado", /^Nuevo estado del proyecto$/], ["🕘", "Historial", /^Historial de terminales/], ["🔎", "Buscar", /^Nuevo buscar y reemplazar/], ["📜", "Logs", /^Nuevo panel de logs/], ["🔐", "Variables", /^Nuevo editor de variables/],
+      ["terminal", "Terminal", /^Nueva terminal$/], ["notes", "Nota", /^Nueva nota$/], ["editor", "Editor", /^Nuevo editor$/], ["git", "Git", /^Nuevo panel de git$/],
+      ["browser", "Navegador", /^Nuevo navegador$/], ["http", "HTTP", /^Nuevo cliente HTTP$/], ["sql", "SQL", /^Nuevo cliente SQL/], ["docker", "Docker", /^Nuevo panel de Docker$/],
+      ["github", "GitHub", /^Nuevo panel de GitHub/], ["gitlab", "GitLab", /^Nuevo panel de GitLab/], ["zone", "Zona", /^Nueva zona$/], ["agent", "Agente", /^Lanzar agente…$/],
+      ["files", "Archivos", /^Nuevo árbol de archivos$/], ["status", "Estado", /^Nuevo estado del proyecto$/], ["history", "Historial", /^Historial de terminales/], ["search", "Buscar", /^Nuevo buscar y reemplazar/], ["logs", "Logs", /^Nuevo panel de logs/], ["env", "Variables", /^Nuevo editor de variables/],
     ];
     for (const [ico, name, re] of create) {
       const a = acts.find((x) => re.test(x.label));
       if (!a) continue;
-      const b = el("button"); b.append(el("span", "ico", ico), document.createTextNode(name));
+      const b = el("button"); const ic = el("span", "ico"); ic.innerHTML = icon(ico, 17); b.append(ic, document.createTextNode(name));
       b.addEventListener("click", run(a));
       grid.append(b);
     }
@@ -79,7 +82,7 @@ export function initSidebar(d: Deps) {
     for (const p of d.panels.values()) {
       const x = el("span", "x", "×"); x.title = "Cerrar panel";
       x.addEventListener("click", (e) => { e.stopPropagation(); d.closePanel(p); render(); });
-      scroll.append(item(ICON[p.state.type] ?? "▫️", p.state.title, () => { close(); d.goTo(p); }, x, p.state.id === focusedId));
+      scroll.append(item(ICON[p.state.type] ?? "file", p.state.title, () => { close(); d.goTo(p); }, x, p.state.id === focusedId));
     }
 
     // --- Layouts y snapshots ---
@@ -87,20 +90,20 @@ export function initSidebar(d: Deps) {
     const layouts = byLabel(/^Cargar layout: /);
     for (const a of layouts) {
       const name = a.label.replace("Cargar layout: ", "");
-      scroll.append(item("🗂️", name, run(a), undefined, name === d.currentLayout()));
+      scroll.append(item("layout", name, run(a), undefined, name === d.currentLayout()));
     }
     if (!layouts.length) scroll.append(el("div", "sb-empty", "Aún no has guardado layouts"));
-    for (const a of byLabel(/^Snapshot: /)) scroll.append(item("📸", a.label.replace("Snapshot: ", "Snapshot · "), run(a)));
-    for (const a of byLabel(/^(Guardar layout como…|Guardar snapshot del layout…)$/)) scroll.append(item("＋", a.label.replace("…", ""), run(a)));
+    for (const a of byLabel(/^Snapshot: /)) scroll.append(item("snapshot", a.label.replace("Snapshot: ", "Snapshot · "), run(a)));
+    for (const a of byLabel(/^(Guardar layout como…|Guardar snapshot del layout…)$/)) scroll.append(item("plus", a.label.replace("…", ""), run(a)));
 
     // --- Cuentas y ajustes ---
     scroll.append(el("div", "sb-title", "Cuentas y ajustes"));
     const settings: [string, RegExp][] = [
-      ["🔑", /^Conectar cuentas/], ["⌨️", /^Configurar atajos/], ["🪝", /^Editar hooks/], ["🧩", /^Plugins instalados/], ["🛡️", /^Ver registro de auditoría/],
-      ["🧠", /^Memoria compartida/], ["🔔", /^Configurar webhook de Slack/], ["🔔", /^Configurar webhook de Discord/],
+      ["key", /^Conectar cuentas/], ["terminal", /^Configurar atajos/], ["hook", /^Editar hooks/], ["plugin", /^Plugins instalados/], ["shield", /^Ver registro de auditoría/],
+      ["memory", /^Memoria compartida/], ["bell", /^Configurar webhook de Slack/], ["bell", /^Configurar webhook de Discord/],
     ];
     for (const [ico, re] of settings) { const a = acts.find((x) => re.test(x.label)); if (a) scroll.append(item(ico, a.label.replace("…", ""), run(a))); }
-    scroll.append(item(getTheme() === "dark" ? "☀️" : "🌙", getTheme() === "dark" ? "Cambiar a tema claro" : "Cambiar a tema oscuro", () => { toggleTheme(); }));
+    scroll.append(item(getTheme() === "dark" ? "sun" : "moon", getTheme() === "dark" ? "Cambiar a tema claro" : "Cambiar a tema oscuro", () => { toggleTheme(); }));
   }
 
   return { open, close, toggle, render };

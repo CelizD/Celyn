@@ -1,4 +1,5 @@
 import type { PanelContent } from "../panel";
+import { icon, withIcon, dot } from "../icons";
 
 declare global {
   interface Window { kernDesktop?: { isDesktop: boolean; onQuickCapture(cb: () => void): void; checkUpdates?(): Promise<{ ok: boolean; message?: string; current?: string; latest?: string; available?: boolean }> } }
@@ -10,10 +11,10 @@ export function createBrowser(props: Record<string, any>, onChange: () => void):
   const el = document.createElement("div");
   el.style.cssText = "display:flex;flex-direction:column;height:100%";
   el.innerHTML = `<div style="display:flex;gap:6px;padding:6px;border-bottom:1px solid var(--border)">
-      ${desktop ? `<button class="bk">←</button><button class="fw">→</button>` : ""}
-      <button class="rl">↻</button>
+      ${desktop ? `<button class="bk" aria-label="Atrás">${icon("chevLeft", 15)}</button><button class="fw" aria-label="Adelante">${icon("chevRight", 15)}</button>` : ""}
+      <button class="rl" title="Recargar" aria-label="Recargar">${icon("refresh", 15)}</button>
       <input class="u" style="flex:1;background:var(--code-bg);color:inherit;border:1px solid var(--border);border-radius:4px;padding:4px 6px" placeholder="http://localhost:3000">
-      ${desktop ? `<button class="dt" title="DevTools">🛠</button>` : ""}
+      ${desktop ? `<button class="dt" title="DevTools" aria-label="DevTools">${icon("wrench", 15)}</button>` : ""}
     </div>
     ${desktop
       ? `<webview style="flex:1;background:#fff" partition="persist:kern" allowpopups></webview>`

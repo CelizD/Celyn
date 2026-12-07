@@ -57,7 +57,7 @@ export async function searchFiles(cwd: string, q: string, o: SearchOpts = {}) {
       const m = re.exec(lines[i]);
       if (!m) continue;
       hit = true;
-      matches.push({ file: path.relative(root, file), path: file, line: i + 1, col: m.index + 1, text: lines[i].trim().slice(0, 300) });
+      matches.push({ file: path.relative(root, file).split(path.sep).join("/"), path: file, line: i + 1, col: m.index + 1, text: lines[i].trim().slice(0, 300) });
       if (matches.length >= max) { truncated = true; break outer; }
     }
     if (hit) files++;

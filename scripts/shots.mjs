@@ -47,7 +47,7 @@ await page.locator(".panel .all").click();
 await page.waitForFunction(() => document.querySelectorAll(".chk[data-state='ok']").length === 3, null, { timeout: 30000 });
 await page.waitForTimeout(500);
 await shot("espacio");
-// 3) menú ☰
+// 3) menú lateral
 await page.click("#menu-btn"); await page.waitForTimeout(500);
 await shot("menu");
 await page.keyboard.press("Escape"); await page.waitForTimeout(300);

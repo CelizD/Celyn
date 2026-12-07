@@ -1,5 +1,6 @@
 import type { Canvas } from "./canvas";
 import type { PanelState } from "./state";
+import { icon } from "./icons";
 
 export interface PanelContent {
   el: HTMLElement;
@@ -36,7 +37,7 @@ export class Panel {
       this.el.classList.add("zone");
       const col = document.createElement("button");
       col.className = "collapse";
-      col.textContent = "▾";
+      col.innerHTML = icon("chevDown", 14); col.setAttribute("aria-label", "Plegar zona");
       col.onclick = () => { state.props.collapsed = !state.props.collapsed; this.applyCollapsed(); cb.onCollapse?.(this); cb.onChange(); };
       bar.append(this.titleEl, col, close);
       this.titleEl.ondblclick = () => { const n = prompt("Nombre de la zona", state.title); if (n) { this.setTitle(n); cb.onChange(); } };
@@ -56,7 +57,7 @@ export class Panel {
 
   private drag(handle: HTMLElement, fn: (dx: number, dy: number) => void) {
     handle.addEventListener("pointerdown", (e) => {
-      if ((e.target as HTMLElement).tagName === "BUTTON") return;
+      if ((e.target as HTMLElement).closest("button")) return;
       e.preventDefault(); e.stopPropagation();
       this.focus();
       document.body.classList.add("dragging");
@@ -77,7 +78,7 @@ export class Panel {
   applyCollapsed() {
     this.el.classList.toggle("collapsed", !!this.state.props.collapsed);
     const b = this.el.querySelector(".collapse");
-    if (b) b.textContent = this.state.props.collapsed ? "▸" : "▾";
+    if (b) b.innerHTML = icon(this.state.props.collapsed ? "chevRight" : "chevDown", 14);
   }
 
   setTitle(t: string) { this.state.title = t; this.titleEl.textContent = t; this.el.setAttribute("aria-label", `${this.state.type}: ${t}`); }

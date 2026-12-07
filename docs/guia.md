@@ -6,7 +6,7 @@ Kern es un lienzo infinito donde colocas terminales reales, editores, notas, git
 
 ## 1. Tu primer espacio
 
-Escribe `Ctrl+K` (o pulsa el campo grande) y empieza a teclear lo que quieres hacer: «terminal», «nota», «git»… También puedes abrir el menú **☰** (`Ctrl+B`) y pulsar un botón de **Crear**.
+Escribe `Ctrl+K` (o pulsa el campo grande) y empieza a teclear lo que quieres hacer: «terminal», «nota», «git»… También puedes abrir el menú **el menú lateral** (`Ctrl+B`) y pulsar un botón de **Crear**.
 
 - **Mover** un panel: arrastra su barra de título. **Redimensionar**: la esquina inferior derecha.
 - **Moverte por el lienzo**: arrastra el fondo, o `Ctrl`+rueda para el zoom. En el móvil, un dedo mueve y dos dedos hacen zoom.
@@ -19,8 +19,8 @@ Escribe `Ctrl+K` (o pulsa el campo grande) y empieza a teclear lo que quieres ha
 | Quiero… | Cómo |
 |---|---|
 | Un proyecto listo | `Ctrl+K` → **Plantilla: Proyecto web** (pide la carpeta y arranca `npm run dev`) |
-| Ver si todo pasa | Panel **Estado**: 🟢/🔴 de test, lint y build |
-| Buscar en el código | Panel **Buscar**; un clic abre el archivo en esa línea. Reemplazar tiene **↶ Deshacer** |
+| Ver si todo pasa | Panel **Estado**: indicador verde o rojo de test, lint y build |
+| Buscar en el código | Panel **Buscar**; un clic abre el archivo en esa línea. Reemplazar tiene **Deshacer** |
 | Varias terminales en un panel | Botón **+** y **⫿ Dividir** dentro de la terminal |
 | Apuntar ideas | **Nota** con Markdown y vista previa |
 | Recordar un comando de ayer | Panel **Historial**: busca en todo lo que escribiste |

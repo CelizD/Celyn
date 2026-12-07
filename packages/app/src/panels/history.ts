@@ -1,4 +1,5 @@
 import type { PanelContent } from "../panel";
+import { icon, withIcon, dot } from "../icons";
 const esc = (s: string) => String(s).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]!);
 const fmt = (t: number) => new Date(t).toLocaleString();
 
@@ -14,7 +15,7 @@ export function createHistory(props: Record<string, any>, onChange: () => void, 
     </div>
     <div style="display:flex;gap:6px;padding:6px;border-bottom:1px solid var(--border);align-items:center">
       <select class="sess" style="flex:1;background:var(--code-bg);border:1px solid var(--border);border-radius:8px;padding:3px"></select>
-      <button class="txt">⬇ .txt</button><button class="json">⬇ .json</button><button class="clr" title="Borrar el historial de la sesión elegida (o todo)">🗑</button>
+      <button class="txt">${withIcon("download", ".txt", 14)}</button><button class="json">${withIcon("download", ".json", 14)}</button><button class="clr" title="Borrar el historial de la sesión elegida (o todo)" aria-label="Borrar historial">${icon("trash", 15)}</button>
     </div>
     <div class="res" style="flex:1;overflow:auto"></div>`;
   const q = <T extends HTMLElement>(s: string) => el.querySelector<T>(s)!;

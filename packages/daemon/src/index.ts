@@ -378,7 +378,7 @@ async function handoff(from: string) {
     try {
       const s = await agents.summary(from);
       const text = `[Resultado del agente «${s.name}» (rama ${s.branch})]\n${s.files.length ? "Archivos cambiados: " + s.files.join(", ") + "\n" : ""}Última salida:\n${s.tail}\n[Fin del resultado] Continúa a partir de esto.`;
-      manager.write(b, text.replace(/\r?\n/g, " ⏎ ").slice(0, 3500) + "\r");
+      manager.write(b, text.replace(/\r?\n/g, " / ").slice(0, 3500) + "\r");
       audit("agent.handoff", { from, to: b }, "");
       broadcast({ type: "command", action: "toast", text: `«${s.name}» terminó: resultado enviado a ${agents.agents.get(b)!.name}` });
     } catch (e) { broadcast({ type: "command", action: "toast", text: `Encadenado falló: ${String((e as Error).message).slice(0, 100)}` }); }
@@ -417,6 +417,6 @@ setInterval(() => purgeHistory(getSettings().historyDays).catch(() => {}), 6 * 3
 
 server.listen(PORT, HOST, () => {
   console.log(`kern daemon on ${HOST}:${PORT}${TOKEN ? " (token requerido)" : ""}`);
-  if (HOST !== "127.0.0.1" && HOST !== "localhost" && !TOKEN) console.warn("⚠ Expuesto en la red SIN token: define KERN_TOKEN");
+  if (HOST !== "127.0.0.1" && HOST !== "localhost" && !TOKEN) console.warn("Aviso: expuesto en la red SIN token: define KERN_TOKEN");
 });
 process.on("SIGINT", () => process.exit(0));
