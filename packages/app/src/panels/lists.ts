@@ -1,3 +1,4 @@
+import { askText } from "../dialogs";
 import type { PanelContent } from "../panel";
 import { icon, withIcon, dot } from "../icons";
 
@@ -92,14 +93,14 @@ export function createAccounts(toast: (t: string) => void): PanelContent {
   const put = (key: string, value: string) => fetch("/api/secrets", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ key, value }) });
 
   const connectGithub = async () => {
-    const t = prompt("Token personal de GitHub\n\nCréalo en: github.com/settings/tokens\n(Fine-grained: permiso de lectura de 'Contents', 'Pull requests', 'Issues' y 'Commit statuses')");
+    const t = await askText("Token personal de GitHub\n\nCréalo en: github.com/settings/tokens\n(Fine-grained: permiso de lectura de 'Contents', 'Pull requests', 'Issues' y 'Commit statuses')");
     if (t === null) return;
     await put("github_token", t.trim()); toast(t.trim() ? "Token de GitHub guardado" : "Desconectado de GitHub"); refresh();
   };
   const connectGitlab = async (cur?: string) => {
-    const host = prompt("Dirección de tu GitLab\n(déjala así para gitlab.com; o la de tu empresa, p. ej. https://git.empresa.com)", cur ? `https://${cur}` : "https://gitlab.com");
+    const host = await askText("Dirección de tu GitLab\n(déjala así para gitlab.com; o la de tu empresa, p. ej. https://git.empresa.com)", cur ? `https://${cur}` : "https://gitlab.com");
     if (host === null) return;
-    const t = prompt("Token de acceso personal de GitLab\n\nCréalo en: Preferencias → Tokens de acceso\n(scope: read_api)");
+    const t = await askText("Token de acceso personal de GitLab\n\nCréalo en: Preferencias → Tokens de acceso\n(scope: read_api)");
     if (t === null) return;
     await put("gitlab_url", host.trim() === "https://gitlab.com" ? "" : host.trim());
     await put("gitlab_token", t.trim()); toast(t.trim() ? "Token de GitLab guardado" : "Desconectado de GitLab"); refresh();
@@ -115,7 +116,7 @@ export function createAccounts(toast: (t: string) => void): PanelContent {
   const login = async (provider: "github" | "gitlab", name: string) => {
     clearTimeout(flowTimer);
     if (!configured.includes(`${provider}_client_id`)) {
-      const id = prompt(`Client ID de tu app OAuth de ${name}\n\nRegístrala una vez (gratis) y activa «Device flow» (GitHub) o «Device authorization grant» (GitLab). Ver el README.`);
+      const id = await askText(`Client ID de tu app OAuth de ${name}\n\nRegístrala una vez (gratis) y activa «Device flow» (GitHub) o «Device authorization grant» (GitLab). Ver el README.`);
       if (!id) return;
       await put(`${provider}_client_id`, id.trim()); configured.push(`${provider}_client_id`);
     }

@@ -1,3 +1,4 @@
+import { askConfirm } from "../dialogs";
 import type { PanelContent } from "../panel";
 import { icon, withIcon, dot } from "../icons";
 const esc = (s: string) => String(s).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]!);
@@ -57,7 +58,7 @@ export function createHistory(props: Record<string, any>, onChange: () => void, 
   q(".md").onclick = () => download("md");
   q(".clr").onclick = async () => {
     const what = sess.value ? `el historial de «${name(sess.value)}»` : "TODO el historial de terminales";
-    if (!confirm(`¿Borrar ${what}?`)) return;
+    if (!await askConfirm(`¿Borrar ${what}?`)) return;
     const r = await fetch("/api/history/clear", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(sess.value ? { id: sess.value } : {}) });
     deps.toast(r.ok ? "Historial borrado" : "No se pudo borrar");
     await loadSessions(); search();

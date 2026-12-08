@@ -1,3 +1,4 @@
+import { askText, askConfirm, tell } from "./dialogs";
 import { Canvas } from "./canvas";
 import { Panel } from "./panel";
 import { Palette, fuzzy, type Action } from "./palette";
@@ -189,7 +190,7 @@ async function switchLayout(name: string) {
 
 async function setSecret(key: string, label: string) {
   const configured: string[] = (await (await fetch("/api/secrets")).json()).configured;
-  const v = prompt(`${label}\n(se guarda solo en el daemon; ${configured.includes(key) ? "YA configurado — deja vacío para borrar" : "aún no configurado"})`, "");
+  const v = await askText(`${label}\n(se guarda solo en el daemon; ${configured.includes(key) ? "YA configurado — deja vacío para borrar" : "aún no configurado"})`, "");
   if (v === null) return;
   await fetch("/api/secrets", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ key, value: v.trim() }) });
   toast(v.trim() ? "Guardado" : "Borrado");
@@ -203,22 +204,22 @@ const focusedPanel = () => {
 
 async function launchAgent(opts?: { count?: number }) {
   const meta = await (await fetch("/api/agents")).json();
-  const repo = prompt("Ruta del repositorio git", localStorage.getItem("kern.repo") ?? "~/");
+  const repo = await askText("Ruta del repositorio git", localStorage.getItem("kern.repo") ?? "~/");
   if (!repo) return;
   localStorage.setItem("kern.repo", repo);
-  const role = prompt(`Rol (${meta.roles.join(", ")})`, "implementacion");
+  const role = await askText(`Rol (${meta.roles.join(", ")})`, "implementacion");
   if (role === null) return;
-  const preset = prompt("Agente: claude, codex, aider o un comando propio ($KERN_PROMPT contiene la tarea)", "claude");
+  const preset = await askText("Agente: claude, codex, aider o un comando propio ($KERN_PROMPT contiene la tarea)", "claude");
   if (preset === null) return;
   const cmd = ({ claude: 'claude "$KERN_PROMPT"', codex: 'codex "$KERN_PROMPT"', aider: 'aider --message "$KERN_PROMPT"' } as Record<string, string>)[preset] ?? preset;
-  const task = prompt("Tarea para el agente", "");
+  const task = await askText("Tarea para el agente", "");
   if (task === null) return;
   const n = opts?.count ?? 1;
   for (let i = 0; i < n; i++) {
     const id = uid();
     const r = await fetch("/api/agents", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id, repo, role, command: cmd, prompt: task }) });
     const j = await r.json();
-    if (!r.ok) { alert(j.error); return; }
+    if (!r.ok) { await tell(j.error); return; }
     const c = canvas.toWorld(window.innerWidth / 2, window.innerHeight / 2);
     const p = addPanel({ id, type: "agent", x: c.x - 320 + i * 40, y: c.y - 220 + i * 40, w: 640, h: 440, title: j.name, props: { agentId: id, name: j.name, role: j.role, repo: j.repo, worktree: j.worktree } });
     p.focus();
@@ -229,7 +230,7 @@ async function launchAgent(opts?: { count?: number }) {
 
 async function sendContext(agentId: string) {
   const p = focusedPanel();
-  if (!p || p.state.type === "agent") { alert("Enfoca antes un panel que no sea el agente (editor, terminal o nota)."); return; }
+  if (!p || p.state.type === "agent") { await tell("Enfoca antes un panel que no sea el agente (editor, terminal o nota)."); return; }
   let ctx = `[Contexto Kern] Panel activo: ${p.state.title} (${p.state.type}).`;
   if (p.state.props.path) ctx += ` Archivo: ${p.state.props.path}.`;
   const t = (p.content?.searchText?.() ?? "").trim();
@@ -271,8 +272,8 @@ async function actions(q: string): Promise<Action[]> {
     { label: "Ver registro de auditoría", run: async () => { const a = await (await fetch("/api/audit?n=1")).json(); newPanel("editor", { path: a.file }, "audit.log"); } },
     { label: "Plugins instalados", run: async () => { const p = await (await fetch("/api/plugins")).json(); toast(p.plugins.length ? `Plugins: ${p.plugins.join(", ")}` : `Sin plugins. Carpeta: ${p.dir}`); } },
     { label: "Nueva terminal", run: () => newPanel("terminal") },
-    { label: "Nueva terminal SSH (se reconecta sola)…", run: () => {
-      const t = parseSsh(prompt("Servidor: usuario@host o usuario@host:puerto", localStorage.getItem("kern.ssh") ?? "") ?? "");
+    { label: "Nueva terminal SSH (se reconecta sola)…", run: async () => {
+      const t = parseSsh(await askText("Servidor: usuario@host o usuario@host:puerto", localStorage.getItem("kern.ssh") ?? "") ?? "");
       if (!t) return toast("Servidor no válido. Ejemplo: dani@servidor.com o dani@10.0.0.5:2222");
       localStorage.setItem("kern.ssh", `${t.user ? t.user + "@" : ""}${t.host}${t.port ? ":" + t.port : ""}`);
       newPanel("terminal", { run: sshCommand(t, /win/i.test(navigator.platform)) }, `ssh ${t.host}`);
@@ -301,7 +302,7 @@ async function actions(q: string): Promise<Action[]> {
     { label: "Voran: voz más grave", hint: `${getPitch()}`, run: () => { setPitch(getPitch() - 0.1); speak("Mi voz es más grave.", "info"); } },
     ...Object.keys(COLORS).map((c) => ({ label: `Voran: color ${c}`, hint: getColor() === c ? "activo" : "", run: () => { setColor(c); speak(`Ahora soy ${c}.`, "info"); } })),
     ...ACCESSORIES.map((a) => ({ label: `Voran: accesorio ${a}`, hint: getAccessory() === a ? "activo" : "", run: () => { setAccessory(a); if (a !== "ninguno") speak(`¿Qué tal me queda ${a === "gafas" || a === "auriculares" ? "las " + a : "el " + a}?`, "info"); } })),
-    { label: "Voran: avisarme de comandos largos…", hint: `${Number(localStorage.getItem("kern.voran.longcmd") ?? 30)} s`, run: () => { const v = prompt("Avisar si un comando de la terminal tarda al menos (segundos; 0 = nunca)", localStorage.getItem("kern.voran.longcmd") ?? "30"); if (v != null && /^\d+$/.test(v)) { localStorage.setItem("kern.voran.longcmd", v); toast(v === "0" ? "Sin avisos de comandos largos" : `Aviso a partir de ${v} s`); } } },
+    { label: "Voran: avisarme de comandos largos…", hint: `${Number(localStorage.getItem("kern.voran.longcmd") ?? 30)} s`, run: async () => { const v = await askText("Avisar si un comando de la terminal tarda al menos (segundos; 0 = nunca)", localStorage.getItem("kern.voran.longcmd") ?? "30"); if (v != null && /^\d+$/.test(v)) { localStorage.setItem("kern.voran.longcmd", v); toast(v === "0" ? "Sin avisos de comandos largos" : `Aviso a partir de ${v} s`); } } },
     { label: "Voran: resumen del proyecto ahora", run: () => { if (!isShown()) setShown(true); void projectSummary(true); } },
     { label: localStorage.getItem("kern.voran.summary") === "0" ? "Voran: activar el resumen al abrir" : "Voran: desactivar el resumen al abrir", run: () => { const off = localStorage.getItem("kern.voran.summary") !== "0"; localStorage.setItem("kern.voran.summary", off ? "0" : "1"); toast(off ? "Sin resumen al abrir" : "Con resumen al abrir"); } },
     { label: soundOn() ? "Sonidos: desactivar" : "Sonidos: activar (avisos cortos, sin descargar nada)", run: () => { setSoundOn(!soundOn()); toast(soundOn() ? "Sonidos activados" : "Sonidos desactivados"); play("ok"); } },
@@ -315,12 +316,12 @@ async function actions(q: string): Promise<Action[]> {
     { label: "Alto contraste (alternar)", hint: getContrast() ? "activo" : "", run: () => { setContrast(!getContrast()); toast(getContrast() ? "Alto contraste activado" : "Alto contraste desactivado"); } },
     ...([["system", "seguir al sistema"], ["time", "claro de día y oscuro de noche (7:00–19:00)"], ["manual", "manual"]] as const).map(([k, d]) => ({ label: `Tema automático: ${d}`, hint: getThemeMode() === k ? "activo" : "", run: () => { setThemeMode(k); toast(`Tema: ${d}`); } })),
     ...BUILTIN.map((t) => ({ label: `Plantilla: ${t.name}`, hint: t.desc, run: () => applyTemplate(t) })),
-    { label: "Guardar el layout actual como plantilla…", run: async () => { const n = prompt("Nombre de la plantilla"); if (!n) return; await saveLayout("tpl-" + n.trim(), { panels: toTemplate(n, snapshot().panels).panels.map((p) => ({ ...p, id: uid() })), view: { x: canvas.x, y: canvas.y, zoom: canvas.zoom } }); toast(`Plantilla «${n}» guardada`); } },
+    { label: "Guardar el layout actual como plantilla…", run: async () => { const n = await askText("Nombre de la plantilla"); if (!n) return; await saveLayout("tpl-" + n.trim(), { panels: toTemplate(n, snapshot().panels).panels.map((p) => ({ ...p, id: uid() })), view: { x: canvas.x, y: canvas.y, zoom: canvas.zoom } }); toast(`Plantilla «${n}» guardada`); } },
     { label: "Abrir Kern en el móvil (código QR)", hint: "misma red wifi", run: showMobileQr },
     { label: "Compartir terminal activa en solo lectura…", hint: "enlace temporal", run: shareTerminal },
     { label: "Compartir terminal activa SIN ocultar secretos…", hint: "avanzado", run: () => shareTerminal(false) },
     { label: "Dejar de compartir terminales", run: async () => { await fetch("/api/share/revoke", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }); toast("Enlaces de solo lectura revocados"); } },
-    { label: "Historial: conservar solo N días…", run: async () => { const cur = await (await fetch("/api/settings")).json(); const n = prompt("¿Cuántos días conservar el historial de terminales? (0 = siempre)", String(cur.historyDays)); if (n === null) return; await putSettings({ historyDays: Number(n) }); toast(Number(n) ? `Historial: se borra lo anterior a ${Number(n)} días` : "Historial: se conserva siempre"); } },
+    { label: "Historial: conservar solo N días…", run: async () => { const cur = await (await fetch("/api/settings")).json(); const n = await askText("¿Cuántos días conservar el historial de terminales? (0 = siempre)", String(cur.historyDays)); if (n === null) return; await putSettings({ historyDays: Number(n) }); toast(Number(n) ? `Historial: se borra lo anterior a ${Number(n)} días` : "Historial: se conserva siempre"); } },
     { label: "Historial: pausar o reanudar la grabación", run: async () => { const cur = await (await fetch("/api/settings")).json(); await putSettings({ historyRecord: !cur.historyRecord }); toast(cur.historyRecord ? "Historial en pausa (las terminales nuevas no se graban)" : "Historial activado para las terminales nuevas"); } },
     { label: "Historial: tachar secretos al grabar (alternar)", run: async () => { const cur = await (await fetch("/api/settings")).json(); await putSettings({ historyRedact: !cur.historyRedact }); toast(cur.historyRedact ? "Los secretos se guardarán sin tachar" : "Los secretos se tachan antes de guardarse"); } },
     { label: "Exportar layout a un archivo", run: exportLayout },
@@ -329,7 +330,7 @@ async function actions(q: string): Promise<Action[]> {
     { label: "Nueva nota", run: () => newPanel("notes") },
     { label: "Nuevo editor", run: () => newPanel("editor") },
     { label: "Lanzar agente…", run: () => launchAgent() },
-    { label: "Lanzar varios agentes en paralelo…", run: () => { const n = Number(prompt("¿Cuántos?", "3")); if (n > 0) launchAgent({ count: Math.min(n, 8) }); } },
+    { label: "Lanzar varios agentes en paralelo…", run: async () => { const n = Number(await askText("¿Cuántos?", "3")); if (n > 0) launchAgent({ count: Math.min(n, 8) }); } },
     { label: "Memoria compartida de agentes", run: async () => { const meta = await (await fetch("/api/agents")).json(); newPanel("editor", { path: meta.memory }, "memoria.md"); } },
     ...lastAgents.map((a) => ({ label: `Enviar contexto del panel activo a: ${a.name}`, run: () => sendContext(a.id) })),
     { label: "Nuevo panel de GitHub (PRs, issues, CI)", run: () => newPanel("github", {}, "github") },
@@ -346,10 +347,10 @@ async function actions(q: string): Promise<Action[]> {
     { label: "Nuevo árbol de archivos", run: () => newPanel("files", { root: "~" }, "archivos") },
     { label: "Nuevo estado del proyecto", run: () => newPanel("status", { cwd: "~" }, "estado") },
     { label: `Formatear al guardar (Prettier): ${localStorage.getItem("kern.formatOnSave") === "0" ? "desactivado, pulsa para activar" : "activado, pulsa para desactivar"}`, run: () => { const off = localStorage.getItem("kern.formatOnSave") === "0"; localStorage.setItem("kern.formatOnSave", off ? "1" : "0"); toast(off ? "Se formateará al guardar si el proyecto tiene Prettier" : "Formato al guardar desactivado"); } },
-    { label: "Variables de entorno de la terminal activa (.env)…", run: () => {
+    { label: "Variables de entorno de la terminal activa (.env)…", run: async () => {
       const p = focusedPanel();
       if (!p || p.state.type !== "terminal") return toast("Enfoca primero una terminal");
-      const v = prompt("Archivo .env que se carga al crear la sesión (relativo a la carpeta de la terminal, o ruta completa). Vacío para quitarlo.", p.state.props.envFile ?? ".env");
+      const v = await askText("Archivo .env que se carga al crear la sesión (relativo a la carpeta de la terminal, o ruta completa). Vacío para quitarlo.", p.state.props.envFile ?? ".env");
       if (v === null) return;
       if (v.trim()) p.state.props.envFile = v.trim(); else delete p.state.props.envFile;
       persist();
@@ -364,9 +365,9 @@ async function actions(q: string): Promise<Action[]> {
     { label: "Buscar en el proyecto (escribe «/texto» en la paleta)", hint: "/texto", run: () => palette.open("/") },
     { label: "Nuevo buscar y reemplazar en el proyecto", run: () => newPanel("search", { cwd: "~" }, "buscar") },
     ...clipHistory().slice(0, 10).map((t, i) => ({ label: `Portapapeles ${i + 1}: ${clipPreview(t)}`, hint: "insertar", run: () => insertOrCopy(t) })),
-    ...(clipHistory().length ? [{ label: "Portapapeles: guardar el último como fragmento…", run: () => { const n = prompt("Nombre del fragmento", clipPreview(clipHistory()[0], 30)); if (n && saveSnippet(n, clipHistory()[0])) toast(`Fragmento «${n.trim()}» guardado`); } }, { label: "Portapapeles: vaciar el historial", run: () => { clearHistory(); toast("Historial del portapapeles vaciado"); } }] : []),
+    ...(clipHistory().length ? [{ label: "Portapapeles: guardar el último como fragmento…", run: async () => { const n = await askText("Nombre del fragmento", clipPreview(clipHistory()[0], 30)); if (n && saveSnippet(n, clipHistory()[0])) toast(`Fragmento «${n.trim()}» guardado`); } }, { label: "Portapapeles: vaciar el historial", run: () => { clearHistory(); toast("Historial del portapapeles vaciado"); } }] : []),
     ...snippets().flatMap((s) => [{ label: `Fragmento: ${s.name}`, hint: clipPreview(s.text, 40), run: () => insertOrCopy(s.text) }, { label: `Fragmento: borrar ${s.name}`, run: () => { deleteSnippet(s.name); toast(`Fragmento «${s.name}» borrado`); } }]),
-    { label: "Nuevo fragmento de código…", run: () => { const n = prompt("Nombre del fragmento"); if (!n) return; const t = prompt("Texto del fragmento (\\n = salto de línea)"); if (t && saveSnippet(n, t.replace(/\\n/g, "\n"))) toast(`Fragmento «${n.trim()}» guardado`); } },
+    { label: "Nuevo fragmento de código…", run: async () => { const n = await askText("Nombre del fragmento"); if (!n) return; const t = await askText("Texto del fragmento (\\n = salto de línea)"); if (t && saveSnippet(n, t.replace(/\\n/g, "\n"))) toast(`Fragmento «${n.trim()}» guardado`); } },
     { label: "Nuevo comparador de archivos o ramas", run: () => newPanel("compare", { mode: "files", repo: localStorage.getItem("kern.repo") ?? "~" }, "comparar") },
     { label: "Nuevo pomodoro con registro de tiempo", run: () => newPanel("pomodoro", { dir: localStorage.getItem("kern.repo") ?? "~" }, "pomodoro") },
     { label: "Nuevo panel de tareas del proyecto", run: () => newPanel("tasks", { dir: localStorage.getItem("kern.repo") ?? "~" }, "tareas") },
@@ -377,7 +378,7 @@ async function actions(q: string): Promise<Action[]> {
     { label: "Nuevo navegador", run: () => newPanel("browser", {}, "navegador") },
     { label: "Editar hooks…", run: async () => { const h = await (await fetch("/api/hooks")).json(); newPanel("editor", { path: h.file }, "hooks.json"); } },
     { label: "Nuevo panel de git", run: () => newPanel("git", { cwd: "~" }, "git") },
-    { label: "Nueva zona", run: () => { const n = prompt("Nombre de la zona", "zona"); if (n) newPanel("zone", {}, n); } },
+    { label: "Nueva zona", run: async () => { const n = await askText("Nombre de la zona", "zona"); if (n) newPanel("zone", {}, n); } },
     { label: "Modo focus (alternar)", hint: bindingLabel("focus"), run: toggleFocus },
     { label: "Minimapa (alternar)", hint: bindingLabel("minimap"), run: () => minimap.toggle() },
     ...(["normal", "vim", "emacs"] as const).map((k) => ({ label: `Teclado del editor: ${k === "normal" ? "normal" : k === "vim" ? "Vim" : "Emacs"}`, hint: getKeyMode() === k ? "activo" : "", run: () => { setKeyMode(k); toast(`Editor en modo ${k}`); } })),
@@ -388,22 +389,22 @@ async function actions(q: string): Promise<Action[]> {
     { label: "Configurar atajos…", run: editBindings },
     { label: "Ver atajos de teclado", hint: "Ctrl+/", run: showShortcuts },
     ...[...panels.values()].filter((p) => p.state.type === "zone").map((z) => ({ label: `Ir a zona: ${z.state.title}`, run: () => { canvas.fit([z.state]); } })),
-    { label: "Abrir archivo en editor…", run: () => { const p = prompt("Ruta del archivo"); if (p) newPanel("editor", { path: p }, p.split("/").pop()); } },
-    { label: "Guardar layout como…", run: async () => { const n = prompt("Nombre del layout"); if (n) { currentLayout = n; localStorage.setItem("kern.layout", n); await saveLayout(n, snapshot()); } } },
+    { label: "Abrir archivo en editor…", run: async () => { const p = await askText("Ruta del archivo"); if (p) newPanel("editor", { path: p }, p.split("/").pop()); } },
+    { label: "Guardar layout como…", run: async () => { const n = await askText("Nombre del layout"); if (n) { currentLayout = n; localStorage.setItem("kern.layout", n); await saveLayout(n, snapshot()); } } },
     { label: "Zoom para ver todo", run: () => canvas.fit([...panels.values()].map((p) => p.state)) },
     { label: "Zoom 100%", run: () => canvas.zoomAt(window.innerWidth / 2, window.innerHeight / 2, 1) },
   ];
   const bks: { name: string; files: number }[] = await fetch("/api/backups").then((r) => r.json()).then((j) => j.backups ?? []).catch(() => []);
   base.push({ label: "Copia de seguridad: hacer una ahora (layouts y ajustes)", hint: bks.length ? `${bks.length} guardadas` : "", run: async () => { const r = await (await fetch("/api/backups", { method: "POST" })).json(); toast(r.name ? `Copia ${r.name} hecha (${r.files} archivos)` : "No hay nada que copiar"); } });
   for (const b of bks.slice(0, 8)) base.push({ label: `Copia de seguridad: restaurar ${b.name}`, hint: `${b.files} archivos`, run: async () => {
-    if (!confirm(`¿Restaurar la copia ${b.name}? Se guarda antes una copia de lo actual y se recarga Kern.`)) return;
+    if (!await askConfirm(`¿Restaurar la copia ${b.name}? Se guarda antes una copia de lo actual y se recarga Kern.`)) return;
     const r = await (await fetch("/api/backups/restore", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: b.name }) })).json();
     if (r.error) return toast("Error: " + r.error);
     toast(`Copia restaurada (${r.restored} archivos)`); setTimeout(() => location.reload(), 800);
   } });
   const all = await listLayouts();
   for (const n of all.filter((x) => !x.startsWith("snap-") && !x.startsWith("tpl-"))) base.push({ label: `Cargar layout: ${n}`, run: () => switchLayout(n) });
-  base.push({ label: "Guardar snapshot del layout…", hint: "copia con nombre; no cambia de layout", run: async () => { const n = prompt("Nombre del snapshot (ej. review, debug)"); if (n) { await saveLayout("snap-" + n, snapshot()); toast(`Snapshot "${n}" guardado`); } } });
+  base.push({ label: "Guardar snapshot del layout…", hint: "copia con nombre; no cambia de layout", run: async () => { const n = await askText("Nombre del snapshot (ej. review, debug)"); if (n) { await saveLayout("snap-" + n, snapshot()); toast(`Snapshot "${n}" guardado`); } } });
   for (const n of all.filter((x) => x.startsWith("tpl-"))) base.push({ label: `Plantilla: ${n.slice(4)}`, hint: "plantilla propia", run: async () => { const l = await loadLayout(n); if (l) applyTemplate({ name: n.slice(4), desc: "", panels: l.panels }); } });
   for (const n of all.filter((x) => x.startsWith("snap-"))) base.push({ label: `Snapshot: ${n.slice(5)}`, hint: "aplica sin cerrar terminales", run: async () => { const l = await loadLayout(n); if (l) { mergeLayout(l); canvas.set(l.view.x, l.view.y, l.view.zoom); persist(); } } });
   // macros
@@ -489,10 +490,10 @@ const commands: Record<string, () => void> = {
   focus: toggleFocus,
   minimap: () => minimap.toggle(),
 };
-function editBindings() {
-  const r = prompt("Atajos (Ctrl+Shift+letra) como JSON:", JSON.stringify(keys));
+async function editBindings() {
+  const r = await askText("Atajos (Ctrl+Shift+letra) como JSON:", JSON.stringify(keys));
   if (!r) return;
-  try { Object.assign(keys, JSON.parse(r)); localStorage.setItem("kern.keys", JSON.stringify(keys)); } catch { alert("JSON inválido"); }
+  try { Object.assign(keys, JSON.parse(r)); localStorage.setItem("kern.keys", JSON.stringify(keys)); } catch { await tell("JSON inválido"); }
 }
 window.addEventListener("keydown", (e) => {
   if (!(e.ctrlKey || e.metaKey) || !e.shiftKey) return;
@@ -581,11 +582,11 @@ if (localStorage.getItem("kern.voran.summary") !== "0" && Date.now() - Number(lo
   window.addEventListener("pointerdown", go, { once: true }); window.addEventListener("keydown", go, { once: true });
 }
 async function applyTemplate(t: Template) {
-  const dir = prompt(`Carpeta del proyecto para «${t.name}»`, localStorage.getItem("kern.tplDir") ?? "~/");
+  const dir = await askText(`Carpeta del proyecto para «${t.name}»`, localStorage.getItem("kern.tplDir") ?? "~/");
   if (!dir) return;
   localStorage.setItem("kern.tplDir", dir);
   const vars: Record<string, string> = {};
-  for (const v of collectVars(t)) { const a = prompt(`${t.name}: valor para «${v.name}»`, v.def); if (a === null) return; vars[v.name] = a; }
+  for (const v of collectVars(t)) { const a = await askText(`${t.name}: valor para «${v.name}»`, v.def); if (a === null) return; vars[v.name] = a; }
   const base = dir.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || "proyecto";
   const name = `${t.name}-${base}`.replace(/[^\w .-]/g, "_");
   await saveLayout(name, { panels: instantiate(t, dir, uid, vars), view: { x: 40, y: 40, zoom: 0.8 } });
@@ -620,10 +621,10 @@ async function shareTerminal(redact = true) {
   if (!p || p.state.type !== "terminal") { toast("Enfoca antes una terminal"); return; }
   const props = p.state.props;
   const tab = props.tabs?.includes(props.active) ? props.active : 0;
-  if (!confirm(redact
+  if (!await askConfirm(redact
     ? "Quien abra el enlace verá esta terminal EN DIRECTO (solo lectura), incluido lo que ya hay en pantalla.\n\nKern tacha los tokens y claves que detecta, pero no puede garantizarlo todo.\n\n¿Compartir?"
     : "ATENCIÓN, SIN ocultar secretos: quien abra el enlace verá TODO lo que muestre esta terminal, incluidas contraseñas o tokens.\n\n¿Compartir de todos modos?")) return;
-  const mins = Number(prompt("¿Cuántos minutos estará disponible el enlace?", "30"));
+  const mins = Number(await askText("¿Cuántos minutos estará disponible el enlace?", "30"));
   if (!mins) return;
   const r = await fetch("/api/share", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: tab === 0 ? p.state.id : `${p.state.id}-t${tab}`, minutes: mins, redact }) });
   const j = await r.json();
@@ -660,7 +661,7 @@ function importLayout() {
       const map = new Map<string, string>();
       const panels: PanelState[] = j.panels.map((p: PanelState) => { const id = uid(); map.set(p.id, id); return { ...p, x: p.x ?? 0, y: p.y ?? 0, w: p.w ?? 480, h: p.h ?? 360, title: p.title ?? p.type, props: p.props ?? {}, id }; });
       const links = (j.links ?? []).filter(([a, b]: string[]) => map.has(a) && map.has(b)).map(([a, b]: string[]) => [map.get(a)!, map.get(b)!] as [string, string]);
-      const name = prompt("Nombre para el layout importado", String(j.name ?? "importado").replace(/[^\w .-]/g, "_"));
+      const name = await askText("Nombre para el layout importado", String(j.name ?? "importado").replace(/[^\w .-]/g, "_"));
       if (!name) return;
       await saveLayout(name, { panels, links, view: j.view ?? { x: 0, y: 0, zoom: 1 } });
       await switchLayout(name);

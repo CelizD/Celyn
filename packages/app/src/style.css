@@ -242,3 +242,10 @@ body.focus-mode #voran { display:none; }
 #voran.vr-yawn .vr-eye { transform-box:fill-box; transform-origin:center; transform:scaleY(.15); animation:none; }
 @media (prefers-reduced-motion: reduce) { #voran *, #voran { animation:none !important; transition:none !important; } }
 @media (max-width:700px) { #voran { bottom:70px; } #voran[data-side="left"] { bottom:70px; } }
+/* Diálogos propios (el escritorio no tiene prompt/confirm/alert) */
+.kdlg-wrap { position:fixed; inset:0; z-index:9000; background:var(--overlay); display:flex; align-items:center; justify-content:center; padding:16px; }
+.kdlg { background:var(--panel); color:var(--text); border:1px solid var(--border); border-radius:16px; box-shadow:var(--shadow-lg); padding:18px; width:min(480px,100%); max-height:90vh; overflow:auto; font:14px var(--sans); display:flex; flex-direction:column; gap:12px; }
+.kdlg-msg { white-space:pre-wrap; }
+.kdlg-in { background:var(--code-bg); color:inherit; border:1px solid var(--border); border-radius:10px; padding:8px 10px; font:14px var(--sans); width:100%; box-sizing:border-box; }
+.kdlg-btns { display:flex; gap:8px; justify-content:flex-end; }
+.kdlg-ok { background:var(--accent); color:#fff; border-color:var(--accent); }

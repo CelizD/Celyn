@@ -1,3 +1,4 @@
+import { askText, askConfirm } from "../dialogs";
 import type { PanelContent } from "../panel";
 import { icon, withIcon, dot } from "../icons";
 const esc = (s: string) => String(s).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]!);
@@ -25,7 +26,7 @@ export function createSql(props: Record<string, any>, onChange: () => void): Pan
   const loadNames = async () => { const j = await (await fetch("/api/sql/connections")).json(); names.innerHTML = j.names.map((n: string) => `<option value="@${esc(n)}">`).join(""); };
   const putSecret = (key: string, value: string) => fetch("/api/secrets", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ key, value }) });
   saveBtn.onclick = async () => {
-    const n = prompt("Nombre para esta conexión (ej. produccion-lectura)");
+    const n = await askText("Nombre para esta conexión (ej. produccion-lectura)");
     if (!n) return;
     const r = await putSecret("db:" + n.trim(), db.value.trim());
     if (!r.ok) { st.textContent = "Error: " + ((await r.json()).error ?? "no se pudo guardar"); return; }
@@ -33,7 +34,7 @@ export function createSql(props: Record<string, any>, onChange: () => void): Pan
     st.textContent = "Conexión guardada: la contraseña ya no aparece en el layout";
   };
   forgetBtn.onclick = async () => {
-    if (!confirm(`¿Olvidar la conexión ${db.value}?`)) return;
+    if (!await askConfirm(`¿Olvidar la conexión ${db.value}?`)) return;
     await putSecret("db:" + db.value.slice(1), ""); db.value = ""; save(); sync(); loadNames();
   };
   db.addEventListener("input", sync);

@@ -1,3 +1,4 @@
+import { askText, askConfirm } from "../dialogs";
 import type { PanelContent } from "../panel";
 import { diffLines, interpolate } from "../linediff";
 import { icon, withIcon } from "../icons";
@@ -45,23 +46,23 @@ export function createHttp(props: Record<string, any>, onChange: () => void): Pa
     const s = saved().find((x) => x.name === colSel.value); if (!s) return;
     m.value = s.method; u.value = s.url; h.value = s.headers; b.value = s.body; save();
   });
-  q("savereq").addEventListener("click", () => {
-    const name = prompt("Nombre de la petición", colSel.value || u.value.replace(/^https?:\/\//, "").slice(0, 40)); if (!name) return;
+  q("savereq").addEventListener("click", async () => {
+    const name = await askText("Nombre de la petición", colSel.value || u.value.replace(/^https?:\/\//, "").slice(0, 40)); if (!name) return;
     const list = saved().filter((s) => s.name !== name); list.push({ name, method: m.value, url: u.value, headers: h.value, body: b.value });
     localStorage.setItem("kern.http.saved", JSON.stringify(list)); fillCol(); colSel.value = name;
   });
-  q("delreq").addEventListener("click", () => {
-    if (!colSel.value || !confirm(`¿Borrar «${colSel.value}»?`)) return;
+  q("delreq").addEventListener("click", async () => {
+    if (!colSel.value || !await askConfirm(`¿Borrar «${colSel.value}»?`)) return;
     localStorage.setItem("kern.http.saved", JSON.stringify(saved().filter((s) => s.name !== colSel.value))); fillCol();
   });
   envSel.addEventListener("change", save);
-  q("editenv").addEventListener("click", () => {
+  q("editenv").addEventListener("click", async () => {
     const all = envs();
-    const name = prompt(`Entorno a crear o editar${Object.keys(all).length ? ` (existentes: ${Object.keys(all).join(", ")})` : ""}.\nDéjalo vacío para borrar el elegido.`, envSel.value || "local");
+    const name = await askText(`Entorno a crear o editar${Object.keys(all).length ? ` (existentes: ${Object.keys(all).join(", ")})` : ""}.\nDéjalo vacío para borrar el elegido.`, envSel.value || "local");
     if (name === null) return;
-    if (!name.trim()) { if (envSel.value && confirm(`¿Borrar el entorno «${envSel.value}»?`)) { delete all[envSel.value]; localStorage.setItem("kern.http.envs", JSON.stringify(all)); props.env = ""; fillEnv(); save(); } return; }
+    if (!name.trim()) { if (envSel.value && await askConfirm(`¿Borrar el entorno «${envSel.value}»?`)) { delete all[envSel.value]; localStorage.setItem("kern.http.envs", JSON.stringify(all)); props.env = ""; fillEnv(); save(); } return; }
     const cur = Object.entries(all[name.trim()] ?? { base: "http://localhost:3000" }).map(([k, v]) => `${k}=${v}`).join("\n");
-    const body = prompt(`Variables de «${name.trim()}» (una por línea, nombre=valor). Úsalas como {{nombre}}.\nSe guardan solo en este navegador.`, cur);
+    const body = await askText(`Variables de «${name.trim()}» (una por línea, nombre=valor). Úsalas como {{nombre}}.\nSe guardan solo en este navegador.`, cur);
     if (body === null) return;
     const vars: Record<string, string> = {};
     body.split("\n").forEach((l) => { const i = l.indexOf("="); if (i > 0) vars[l.slice(0, i).trim()] = l.slice(i + 1).trim(); });

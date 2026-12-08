@@ -1,3 +1,4 @@
+import { askConfirm } from "../dialogs";
 import type { PanelContent } from "../panel";
 import { icon, withIcon, dot } from "../icons";
 const esc = (s: string) => String(s).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]!);
@@ -65,7 +66,7 @@ export function createSearch(props: Record<string, any>, onChange: () => void, o
   q(".doRep").onclick = async () => {
     const files = [...checked];
     if (!last.length || !files.length) { toast("Busca primero y marca archivos"); return; }
-    if (!confirm(`¿Reemplazar «${qi.value}» por «${rep.value}» en ${files.length} archivo(s)? Puedes deshacerlo con «Deshacer».`)) return;
+    if (!await askConfirm(`¿Reemplazar «${qi.value}» por «${rep.value}» en ${files.length} archivo(s)? Puedes deshacerlo con «Deshacer».`)) return;
     const { ok, j } = await post("/api/replace", { cwd: cwd.value, q: qi.value, replace: rep.value, regex: rx, caseSensitive: cs, files });
     toast(ok ? `${j.replacements} reemplazos en ${j.changed} archivos` : j.error);
     if (ok) search();

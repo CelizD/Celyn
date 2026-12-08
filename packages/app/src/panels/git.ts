@@ -1,3 +1,4 @@
+import { askText, askConfirm } from "../dialogs";
 import { say } from "../say";
 import type { PanelContent } from "../panel";
 import { icon, withIcon } from "../icons";
@@ -109,8 +110,8 @@ export function createGit(props: Record<string, any>, onChange: () => void, open
       on(".ours", () => api("resolve", root, { path: f.path, side: "ours" }));
       on(".theirs", () => api("resolve", root, { path: f.path, side: "theirs" }));
       on(".done", () => api("resolve", root, { path: f.path, side: "add" }));
-      row.querySelector(".dis")?.addEventListener("click", () => {
-        if (!confirm(`¿Descartar los cambios de «${f.path}»? No se puede deshacer.`)) return;
+      row.querySelector(".dis")?.addEventListener("click", async () => {
+        if (!await askConfirm(`¿Descartar los cambios de «${f.path}»? No se puede deshacer.`)) return;
         void act(() => api("discard", root, { path: f.path, untracked }));
       });
       filesEl.append(row);
@@ -153,7 +154,7 @@ export function createGit(props: Record<string, any>, onChange: () => void, open
         const patch = head + h;
         bar.querySelector(".hun")?.addEventListener("click", () => act(() => api("patch", root, { patch, mode: "unstage" })));
         bar.querySelector(".hst")?.addEventListener("click", () => act(() => api("patch", root, { patch, mode: "stage" })));
-        bar.querySelector(".hdis")?.addEventListener("click", () => { if (confirm("¿Descartar este fragmento? No se puede deshacer.")) void act(() => api("patch", root, { patch, mode: "discard" })); });
+        bar.querySelector(".hdis")?.addEventListener("click", async () => { if (await askConfirm("¿Descartar este fragmento? No se puede deshacer.")) void act(() => api("patch", root, { patch, mode: "discard" })); });
         box.append(bar);
         const body = document.createElement("div");
         if (!split) body.innerHTML = h.split("\n").slice(1).filter((l, j, a) => l !== "" || j < a.length - 1).map(lineHtml).join("");
@@ -218,17 +219,17 @@ export function createGit(props: Record<string, any>, onChange: () => void, open
   q(".refresh").addEventListener("click", refresh);
   cwdIn.addEventListener("keydown", (e) => { if (e.key === "Enter") { sel = null; void refresh(); } });
   brSel.addEventListener("change", () => act(() => api("checkout", root, { branch: brSel.value }), "Rama cambiada"));
-  q(".newbr").addEventListener("click", () => { const n = prompt("Nombre de la nueva rama"); if (n) void act(() => api("branch", root, { name: n }), "Rama creada"); });
+  q(".newbr").addEventListener("click", async () => { const n = await askText("Nombre de la nueva rama"); if (n) void act(() => api("branch", root, { name: n }), "Rama creada"); });
   q(".fetch").addEventListener("click", () => act(() => api("fetch", root), "Fetch hecho"));
   q(".pull").addEventListener("click", () => act(() => api("pull", root), "Pull hecho"));
   q(".push").addEventListener("click", () => act(() => api("push", root), "Push hecho"));
-  q(".stash").addEventListener("click", () => { const m = prompt("Mensaje del stash (opcional)", ""); if (m !== null) void act(() => api("stash", root, { action: "push", arg: m || undefined }), "Cambios guardados en un stash"); });
+  q(".stash").addEventListener("click", async () => { const m = await askText("Mensaje del stash (opcional)", ""); if (m !== null) void act(() => api("stash", root, { action: "push", arg: m || undefined }), "Cambios guardados en un stash"); });
   q(".stashes").addEventListener("click", async () => {
     try {
       const j = await api("stash", root, { action: "list" });
       const list: string[] = j.out;
       if (!list.length) return toast("No hay stashes");
-      const n = prompt(`Stashes:\n${list.join("\n")}\n\nEscribe el número a restaurar (pop), o «d N» para borrar:`, "0");
+      const n = await askText(`Stashes:\n${list.join("\n")}\n\nEscribe el número a restaurar (pop), o «d N» para borrar:`, "0");
       if (n === null) return;
       const d = /^d\s*(\d+)$/.exec(n.trim());
       if (d) await act(() => api("stash", root, { action: "drop", arg: `stash@{${d[1]}}` }), "Stash borrado");

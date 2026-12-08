@@ -1,3 +1,4 @@
+import { askText, askConfirm } from "../dialogs";
 // Revisión de un PR (GitHub) o MR (GitLab): archivos cambiados, diff con comentarios en línea y acciones de revisión.
 import type { PanelContent } from "../panel";
 import { icon, withIcon, dot } from "../icons";
@@ -96,20 +97,20 @@ export function createReview(props: Record<string, any>, onChange: () => void, t
     } catch (e) { fail(e); }
   };
   const publish = async (what: string, run: () => Promise<unknown>) => {
-    if (!confirm(`${what}\n\nSe publicará en ${props.provider === "github" ? "GitHub" : "GitLab"} con tu cuenta conectada. ¿Continuar?`)) return;
+    if (!await askConfirm(`${what}\n\nSe publicará en ${props.provider === "github" ? "GitHub" : "GitLab"} con tu cuenta conectada. ¿Continuar?`)) return;
     try { msg.style.display = "none"; await run(); toast("Publicado"); await load(); } catch (e) { fail(e); }
   };
   const base = () => ({ provider: props.provider, repo: props.repo, number: props.number });
-  const commentOnLine = (path: string, line: number) => {
-    const body = prompt(`Comentario en ${path}:${line}`); if (!body?.trim()) return;
+  const commentOnLine = async (path: string, line: number) => {
+    const body = await askText(`Comentario en ${path}:${line}`); if (!body?.trim()) return;
     void publish(`Comentar la línea ${line} de ${path}`, () => call("/api/review/comment", { ...base(), body, path, line, ...d!.refs }));
   };
   q(".web").addEventListener("click", () => { if (d) window.open(d.url, "_blank", "noopener"); });
-  q(".cm").addEventListener("click", () => { const b = prompt("Comentario para la conversación"); if (b?.trim()) void publish("Comentar el " + (props.provider === "github" ? "PR" : "MR"), () => call("/api/review/comment", { ...base(), body: b })); });
-  q(".ap").addEventListener("click", () => { const b = prompt("Comentario opcional con la aprobación", "") ?? null; if (b !== null) void publish("Aprobar", () => call("/api/review/submit", { ...base(), event: "APPROVE", body: b })); });
+  q(".cm").addEventListener("click", async () => { const b = await askText("Comentario para la conversación"); if (b?.trim()) void publish("Comentar el " + (props.provider === "github" ? "PR" : "MR"), () => call("/api/review/comment", { ...base(), body: b })); });
+  q(".ap").addEventListener("click", async () => { const b = await askText("Comentario opcional con la aprobación", "") ?? null; if (b !== null) void publish("Aprobar", () => call("/api/review/submit", { ...base(), event: "APPROVE", body: b })); });
   const rc = q<HTMLButtonElement>(".rc");
   if (props.provider !== "github") rc.style.display = "none";
-  rc.addEventListener("click", () => { const b = prompt("¿Qué hay que cambiar?"); if (b?.trim()) void publish("Pedir cambios", () => call("/api/review/submit", { ...base(), event: "REQUEST_CHANGES", body: b })); });
+  rc.addEventListener("click", async () => { const b = await askText("¿Qué hay que cambiar?"); if (b?.trim()) void publish("Pedir cambios", () => call("/api/review/submit", { ...base(), event: "REQUEST_CHANGES", body: b })); });
   q(".rf").addEventListener("click", load);
   void load();
   return { el, searchText: () => text };

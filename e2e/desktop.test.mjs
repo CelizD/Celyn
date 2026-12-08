@@ -7,7 +7,7 @@ import path from "node:path";
 import http from "node:http";
 import { createRequire } from "node:module";
 import { _electron as electron } from "playwright";
-import { ROOT } from "./helpers.mjs";
+import { ROOT, tempRepo } from "./helpers.mjs";
 
 const require = createRequire(path.join(ROOT, "desktop", "package.json"));
 const PORT = 7830;
@@ -58,4 +58,38 @@ test("escritorio: arranca el daemon, abre la ventana, el puente existe y al cerr
   }
   for (let i = 0; i < 30 && (await up()); i++) await new Promise((r) => setTimeout(r, 200));
   assert.equal(await up(), false, "el daemon se apaga al cerrar la app");
+});
+
+test("escritorio: los diálogos propios funcionan (prompt/confirm nativos no existen en Electron) y se puede lanzar un agente", async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "kern-desk2-"));
+  const repo = tempRepo();
+  const app = await electron.launch({
+    executablePath: require("electron"),
+    args: [path.join(ROOT, "desktop"), ...(process.platform === "linux" ? ["--no-sandbox"] : [])],
+    env: { ...process.env, KERN_PORT: "7832", KERN_HOME: home, KERN_NO_UPDATE: "1", KERN_QUICK_KEY: "CommandOrControl+Alt+F8", KERN_NO_BACKUP: "1" },
+  });
+  try {
+    const page = await app.firstWindow();
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(String(e)));
+    await page.waitForFunction(() => window.kern, null, { timeout: 30000 });
+    // sin nuestros diálogos esto no haría nada: prompt() lanza y confirm() devuelve false
+    assert.equal(await page.evaluate(() => { try { window.prompt("x"); return "ok"; } catch { return "lanza"; } }), "lanza");
+    await page.keyboard.press("Control+k");
+    await page.fill("#palette-input", "Lanzar agente…");
+    await page.locator("#palette-list li", { hasText: /^Lanzar agente…$/ }).first().click();
+    for (const answer of [repo, "libre", "echo hola-agente", "tarea de prueba"]) {
+      await page.waitForSelector(".kdlg .kdlg-in", { timeout: 10000 });
+      await page.fill(".kdlg .kdlg-in", answer);
+      await page.keyboard.press("Enter");
+    }
+    await page.waitForFunction(() => [...window.kern.panels.values()].some((p) => p.state.type === "agent") || document.querySelector(".kdlg"), null, { timeout: 15000 });
+    assert.equal(await page.locator(".kdlg").count(), 0, "error al lanzar: " + (await page.locator(".kdlg-msg").allInnerTexts()).join(" "));
+    const j = await page.evaluate(async () => (await fetch("/api/agents")).json());
+    assert.equal(j.agents.length, 1, "el daemon creó el agente");
+    assert.equal(j.agents[0].command, "echo hola-agente");
+    assert.deepEqual(errors, []);
+  } finally {
+    await app.close();
+  }
 });

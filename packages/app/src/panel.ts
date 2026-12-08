@@ -1,3 +1,4 @@
+import { askText } from "./dialogs";
 import type { Canvas } from "./canvas";
 import type { PanelState } from "./state";
 import { icon } from "./icons";
@@ -42,7 +43,7 @@ export class Panel {
       col.innerHTML = icon("chevDown", 14); col.setAttribute("aria-label", "Plegar zona");
       col.onclick = () => { state.props.collapsed = !state.props.collapsed; this.applyCollapsed(); cb.onCollapse?.(this); cb.onChange(); };
       bar.append(this.titleEl, col, close);
-      this.titleEl.ondblclick = () => { const n = prompt("Nombre de la zona", state.title); if (n) { this.setTitle(n); cb.onChange(); } };
+      this.titleEl.ondblclick = async () => { const n = await askText("Nombre de la zona", state.title); if (n) { this.setTitle(n); cb.onChange(); } };
       this.applyCollapsed();
     } else bar.append(this.titleEl, close);
     this.body.className = "panel-body";

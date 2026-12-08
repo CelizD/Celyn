@@ -1,3 +1,4 @@
+import { askText, askConfirm, tell } from "../dialogs";
 import type { PanelContent } from "../panel";
 import { Terminal } from "@xterm/xterm";
 import { createTerminal } from "./terminal";
@@ -138,7 +139,7 @@ export function createAgent(props: Record<string, any>, setTitle: (t: string) =>
           const h = b.dataset.hi !== undefined ? f.hunks[+b.dataset.hi!] : f.hunks[0];
           const patch = f.header + (h?.text ?? "");
           const r = await fetch(`/api/agent/${id}/hunk`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: b.dataset.act, patch, file: f.file, isNew: f.isNew }) });
-          if (!r.ok) alert((await r.json()).error);
+          if (!r.ok) await tell((await r.json()).error);
           loadDiff();
         };
       });
@@ -148,13 +149,13 @@ export function createAgent(props: Record<string, any>, setTitle: (t: string) =>
 
   el.querySelectorAll<HTMLButtonElement>("button[data-v]").forEach((b) => (b.onclick = () => show(b.dataset.v as any)));
   el.querySelector<HTMLButtonElement>("[data-a=commit]")!.onclick = async () => {
-    const m = prompt("Mensaje de commit (solo cambios aprobados)", `kern: ${props.name}`);
+    const m = await askText("Mensaje de commit (solo cambios aprobados)", `kern: ${props.name}`);
     if (m === null) return;
     const r = await fetch(`/api/agent/${id}/commit`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ message: m }) });
-    if (!r.ok) alert((await r.json()).error);
+    if (!r.ok) await tell((await r.json()).error);
   };
   el.querySelector<HTMLButtonElement>("[data-a=remove]")!.onclick = async () => {
-    if (!confirm("¿Eliminar agente y su worktree?")) return;
+    if (!await askConfirm("¿Eliminar agente y su worktree?")) return;
     await fetch(`/api/agent/${id}/remove`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
     onClose();
   };
