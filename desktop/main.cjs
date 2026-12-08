@@ -9,7 +9,7 @@ const DEFAULT_HOME = process.env.KERN_HOME;
 const PORT = Number(process.env.KERN_PORT ?? 7777);
 const BASE = `http://127.0.0.1:${PORT}`;
 
-// Acceso desde otros dispositivos (el móvil): se activa desde la paleta, se guarda aquí y reinicia Kern.
+// Acceso desde otros dispositivos (el móvil): se activa desde la paleta, se guarda aquí y reinicia Celyn.
 // Con él activo el daemon escucha en la red, siempre con un token que se genera una vez.
 const LAN_FILE = () => process.env.KERN_LAN_FILE ?? path.join(app.getPath("userData"), "lan.json");
 function readLan() {
@@ -61,7 +61,7 @@ async function ensureDaemon() {
 
 function createWindow() {
   win = new BrowserWindow({
-    width: 1500, height: 900, backgroundColor: nativeTheme.shouldUseDarkColors ? "#262624" : "#FAF9F5", title: "Kern", icon: path.join(__dirname, "build", "icon.png"),
+    width: 1500, height: 900, backgroundColor: nativeTheme.shouldUseDarkColors ? "#262624" : "#FAF9F5", title: "Celyn", icon: path.join(__dirname, "build", "icon.png"),
     webPreferences: { preload: path.join(__dirname, "preload.cjs"), webviewTag: true, contextIsolation: true, sandbox: false },
   });
   Menu.setApplicationMenu(null);
@@ -82,8 +82,8 @@ function setupUpdates() {
   updater.on("update-downloaded", (info) => {
     dialog.showMessageBox(win ?? undefined, {
       type: "info", buttons: ["Reiniciar ahora", "Más tarde"], defaultId: 0, cancelId: 1,
-      title: "Actualización lista", message: `Kern ${info.version} está listo para instalarse.`,
-      detail: "Tus terminales y paneles se conservan. También se instalará al cerrar Kern.",
+      title: "Actualización lista", message: `Celyn ${info.version} está listo para instalarse.`,
+      detail: "Tus terminales y paneles se conservan. También se instalará al cerrar Celyn.",
     }).then((r) => { if (r.response === 0) updater.quitAndInstall(); });
   });
   const check = () => updater.checkForUpdates().catch(() => {});
@@ -120,7 +120,7 @@ else {
   app.on("second-instance", quickCapture);
   app.whenReady().then(async () => {
     if (!fs.existsSync(path.join(APP_DIST, "index.html"))) {
-      console.error("Falta compilar la interfaz: ejecuta `npm run desktop` desde la raíz (o reinstala Kern).");
+      console.error("Falta compilar la interfaz: ejecuta `npm run desktop` desde la raíz (o reinstala Celyn).");
       app.quit();
       return;
     }

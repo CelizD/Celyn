@@ -635,7 +635,7 @@ test("editor de .env, variables en plantillas, QR del móvil y navegación con A
     await page.waitForFunction(() => document.querySelectorAll(".panel").length === 5);
     await waitTerm(page, /HOLA-VARIABLE/);
     // QR: sin KERN_HOST abierto explica cómo activarlo
-    await act("Abrir Kern en el móvil");
+    await act("Abrir Celyn en el móvil");
     await page.waitForFunction(() => /solo escucha en este equipo/.test(document.body.innerText));
     await page.keyboard.press("Escape");
     // Alt+flechas: salta entre paneles
@@ -673,14 +673,14 @@ test("git completo: preparar por archivo y por fragmento, commit, vista lado a l
     await g.locator(".frow[data-path='nuevo.txt'] .st").click();
     await g.locator(".frow[data-path='nuevo.txt'][data-kind='staged']").waitFor();
     // confirmar
-    await g.locator(".cmsg").fill("primer commit desde Kern");
+    await g.locator(".cmsg").fill("primer commit desde Celyn");
     await g.locator(".commit").click();
     await page.waitForFunction(() => !document.querySelector(".panel .frow[data-kind='staged']"));
-    assert.match(execSync("git log --oneline -n1", { cwd: dir }).toString(), /primer commit desde Kern/);
+    assert.match(execSync("git log --oneline -n1", { cwd: dir }).toString(), /primer commit desde Celyn/);
     assert.match(execSync("git status --porcelain", { cwd: dir }).toString(), /^ M f\.txt/m);
     // historial
     await g.locator(".tab[data-t='history']").click();
-    await page.waitForFunction(() => /primer commit desde Kern/.test(document.querySelector(".panel .history")?.textContent ?? ""));
+    await page.waitForFunction(() => /primer commit desde Celyn/.test(document.querySelector(".panel .history")?.textContent ?? ""));
     // rama nueva desde el panel
     answers.push("feature/e2e");
     await g.locator(".newbr").click();

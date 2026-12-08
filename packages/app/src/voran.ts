@@ -1,4 +1,4 @@
-// Voran: el robot de Kern. Vive en una esquina, avisa de lo que pasa y lo dice en voz alta con las voces del sistema
+// Voran: el robot de Celyn. Vive en una esquina, avisa de lo que pasa y lo dice en voz alta con las voces del sistema
 // (speechSynthesis: no se descarga nada ni sale audio ni texto de este equipo). Por ahora solo habla; no escucha.
 import type { Mood } from "./say";
 

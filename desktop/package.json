@@ -10,15 +10,15 @@
     "electron": "^33.0.0",
     "electron-builder": "^25.1.8"
   },
-  "description": "Kern — tu espacio de trabajo, en su núcleo",
-  "author": "Kern",
+  "description": "Celyn — tu espacio de trabajo, en su núcleo",
+  "author": "Celyn",
   "dependencies": {
     "electron-updater": "^6.8.11",
     "node-pty": "^1.1.0"
   },
   "build": {
-    "appId": "dev.kern.app",
-    "productName": "Kern",
+    "appId": "dev.celyn.app",
+    "productName": "Celyn",
     "npmRebuild": false,
     "directories": {
       "output": "release",
@@ -48,7 +48,7 @@
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
-      "artifactName": "Kern-Setup-${version}.${ext}"
+      "artifactName": "Celyn-Setup-${version}.${ext}"
     },
     "linux": {
       "target": [
@@ -56,14 +56,14 @@
       ],
       "category": "Development",
       "executableName": "kern",
-      "artifactName": "Kern-${version}.${ext}"
+      "artifactName": "Celyn-${version}.${ext}"
     },
     "mac": {
       "target": [
         "dmg"
       ],
       "category": "public.app-category.developer-tools",
-      "artifactName": "Kern-${version}-${arch}.${ext}"
+      "artifactName": "Celyn-${version}-${arch}.${ext}"
     },
     "publish": [
       {

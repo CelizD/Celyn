@@ -1,4 +1,4 @@
-# Kern
+# Celyn
 
 > **¿Primera vez?** Lee la [guía de inicio con capturas](docs/guia.md).
 
@@ -75,10 +75,10 @@ kern open --layout debug --project ~/mi-app
 ```
 
 ## Fase 5 — Escala
-> **Aviso:** Kern da una **shell completa** de la máquina. Si lo expones fuera de `localhost`, usa siempre token y, fuera de una red de confianza, un túnel cifrado (SSH, Tailscale, proxy HTTPS): el token viaja en claro por HTTP.
+> **Aviso:** Celyn da una **shell completa** de la máquina. Si lo expones fuera de `localhost`, usa siempre token y, fuera de una red de confianza, un túnel cifrado (SSH, Tailscale, proxy HTTPS): el token viaja en claro por HTTP.
 
 - **Modo headless / otros dispositivos**: `kern serve` compila la interfaz (primera vez), genera un token y sirve todo desde un solo proceso en `0.0.0.0:7777`; imprime la URL `http://…:7777/?token=…`. Cualquier dispositivo que abra esa URL ve los mismos layouts y las mismas terminales vivas. Variables: `KERN_TOKEN`, `KERN_HOST`, `KERN_PORT`, `KERN_HOME`. Sin token solo se escucha en `127.0.0.1`.
-- **Ver Kern desde el móvil (app de escritorio)**: en la paleta, `Acceso desde el móvil: activar`. Kern se reinicia escuchando en tu red con una clave secreta que genera una sola vez; después `Abrir Kern en el móvil (código QR)` muestra el código para escanear (móvil y PC en la misma wifi). Windows puede pedir permiso en el firewall: acepta solo para redes privadas. Fuera de tu casa usa un túnel cifrado como Tailscale; no abras el puerto del router. `Acceso desde el móvil: desactivar` lo deja otra vez solo en este equipo.
+- **Ver Celyn desde el móvil (app de escritorio)**: en la paleta, `Acceso desde el móvil: activar`. Celyn se reinicia escuchando en tu red con una clave secreta que genera una sola vez; después `Abrir Celyn en el móvil (código QR)` muestra el código para escanear (móvil y PC en la misma wifi). Windows puede pedir permiso en el firewall: acepta solo para redes privadas. Fuera de tu casa usa un túnel cifrado como Tailscale; no abras el puerto del router. `Acceso desde el móvil: desactivar` lo deja otra vez solo en este equipo.
 - **Colaboración en vivo**: varios navegadores sobre el mismo layout ven al instante paneles creados, movidos, borrados y el texto de las notas (gana la última edición); las terminales se comparten de verdad (misma PTY). El HUD muestra con el número de conectados.
 - **Auditoría**: `~/.kern/audit.log` (JSON por línea): conexiones, intentos fallidos de autenticación, creación/cierre de terminales, escrituras de la API (agentes, hunks, commits, layouts, archivos) y hooks ejecutados. `kern audit` o paleta → "Ver registro de auditoría".
 - **Plugins**: módulos JS en `~/.kern/plugins/*.js` con `export default (kern) => { … }`. API: `registerAction(label, fn)`, `registerPanel(type, (props, ctx) => ({ el, dispose, searchText }))`, `newPanel`, `toast`. Ejemplo: `examples/plugins/clock.js`. Los plugins se ejecutan con todos los permisos de la página: instala solo los que confíes.
@@ -90,8 +90,8 @@ npm run desktop     # compila la interfaz, instala Electron la 1.ª vez y abre l
 ```
 - Arranca el daemon por su cuenta (usa el `node` del sistema; si ya hay uno en el puerto 7777, lo reutiliza) y lo cierra al salir.
 - **Navegador real**: los paneles de navegador usan un `<webview>` con atrás/adelante, sesión persistente y botón de DevTools. Ya no hay límites de iframe.
-- **Quick capture**: `Ctrl+Alt+Space` (cámbialo con `KERN_QUICK_KEY`) trae Kern al frente y crea una nota lista para escribir, esté donde esté el foco.
-- Una sola instancia: abrir Kern otra vez enfoca la ventana existente.
+- **Quick capture**: `Ctrl+Alt+Space` (cámbialo con `KERN_QUICK_KEY`) trae Celyn al frente y crea una nota lista para escribir, esté donde esté el foco.
+- Una sola instancia: abrir Celyn otra vez enfoca la ventana existente.
 - Requiere Node instalado. Aún no hay instalador empaquetado (`.exe`); es la versión de desarrollo.
 
 ## Pendientes cerrados
@@ -107,8 +107,8 @@ npm run desktop     # compila la interfaz, instala Electron la 1.ª vez y abre l
 npm run dist            # genera el instalador de tu sistema en desktop/release/
 npm run dist -- --dir   # solo la carpeta de la app, sin instalador (para probar)
 ```
-- En Windows produce `Kern-Setup-<versión>.exe` (NSIS). La app instalada **no necesita Node ni la carpeta del proyecto**: lleva la interfaz y el daemon dentro y lo ejecuta con el runtime de Electron.
-- Sin instalar nada en tu máquina: en GitHub → pestaña **Actions → Instalador → Run workflow**; al terminar, descarga el artefacto `Kern-Windows`. Al subir un tag `v*` también lo adjunta a la release.
+- En Windows produce `Celyn-Setup-<versión>.exe` (NSIS). La app instalada **no necesita Node ni la carpeta del proyecto**: lleva la interfaz y el daemon dentro y lo ejecuta con el runtime de Electron.
+- Sin instalar nada en tu máquina: en GitHub → pestaña **Actions → Instalador → Run workflow**; al terminar, descarga el artefacto `Celyn-Windows`. Al subir un tag `v*` también lo adjunta a la release.
 - El instalador no está firmado: Windows SmartScreen mostrará un aviso ("Más información → Ejecutar de todas formas").
 - Los datos (layouts, memoria, auditoría…) siguen en `~/.kern`.
 
@@ -160,7 +160,7 @@ Tres paneles nuevos (menú lateral → Crear, o `Ctrl+K`):
 - **Enlaces visuales**: `Ctrl+K` → «enlazar» une el panel activo con otro mediante una línea punteada que los sigue al moverlos. Se guarda en el layout; doble clic sobre la línea la quita.
 - **Notas en Markdown**: barra de formato (negrita, cursiva, título, listas, tareas, código, enlace), `Ctrl+I` cursiva y `Ctrl+Shift+P` para alternar la vista previa. Las casillas `- [ ]` se marcan desde la vista previa. El HTML se escapa siempre.
 - **SQL**: además de archivos SQLite, el panel acepta URLs `postgres://usuario:clave@host:5432/base` y `mysql://…` (también MariaDB). Devuelve hasta 1000 filas, con 30 s de límite, y la contraseña se oculta en los errores. Pulsa Guardar para guardar la URL con un nombre (`@mi-base`): se guarda en `~/.kern/secrets.json` (permisos 600, solo escritura desde la interfaz) y la contraseña ya no queda en el layout. Si dejas la URL en el panel, sí se guarda en el layout; usa entonces un usuario de solo lectura.
-- **Actualizaciones automáticas** (app instalada): Kern comprueba GitHub Releases al arrancar y cada 6 h, descarga la nueva versión y te avisa para reiniciar (o se instala al cerrar). «Buscar actualizaciones de Kern» en `Ctrl+K` lo fuerza. Para publicar una versión: `git tag v0.1.0 && git push origin v0.1.0`; el workflow *Instalador* sube el `.exe`, su `.blockmap` y `latest.yml`. Sin certificado de firma, Windows mostrará el aviso de SmartScreen en la primera instalación.
+- **Actualizaciones automáticas** (app instalada): Celyn comprueba GitHub Releases al arrancar y cada 6 h, descarga la nueva versión y te avisa para reiniciar (o se instala al cerrar). «Buscar actualizaciones de Celyn» en `Ctrl+K` lo fuerza. Para publicar una versión: `git tag v0.1.0 && git push origin v0.1.0`; el workflow *Instalador* sube el `.exe`, su `.blockmap` y `latest.yml`. Sin certificado de firma, Windows mostrará el aviso de SmartScreen en la primera instalación.
 - **Teclado del editor**: `Ctrl+K` → «Teclado del editor: Vim / Emacs / normal». Se recuerda y se aplica a todos los editores abiertos.
 
 Pruebas con bases reales: `KERN_TEST_PG=postgres://… KERN_TEST_MYSQL=mysql://… npm test` (se omiten si no están definidas).
@@ -175,7 +175,7 @@ Pruebas con bases reales: `KERN_TEST_PG=postgres://… KERN_TEST_MYSQL=mysql://�
 - **Panel de logs**: sigue un archivo (`tail -f`, detecta rotaciones) o un contenedor (`docker:nombre`), con filtro, solo errores y colores por nivel.
 - **Tema automático**: `Ctrl+K` → «Tema automático»: seguir al sistema, o claro de día (7:00–19:00) y oscuro de noche.
 - **Agentes encadenados**: con un agente activo, «Encadenar agentes: A → B» dibuja una flecha. Cuando A termina, su resultado (última salida y archivos cambiados) se escribe en el agente B y se envía. Queda en el registro de auditoría.
-- **Compartir una terminal en solo lectura**: «Compartir terminal activa en solo lectura…» crea un enlace temporal (1 min–24 h) que muestra esa terminal en directo, sin poder escribir ni ver nada más; «Dejar de compartir» lo revoca. Para que otra persona llegue al enlace, Kern debe ser accesible desde su red (`KERN_HOST=0.0.0.0` y `KERN_TOKEN`), o usa un túnel. Quien tenga el enlace ve todo lo que muestre esa terminal: no lo compartas si hay secretos en pantalla.
+- **Compartir una terminal en solo lectura**: «Compartir terminal activa en solo lectura…» crea un enlace temporal (1 min–24 h) que muestra esa terminal en directo, sin poder escribir ni ver nada más; «Dejar de compartir» lo revoca. Para que otra persona llegue al enlace, Celyn debe ser accesible desde su red (`KERN_HOST=0.0.0.0` y `KERN_TOKEN`), o usa un túnel. Quien tenga el enlace ve todo lo que muestre esa terminal: no lo compartas si hay secretos en pantalla.
 - **Inicio de sesión con GitHub/GitLab sin pegar tokens**: en el panel de cuentas, «Iniciar sesión» muestra un código que escribes en la web del servicio (flujo de dispositivo). Es gratis, pero necesita registrar una vez tu propia app OAuth y pegar su *Client ID* (no hay secreto):
   - GitHub: *Settings → Developer settings → OAuth Apps → New*, activa **Enable Device Flow**.
   - GitLab: *Preferences → Applications*, scope `read_api`, y activa el *device authorization grant* (GitLab 17.9 o superior).
@@ -183,12 +183,12 @@ Pruebas con bases reales: `KERN_TEST_PG=postgres://… KERN_TEST_MYSQL=mysql://�
 ## Aspecto (tema claro y oscuro)
 - **Tema claro cálido** por defecto (crema, acento terracota, títulos con serif) y **oscuro cálido**. Sigue el tema del sistema hasta que lo cambies (paleta → "Cambiar tema claro/oscuro", o en la barra lateral); la elección se recuerda.
 - **Menú lateral** (arriba a la izquierda, o `Ctrl+B`): barra lateral con **Crear** (terminal, nota, editor, git, navegador, HTTP, SQL, Docker, GitHub, GitLab, zona, agente), **Paneles abiertos** (clic para ir al panel, × para cerrarlo), **Layouts** y snapshots, y **Cuentas y ajustes** (cuentas, atajos, hooks, plugins, auditoría, webhooks, tema). Reutiliza las acciones de la paleta.
-- **Fondo del lienzo**: puntos (por defecto), liso, o motivos con figuras: **griego** (greca y columnas jónicas), **azteca** (rombos escalonados, piedra del sol, pirámides con sol y serpiente emplumada) y **maya** (números con puntos y barras). Paleta → «Fondo del lienzo: …» o el menú lateral (cambia en ciclo). El dibujo se mueve y se escala con el lienzo, sigue el tema claro u oscuro y se recuerda. Son dibujos estilizados hechos para Kern, sin imágenes externas.
-- **Fondos con imagen, estilo grabado**: paleta → «Fondo del lienzo: Rayos (grabado)» (abanico de rayos finos generado por Kern, con grano) o «Fondo del lienzo: imagen propia (elegir archivo…)» para usar cualquier imagen tuya: grabados, ilustraciones, fotos. La imagen se reduce y se guarda **solo en este navegador** (IndexedDB), nunca se sube a ningún sitio. Efectos desde la paleta («Imagen de fondo, efecto: …»): **original**, **grabado** (grises con niveles automáticos), **duotono azul** y **punteado azul** (dos tintas, como un grabado impreso). «Imagen de fondo: más tenue / menos tenue» ajusta cuánto se atenúa para que se lea la interfaz.
-- **Paneles translúcidos** (paleta → «Paneles translúcidos (alternar)»): los paneles, incluidas terminales y editores, dejan ver el fondo con un desenfoque suave. Conviene dejar la atenuación en 40–60 % para que el texto se lea bien. Kern no incluye imágenes de terceros: para un grabado como los de museos, busca uno de dominio público (por ejemplo en Wikimedia Commons) y elígelo como imagen propia.
+- **Fondo del lienzo**: puntos (por defecto), liso, o motivos con figuras: **griego** (greca y columnas jónicas), **azteca** (rombos escalonados, piedra del sol, pirámides con sol y serpiente emplumada) y **maya** (números con puntos y barras). Paleta → «Fondo del lienzo: …» o el menú lateral (cambia en ciclo). El dibujo se mueve y se escala con el lienzo, sigue el tema claro u oscuro y se recuerda. Son dibujos estilizados hechos para Celyn, sin imágenes externas.
+- **Fondos con imagen, estilo grabado**: paleta → «Fondo del lienzo: Rayos (grabado)» (abanico de rayos finos generado por Celyn, con grano) o «Fondo del lienzo: imagen propia (elegir archivo…)» para usar cualquier imagen tuya: grabados, ilustraciones, fotos. La imagen se reduce y se guarda **solo en este navegador** (IndexedDB), nunca se sube a ningún sitio. Efectos desde la paleta («Imagen de fondo, efecto: …»): **original**, **grabado** (grises con niveles automáticos), **duotono azul** y **punteado azul** (dos tintas, como un grabado impreso). «Imagen de fondo: más tenue / menos tenue» ajusta cuánto se atenúa para que se lea la interfaz.
+- **Paneles translúcidos** (paleta → «Paneles translúcidos (alternar)»): los paneles, incluidas terminales y editores, dejan ver el fondo con un desenfoque suave. Conviene dejar la atenuación en 40–60 % para que el texto se lea bien. Celyn no incluye imágenes de terceros: para un grabado como los de museos, busca uno de dominio público (por ejemplo en Wikimedia Commons) y elígelo como imagen propia.
 - **Bienvenida** con saludo según la hora, campo "Escribe un comando…" que abre la paleta y botones rápidos.
 - Terminal y editor cambian de tema a la vez (paleta ANSI legible en ambos).
-- Se imita el *estilo* general de aplicaciones de chat modernas; Kern no usa nombres, logos ni marcas de terceros.
+- Se imita el *estilo* general de aplicaciones de chat modernas; Celyn no usa nombres, logos ni marcas de terceros.
 
 ## Herramientas de desarrollo
 Todo se crea desde la paleta (`Ctrl+K`) o el menú lateral.
@@ -210,7 +210,7 @@ Todo se crea desde la paleta (`Ctrl+K`) o el menú lateral.
 - **Revisión de PR y MR**: en los paneles de GitHub y GitLab, un clic en un PR abre su revisión: archivos cambiados con `+`/`−`, diff, comentarios en línea bajo su línea y la conversación. Clic en el número de línea para comentar ahí; botones para comentar, aprobar y (GitHub) pedir cambios. Todo lo que publica pide confirmación y usa tu cuenta conectada; GitLab solo permite aprobar desde aquí.
 
 ## Voran, el robot
-Voran es el robot de Kern: vive en una esquina (arriba del minimapa), te avisa de lo importante y lo dice en voz alta con las **voces del sistema** (`speechSynthesis`: no se descarga nada y ni el audio ni el texto salen de tu equipo). **Por ahora solo habla; no escucha.**
+Voran es el robot de Celyn: vive en una esquina (arriba del minimapa), te avisa de lo importante y lo dice en voz alta con las **voces del sistema** (`speechSynthesis`: no se descarga nada y ni el audio ni el texto salen de tu equipo). **Por ahora solo habla; no escucha.**
 - **Qué avisa**: resultado de los tests y de la auditoría de dependencias, cambios en el número de errores del análisis (también en vivo), commits y operaciones de git hechas desde el panel, fin del programa depurado y pérdida o recuperación de la conexión con el daemon. Se presenta una sola vez, con tu primer clic o tecla (los navegadores no dejan hablar antes).
 - **Estados**: reposo (parpadea y flota), hablando (la boca y las luces se mueven), contento (ojos sonrientes) y preocupado (ojos y luces en rojo). Con «reducir movimiento» en el sistema no se anima.
 - **Controles**: clic en Voran silencia o activa la voz (en silencio sigue avisando por escrito, en su burbuja, que también leen los lectores de pantalla). En la paleta, `Voran: …`: ocultar o mostrar, silenciar, probar la voz, elegir voz (las de español primero), más rápido o lento, más grave o aguda, volumen y mover a la izquierda o derecha. Los ajustes se recuerdan.
@@ -218,7 +218,7 @@ Voran es el robot de Kern: vive en una esquina (arriba del minimapa), te avisa d
 
 **Avisos y trajes.** Si un comando de una terminal tarda (por defecto 30 s) Voran avisa al terminar y, mientras corre, se queda "pensando" (puntos y mirada de lado); se cambia con `Voran: avisarme de comandos largos…`. Si lo dejas solo un rato, bosteza. Se le puede cambiar el color (`Voran: color …`) y ponerle sombrero, corona, gafas, lazo o auriculares (`Voran: accesorio …`).
 
-**Resumen y tareas.** Al primer gesto tras abrir Kern (como mucho cada 30 min) Voran cuenta cómo está tu último proyecto: commits sin subir, cambios, tareas y TODO (`Voran: desactivar el resumen al abrir` lo apaga). El panel **Tareas** guarda casillas por carpeta de proyecto en `~/.kern/tasks.json` y puede importar los TODO/FIXME del código.
+**Resumen y tareas.** Al primer gesto tras abrir Celyn (como mucho cada 30 min) Voran cuenta cómo está tu último proyecto: commits sin subir, cambios, tareas y TODO (`Voran: desactivar el resumen al abrir` lo apaga). El panel **Tareas** guarda casillas por carpeta de proyecto en `~/.kern/tasks.json` y puede importar los TODO/FIXME del código.
 
 **Pomodoro y tiempo.** El panel Pomodoro cuenta bloques de trabajo y descanso (se configuran), Voran avisa de cada cambio y el tiempo trabajado se apunta por proyecto y día en `~/.kern/time.json`; el panel muestra el informe de la última semana.
 
@@ -239,7 +239,7 @@ El panel **Comparar** muestra dos archivos lado a lado, o dos ramas/commits: lis
 
 ## Portapapeles y fragmentos
 
-Kern recuerda lo que copias (los últimos 30, **solo en memoria**: se borran al cerrar) y la paleta los lista como `Portapapeles N: …`; al elegir uno se inserta en la terminal, editor o nota enfocados. `Portapapeles: guardar el último como fragmento…` y `Nuevo fragmento de código…` guardan fragmentos con nombre en el navegador (`Fragmento: nombre` los inserta). `Portapapeles: vaciar el historial` lo borra.
+Celyn recuerda lo que copias (los últimos 30, **solo en memoria**: se borran al cerrar) y la paleta los lista como `Portapapeles N: …`; al elegir uno se inserta en la terminal, editor o nota enfocados. `Portapapeles: guardar el último como fragmento…` y `Nuevo fragmento de código…` guardan fragmentos con nombre en el navegador (`Fragmento: nombre` los inserta). `Portapapeles: vaciar el historial` lo borra.
 
 ## Buscar y conectarse
 - **Buscar en todo el proyecto desde la paleta**: abre `Ctrl+K` y escribe `/texto`. Busca en la carpeta del panel enfocado (o la de cualquier panel abierto) y `Intro` abre el archivo en esa línea.
@@ -252,11 +252,11 @@ Kern recuerda lo que copias (los últimos 30, **solo en memoria**: se borran al 
 
 ## Depurador
 - Panel **Depurador**: escribe la carpeta y el script y pulsa Depurar. Admite Node (`.js`, `.mjs`, `.cjs`), TypeScript (`.ts`, `.mts`, `.cts`) y Python (`.py`). Puntos de parada con clic en el número de línea, pila, variables, evaluar expresiones y pasos (continuar, sobre, entrar, salir).
-- **TypeScript** se ejecuta con el soporte nativo de Node 22.7 o superior (con `enum` y `namespace` incluidos). Node reescribe esas partes, así que Kern traduce las líneas con el source map y los puntos de parada y la pila muestran las líneas de tu `.ts`. Los imports relativos llevan la extensión (`./util.ts`). Con Node 22.6 solo funciona la sintaxis que se puede borrar sin más.
+- **TypeScript** se ejecuta con el soporte nativo de Node 22.7 o superior (con `enum` y `namespace` incluidos). Node reescribe esas partes, así que Celyn traduce las líneas con el source map y los puntos de parada y la pila muestran las líneas de tu `.ts`. Los imports relativos llevan la extensión (`./util.ts`). Con Node 22.6 solo funciona la sintaxis que se puede borrar sin más.
 - **Python** usa el módulo `bdb` de la biblioteca estándar: no hay que instalar nada, solo tener `python3` (`python` en Windows; se puede cambiar con `KERN_PYTHON`). Se puede pausar un programa que corre y poner puntos de parada con el programa en marcha.
 
 ## Editor
-- En archivos JS y TS, `F12` o `Ctrl`+clic sobre un símbolo importado abre su definición en otro panel de editor, en su línea. Kern carga los archivos que se importan con rutas relativas (hasta 60 archivos y 600 KB) y los tipos (`.d.ts`) de los paquetes de `node_modules` que importas (`types`, `main` con su `.d.ts` o `@types/…`; hasta 25 paquetes). El código de los paquetes no se lee.
+- En archivos JS y TS, `F12` o `Ctrl`+clic sobre un símbolo importado abre su definición en otro panel de editor, en su línea. Celyn carga los archivos que se importan con rutas relativas (hasta 60 archivos y 600 KB) y los tipos (`.d.ts`) de los paquetes de `node_modules` que importas (`types`, `main` con su `.d.ts` o `@types/…`; hasta 25 paquetes). El código de los paquetes no se lee.
 
 ## Seguridad en red
 - El daemon rechaza peticiones y WebSockets cuyo `Origin` no sea el propio sitio (una página web ajena no puede usar tu shell) y, sin token y en local, solo atiende al host `localhost`/`127.0.0.1`/`[::1]` (defensa contra *DNS rebinding*). Otros nombres de host se permiten con `KERN_ALLOWED_HOSTS=a.local,b.local`.
@@ -267,17 +267,17 @@ Kern recuerda lo que copias (los últimos 30, **solo en memoria**: se borran al 
 
 ## Licencia
 
-Kern se distribuye bajo la [PolyForm Noncommercial License 1.0.0](LICENSE). Puedes leer el código, probarlo, estudiarlo y usarlo para fines personales, educativos, de investigación y de organizaciones sin ánimo de lucro. **El uso comercial** (por ejemplo, dentro de una empresa, para clientes o revendiéndolo) **necesita una licencia comercial**: abre un [issue](https://github.com/CelizD/Kern/issues) para pedirla. No es una licencia de código abierto en el sentido de la OSI.
+Celyn se distribuye bajo la [PolyForm Noncommercial License 1.0.0](LICENSE). Puedes leer el código, probarlo, estudiarlo y usarlo para fines personales, educativos, de investigación y de organizaciones sin ánimo de lucro. **El uso comercial** (por ejemplo, dentro de una empresa, para clientes o revendiéndolo) **necesita una licencia comercial**: abre un [issue](https://github.com/CelizD/Kern/issues) para pedirla. No es una licencia de código abierto en el sentido de la OSI.
 
-### Claves de licencia comercial (para quien vende Kern)
+### Claves de licencia comercial (para quien vende Celyn)
 
-Las licencias comerciales son claves firmadas con Ed25519 que Kern comprueba **sin internet ni servidor**. La clave **privada** con la que se firman nunca está en el repositorio; solo la **pública** va dentro de la app.
+Las licencias comerciales son claves firmadas con Ed25519 que Celyn comprueba **sin internet ni servidor**. La clave **privada** con la que se firman nunca está en el repositorio; solo la **pública** va dentro de la app.
 
 1. Una sola vez, en tu equipo: `npm run license -- init`. Guarda la clave privada en `~/.kern-license/private.pem` (**haz copia y no la subas a ningún sitio**; si la pierdes o la regeneras, las licencias vendidas dejan de valer) y escribe la pública en `packages/daemon/src/license-pubkey.ts`. Haz commit de ese archivo y publica una versión nueva.
 2. Por cada cliente: `npm run license -- issue --name "Cliente SA" --days 365` (sin `--days` no vence). Imprime la clave `KERN-…` para enviársela.
 3. Para comprobar una clave: `npm run license -- verify KERN-…`.
 4. El cliente la pega en la paleta → `Licencia: activar con una clave…`. `Licencia: ver estado` muestra titular y vigencia; `Licencia: quitar la clave de este equipo` la borra.
 
-Mientras no se haya hecho el paso 1, Kern no pide ni acepta claves. Kern **no bloquea** el uso sin clave (lo permite la licencia para uso no comercial); solo muestra un recordatorio discreto cada 14 días cuando hay licencias configuradas y no hay una vigente. Una clave se puede compartir: no hay forma fiable de impedirlo en una app que funciona sin conexión.
+Mientras no se haya hecho el paso 1, Celyn no pide ni acepta claves. Celyn **no bloquea** el uso sin clave (lo permite la licencia para uso no comercial); solo muestra un recordatorio discreto cada 14 días cuando hay licencias configuradas y no hay una vigente. Una clave se puede compartir: no hay forma fiable de impedirlo en una app que funciona sin conexión.
 
 Las versiones publicadas antes del cambio de licencia (hasta el commit `28aece8` inclusive) se ofrecieron bajo MIT y esas copias conservan esa licencia.

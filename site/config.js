@@ -1,6 +1,6 @@
 // Ajustes de la página: cambia solo esto.
 window.SITE = {
-  // Dónde se descargan los instaladores (de momento, las Releases de GitHub; luego puede ser https://voran.dev/descargas/)
+  // Dónde se descargan los instaladores (de momento, las Releases de GitHub; luego puede ser https://celyn.dev/descargas/)
   downloads: "https://github.com/CelizD/Kern/releases/latest",
   // Enlace de pago (Stripe Payment Link u otro). Vacío = todavía no se vende: la página muestra «Próximamente».
   buy: "",

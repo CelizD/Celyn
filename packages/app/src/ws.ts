@@ -30,7 +30,7 @@ class Socket {
   }
   private paintBanner() {
     const m = this.banner?.querySelector(".msg");
-    if (m) m.textContent = `Sin conexión con el daemon de Kern. Reintentando… (intento ${this.attempts}). Tus terminales siguen vivas en el daemon.`;
+    if (m) m.textContent = `Sin conexión con el daemon de Celyn. Reintentando… (intento ${this.attempts}). Tus terminales siguen vivas en el daemon.`;
   }
   private hideDown() {
     clearTimeout(this.downTimer); this.downTimer = undefined;

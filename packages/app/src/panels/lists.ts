@@ -148,7 +148,7 @@ export function createAccounts(toast: (t: string) => void): PanelContent {
   let lastC: any = null;
   const paint = () => {
     const c = lastC;
-    el.innerHTML = `<div style="color:var(--dim);margin-bottom:12px">Los tokens se guardan solo en tu equipo (<code>~/.kern/secrets.json</code>) y Kern nunca los muestra. ${({ dpapi: "Cifrados con Windows (DPAPI).", keychain: "Cifrados con el Llavero de macOS.", "secret-service": "Cifrados con el llavero del sistema.", none: "Aviso: sin cifrar (no hay llavero disponible): solo los protegen los permisos del archivo." } as Record<string, string>)[protection]}</div>` +
+    el.innerHTML = `<div style="color:var(--dim);margin-bottom:12px">Los tokens se guardan solo en tu equipo (<code>~/.kern/secrets.json</code>) y Celyn nunca los muestra. ${({ dpapi: "Cifrados con Windows (DPAPI).", keychain: "Cifrados con el Llavero de macOS.", "secret-service": "Cifrados con el llavero del sistema.", none: "Aviso: sin cifrar (no hay llavero disponible): solo los protegen los permisos del archivo." } as Record<string, string>)[protection]}</div>` +
       card("GitHub", c.github, "github.com") + card("GitLab", c.gitlab, esc(c.gitlab.host));
     el.querySelector('[data-o="GitHub"]')?.addEventListener("click", () => login("github", "GitHub"));
     el.querySelector('[data-o="GitLab"]')?.addEventListener("click", () => login("gitlab", "GitLab"));

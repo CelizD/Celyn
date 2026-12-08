@@ -16,11 +16,11 @@ jobs:
       matrix:
         include:
           - os: windows-latest
-            name: Kern-Windows
+            name: Celyn-Windows
           - os: ubuntu-latest
-            name: Kern-Linux
+            name: Celyn-Linux
           - os: macos-latest
-            name: Kern-macOS
+            name: Celyn-macOS
     runs-on: ${{ matrix.os }}
     env:
       # sin firma de código (no hay certificado): macOS y Windows mostrarán su aviso de "desarrollador no verificado"

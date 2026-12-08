@@ -13,7 +13,7 @@ export function parseSsh(input: string): SshTarget | null {
 export function sshCommand(t: SshTarget, windows: boolean, delay = 3): string {
   const dest = (t.user ? t.user + "@" : "") + t.host;
   const opts = `-o ServerAliveInterval=30 -o ServerAliveCountMax=3${t.port ? " -p " + t.port : ""}`;
-  const msg = (code: string) => `[Kern] conexión perdida (código ${code}); reintentando en ${delay} s. Ctrl+C cancela`;
+  const msg = (code: string) => `[Celyn] conexión perdida (código ${code}); reintentando en ${delay} s. Ctrl+C cancela`;
   return windows
     ? `while ($true) { ssh ${opts} ${dest}; if ($LASTEXITCODE -eq 0) { break }; Write-Host "${msg("$LASTEXITCODE")}"; Start-Sleep ${delay} }`
     : `while true; do ssh ${opts} ${dest}; c=$?; [ $c -eq 0 ] && break; echo "${msg("$c")}"; sleep ${delay}; done`;

@@ -64,7 +64,7 @@ const server = http.createServer(async (req, res) => {
   if (!hostAllowed(req) || !sameOrigin(req)) {
     audit("origin.blocked", { path: url.pathname, origin: String(req.headers.origin ?? ""), host: String(req.headers.host ?? "") }, ip);
     res.writeHead(403, { "content-type": "text/plain; charset=utf-8" });
-    return void res.end("Kern: petición de otro origen rechazada.");
+    return void res.end("Celyn: petición de otro origen rechazada.");
   }
   try {
     // enlaces de solo lectura: la página y sus recursos estáticos son públicos; lo sensible (el ws) exige el token del enlace
@@ -77,13 +77,13 @@ const server = http.createServer(async (req, res) => {
     const publicAsset = req.method === "GET" && (url.pathname.startsWith("/assets/") || url.pathname === "/favicon.svg");
     if (!publicAsset && blocked(ip)) {
       res.writeHead(429, { "content-type": "text/plain; charset=utf-8", "retry-after": "300" });
-      return void res.end("Kern: demasiados intentos fallidos. Espera unos minutos.");
+      return void res.end("Celyn: demasiados intentos fallidos. Espera unos minutos.");
     }
     if (!publicAsset && !authed(req, url)) {
       recordFail(ip);
       audit("auth.fail", { path: url.pathname }, ip);
       res.writeHead(401, { "content-type": "text/plain; charset=utf-8" });
-      return void res.end("Kern: token requerido. Abre la URL con ?token=...");
+      return void res.end("Celyn: token requerido. Abre la URL con ?token=...");
     }
     if (TOKEN && url.searchParams.get("token")) {
       setCookie(res);

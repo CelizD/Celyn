@@ -10,7 +10,7 @@ const dir = tempRepo();
 fs.writeFileSync(`${dir}/package.json`, JSON.stringify({ name: "mi-app", scripts: { test: "node -e \"console.log('12 pruebas OK')\"", lint: "node -e \"console.log('sin avisos')\"", build: "node -e \"console.log('compilado')\"" } }, null, 2));
 fs.mkdirSync(`${dir}/src`);
 fs.writeFileSync(`${dir}/src/app.js`, "export function hola(nombre) {\n  return `Hola, ${nombre}`;\n}\n");
-fs.writeFileSync(`${dir}/LEEME.md`, "# Mi app\n\nUna **demo** de Kern.\n\n- [x] terminal\n- [ ] desplegar\n");
+fs.writeFileSync(`${dir}/LEEME.md`, "# Mi app\n\nUna **demo** de Celyn.\n\n- [x] terminal\n- [ ] desplegar\n");
 
 const d = await startDaemon({ port: 7899 });
 const browser = await chromium.launch({ args: ["--no-sandbox"] });

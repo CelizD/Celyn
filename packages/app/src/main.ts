@@ -231,7 +231,7 @@ async function launchAgent(opts?: { count?: number }) {
 async function sendContext(agentId: string) {
   const p = focusedPanel();
   if (!p || p.state.type === "agent") { await tell("Enfoca antes un panel que no sea el agente (editor, terminal o nota)."); return; }
-  let ctx = `[Contexto Kern] Panel activo: ${p.state.title} (${p.state.type}).`;
+  let ctx = `[Contexto Celyn] Panel activo: ${p.state.title} (${p.state.type}).`;
   if (p.state.props.path) ctx += ` Archivo: ${p.state.props.path}.`;
   const t = (p.content?.searchText?.() ?? "").trim();
   if (t) ctx += `\n${t.split("\n").slice(-30).join("\n").slice(-2000)}`;
@@ -306,7 +306,7 @@ async function actions(q: string): Promise<Action[]> {
     { label: "Voran: resumen del proyecto ahora", run: () => { if (!isShown()) setShown(true); void projectSummary(true); } },
     { label: localStorage.getItem("kern.voran.summary") === "0" ? "Voran: activar el resumen al abrir" : "Voran: desactivar el resumen al abrir", run: () => { const off = localStorage.getItem("kern.voran.summary") !== "0"; localStorage.setItem("kern.voran.summary", off ? "0" : "1"); toast(off ? "Sin resumen al abrir" : "Con resumen al abrir"); } },
     { label: soundOn() ? "Sonidos: desactivar" : "Sonidos: activar (avisos cortos, sin descargar nada)", run: () => { setSoundOn(!soundOn()); toast(soundOn() ? "Sonidos activados" : "Sonidos desactivados"); play("ok"); } },
-    { label: startupOn() ? "Sonidos: quitar el sonido de arranque" : "Sonidos: poner un sonido de arranque", run: () => { setStartupOn(!startupOn()); toast(startupOn() ? "Sonará al abrir Kern" : "Sin sonido de arranque"); if (startupOn()) play("start", true); } },
+    { label: startupOn() ? "Sonidos: quitar el sonido de arranque" : "Sonidos: poner un sonido de arranque", run: () => { setStartupOn(!startupOn()); toast(startupOn() ? "Sonará al abrir Celyn" : "Sin sonido de arranque"); if (startupOn()) play("start", true); } },
     { label: "Sonidos: probar", hint: `${Math.round(soundVolume() * 100)} %`, run: () => play("ok", true) },
     { label: "Sonidos: más volumen", hint: `${Math.round(soundVolume() * 100)} %`, run: () => { setSoundVolume(soundVolume() + 0.1); play("ok", true); } },
     { label: "Sonidos: menos volumen", hint: `${Math.round(soundVolume() * 100)} %`, run: () => { setSoundVolume(soundVolume() - 0.1); play("ok", true); } },
@@ -319,13 +319,13 @@ async function actions(q: string): Promise<Action[]> {
     { label: "Guardar el layout actual como plantilla…", run: async () => { const n = await askText("Nombre de la plantilla"); if (!n) return; await saveLayout("tpl-" + n.trim(), { panels: toTemplate(n, snapshot().panels).panels.map((p) => ({ ...p, id: uid() })), view: { x: canvas.x, y: canvas.y, zoom: canvas.zoom } }); toast(`Plantilla «${n}» guardada`); } },
     ...(window.kernDesktop?.lan ? [await (async () => {
       const on = (await window.kernDesktop!.lan!.get()).on;
-      return { label: on ? "Acceso desde el móvil: desactivar (reinicia Kern)" : "Acceso desde el móvil: activar (reinicia Kern)", hint: on ? "activo" : "solo este equipo", run: async () => {
-        const ask = on ? "Kern volverá a escuchar solo en este equipo y se reiniciará.\n\n¿Continuar?"
-          : "Kern escuchará en tu red (con una clave secreta) para abrirlo desde el móvil.\n\nQuien tenga esa clave y esté en tu red tendría una shell completa de este equipo: no la compartas. Windows puede pedirte permiso en el firewall: acepta solo para redes privadas.\n\nKern se reiniciará. ¿Continuar?";
+      return { label: on ? "Acceso desde el móvil: desactivar (reinicia Celyn)" : "Acceso desde el móvil: activar (reinicia Celyn)", hint: on ? "activo" : "solo este equipo", run: async () => {
+        const ask = on ? "Celyn volverá a escuchar solo en este equipo y se reiniciará.\n\n¿Continuar?"
+          : "Celyn escuchará en tu red (con una clave secreta) para abrirlo desde el móvil.\n\nQuien tenga esa clave y esté en tu red tendría una shell completa de este equipo: no la compartas. Windows puede pedirte permiso en el firewall: acepta solo para redes privadas.\n\nCelyn se reiniciará. ¿Continuar?";
         if (await askConfirm(ask)) await window.kernDesktop!.lan!.set(!on);
       } };
     })()] : []),
-    { label: "Abrir Kern en el móvil (código QR)", hint: "misma red wifi", run: showMobileQr },
+    { label: "Abrir Celyn en el móvil (código QR)", hint: "misma red wifi", run: showMobileQr },
     { label: "Compartir terminal activa en solo lectura…", hint: "enlace temporal", run: shareTerminal },
     { label: "Compartir terminal activa SIN ocultar secretos…", hint: "avanzado", run: () => shareTerminal(false) },
     { label: "Dejar de compartir terminales", run: async () => { await fetch("/api/share/revoke", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }); toast("Enlaces de solo lectura revocados"); } },
@@ -349,7 +349,7 @@ async function actions(q: string): Promise<Action[]> {
     { label: "Configurar clave de Linear…", run: () => setSecret("linear_key", "API key de Linear") },
     { label: "Configurar webhook de Slack…", run: () => setSecret("slack_webhook", "URL del webhook entrante de Slack") },
     { label: "Configurar webhook de Discord…", run: () => setSecret("discord_webhook", "URL del webhook de Discord") },
-    { label: "Probar notificación (Slack/Discord)", run: async () => { const r = await fetch("/api/notify", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: "Prueba desde Kern" }) }); const j = await r.json(); toast(r.ok ? (j.sent.length ? `Enviado a: ${j.sent.join(", ")}` : "No hay webhooks configurados") : j.error); } },
+    { label: "Probar notificación (Slack/Discord)", run: async () => { const r = await fetch("/api/notify", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: "Prueba desde Celyn" }) }); const j = await r.json(); toast(r.ok ? (j.sent.length ? `Enviado a: ${j.sent.join(", ")}` : "No hay webhooks configurados") : j.error); } },
     { label: "Nuevo cliente HTTP", run: () => newPanel("http", {}, "http") },
     { label: "Nuevo cliente SQL (SQLite, Postgres, MySQL)", run: () => newPanel("sql", {}, "sql") },
     { label: "Nuevo árbol de archivos", run: () => newPanel("files", { root: "~" }, "archivos") },
@@ -390,9 +390,9 @@ async function actions(q: string): Promise<Action[]> {
     { label: "Modo focus (alternar)", hint: bindingLabel("focus"), run: toggleFocus },
     { label: "Minimapa (alternar)", hint: bindingLabel("minimap"), run: () => minimap.toggle() },
     ...(["normal", "vim", "emacs"] as const).map((k) => ({ label: `Teclado del editor: ${k === "normal" ? "normal" : k === "vim" ? "Vim" : "Emacs"}`, hint: getKeyMode() === k ? "activo" : "", run: () => { setKeyMode(k); toast(`Editor en modo ${k}`); } })),
-    ...(window.kernDesktop?.checkUpdates ? [{ label: "Buscar actualizaciones de Kern", run: async () => {
+    ...(window.kernDesktop?.checkUpdates ? [{ label: "Buscar actualizaciones de Celyn", run: async () => {
       const r = await window.kernDesktop!.checkUpdates!();
-      toast(!r.ok ? (r.message ?? "No se pudo comprobar") : r.available ? `Hay una versión nueva (${r.latest}); se descarga sola` : `Kern está al día (${r.current})`);
+      toast(!r.ok ? (r.message ?? "No se pudo comprobar") : r.available ? `Hay una versión nueva (${r.latest}); se descarga sola` : `Celyn está al día (${r.current})`);
     } }] : []),
     { label: "Configurar atajos…", run: editBindings },
     { label: "Ver atajos de teclado", hint: "Ctrl+/", run: showShortcuts },
@@ -409,7 +409,7 @@ async function actions(q: string): Promise<Action[]> {
       lic.state === "commercial" ? `Licencia comercial activa.\n\nTitular: ${lic.name}\nPlan: ${lic.plan}\nVigencia: ${day(lic.exp)}`
       : lic.state === "expired" ? `La licencia de ${lic.name} venció el ${new Date(lic.exp).toISOString().slice(0, 10)}. Renueva y activa la clave nueva.`
       : lic.state === "invalid" ? "La clave guardada no es válida. Quítala o activa otra."
-      : "Kern funciona sin clave para uso personal, educativo y sin ánimo de lucro (licencia PolyForm Noncommercial).\n\nPara uso comercial necesitas una licencia comercial: actívala con «Licencia: activar con una clave…».") });
+      : "Celyn funciona sin clave para uso personal, educativo y sin ánimo de lucro (licencia PolyForm Noncommercial).\n\nPara uso comercial necesitas una licencia comercial: actívala con «Licencia: activar con una clave…».") });
     if (lic.configured !== false) base.push({ label: "Licencia: activar con una clave…", run: async () => {
       const k = await askText("Pega tu clave de licencia (empieza por KERN-)");
       if (!k?.trim()) return;
@@ -422,7 +422,7 @@ async function actions(q: string): Promise<Action[]> {
   const bks: { name: string; files: number }[] = await fetch("/api/backups").then((r) => r.json()).then((j) => j.backups ?? []).catch(() => []);
   base.push({ label: "Copia de seguridad: hacer una ahora (layouts y ajustes)", hint: bks.length ? `${bks.length} guardadas` : "", run: async () => { const r = await (await fetch("/api/backups", { method: "POST" })).json(); toast(r.name ? `Copia ${r.name} hecha (${r.files} archivos)` : "No hay nada que copiar"); } });
   for (const b of bks.slice(0, 8)) base.push({ label: `Copia de seguridad: restaurar ${b.name}`, hint: `${b.files} archivos`, run: async () => {
-    if (!await askConfirm(`¿Restaurar la copia ${b.name}? Se guarda antes una copia de lo actual y se recarga Kern.`)) return;
+    if (!await askConfirm(`¿Restaurar la copia ${b.name}? Se guarda antes una copia de lo actual y se recarga Celyn.`)) return;
     const r = await (await fetch("/api/backups/restore", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: b.name }) })).json();
     if (r.error) return toast("Error: " + r.error);
     toast(`Copia restaurada (${r.restored} archivos)`); setTimeout(() => location.reload(), 800);
@@ -590,7 +590,7 @@ initSounds();
 watchClipboard();
 // primer encuentro: se presenta una sola vez, con el primer gesto del usuario (los navegadores no dejan hablar antes)
 if (!localStorage.getItem("kern.voran.met")) {
-  const hi = () => { localStorage.setItem("kern.voran.met", "1"); say("Hola, soy Voran, el robot de Kern. Te aviso de lo importante: tests, errores, commits y conexión.", "ok"); };
+  const hi = () => { localStorage.setItem("kern.voran.met", "1"); say("Hola, soy Voran, el robot de Celyn. Te aviso de lo importante: tests, errores, commits y conexión.", "ok"); };
   window.addEventListener("pointerdown", hi, { once: true }); window.addEventListener("keydown", hi, { once: true });
 }
 // resumen al abrir: con el primer gesto cuenta cómo está el último proyecto (como mucho cada 30 min, y se puede apagar)
@@ -613,7 +613,7 @@ void (async () => {
     const l = await (await fetch("/api/license")).json();
     if (l.state === "commercial" || (l.state === "noncommercial" && !l.configured)) return;
     localStorage.setItem("kern.licNag", String(Date.now()));
-    setTimeout(() => toast(l.state === "noncommercial" ? "Kern es gratis para uso no comercial. ¿Lo usas en el trabajo? Paleta → «Licencia: activar con una clave…»" : "Tu licencia necesita atención: paleta → «Licencia: ver estado»"), 4000);
+    setTimeout(() => toast(l.state === "noncommercial" ? "Celyn es gratis para uso no comercial. ¿Lo usas en el trabajo? Paleta → «Licencia: activar con una clave…»" : "Tu licencia necesita atención: paleta → «Licencia: ver estado»"), 4000);
   } catch {}
 })();
 async function applyTemplate(t: Template) {
@@ -639,7 +639,7 @@ async function showMobileQr() {
   back.onclick = (e) => { if (e.target === back) close(); };
   window.addEventListener("keydown", function k(e) { if (e.key === "Escape") { close(); window.removeEventListener("keydown", k); } });
   if (!j.reachable || !j.urls.length) {
-    card.innerHTML = `<h3 style="font-family:var(--serif)">Kern solo escucha en este equipo</h3>${window.kernDesktop?.lan ? `<p style="color:var(--dim)">Abre la paleta (Ctrl+K) y elige <b>Acceso desde el móvil: activar</b>. Kern se reiniciará con acceso desde la red.</p>` : `<p style="color:var(--dim)">Para abrirlo desde el móvil, reinicia Kern con acceso a la red y un token:</p><pre style="text-align:left;background:var(--code-bg);padding:10px;border-radius:10px;overflow:auto">KERN_HOST=0.0.0.0 KERN_TOKEN=elige-una-clave kern</pre><p style="color:var(--dim)">Luego vuelve a abrir esta opción.</p>`}<button>Cerrar</button>`;
+    card.innerHTML = `<h3 style="font-family:var(--serif)">Celyn solo escucha en este equipo</h3>${window.kernDesktop?.lan ? `<p style="color:var(--dim)">Abre la paleta (Ctrl+K) y elige <b>Acceso desde el móvil: activar</b>. Celyn se reiniciará con acceso desde la red.</p>` : `<p style="color:var(--dim)">Para abrirlo desde el móvil, reinicia Celyn con acceso a la red y un token:</p><pre style="text-align:left;background:var(--code-bg);padding:10px;border-radius:10px;overflow:auto">KERN_HOST=0.0.0.0 KERN_TOKEN=elige-una-clave kern</pre><p style="color:var(--dim)">Luego vuelve a abrir esta opción.</p>`}<button>Cerrar</button>`;
   } else {
     const qr = qrcode(0, "M"); qr.addData(j.urls[0]); qr.make();
     card.innerHTML = `<h3 style="font-family:var(--serif);margin-top:0">Escanea con el móvil</h3><div class="qr" style="background:#fff;padding:10px;border-radius:12px;display:inline-block">${qr.createSvgTag({ cellSize: 5, margin: 0, scalable: true })}</div><p style="word-break:break-all;font:12px ui-monospace,monospace">${j.urls.map((u: string) => u.replace(/token=[^&]+/, "token=••••")).join("<br>")}</p><p style="color:var(--dim);font-size:12.5px">El móvil debe estar en la misma red. ${j.auth ? "El código incluye tu token: no lo enseñes ni lo captures." : "Aviso: sin token, cualquiera en tu red podría entrar. Define KERN_TOKEN."}</p><button>Cerrar</button>`;
@@ -657,7 +657,7 @@ async function shareTerminal(redact = true) {
   const props = p.state.props;
   const tab = props.tabs?.includes(props.active) ? props.active : 0;
   if (!await askConfirm(redact
-    ? "Quien abra el enlace verá esta terminal EN DIRECTO (solo lectura), incluido lo que ya hay en pantalla.\n\nKern tacha los tokens y claves que detecta, pero no puede garantizarlo todo.\n\n¿Compartir?"
+    ? "Quien abra el enlace verá esta terminal EN DIRECTO (solo lectura), incluido lo que ya hay en pantalla.\n\nCelyn tacha los tokens y claves que detecta, pero no puede garantizarlo todo.\n\n¿Compartir?"
     : "ATENCIÓN, SIN ocultar secretos: quien abra el enlace verá TODO lo que muestre esta terminal, incluidas contraseñas o tokens.\n\n¿Compartir de todos modos?")) return;
   const mins = Number(await askText("¿Cuántos minutos estará disponible el enlace?", "30"));
   if (!mins) return;
@@ -691,7 +691,7 @@ function importLayout() {
   inp.onchange = async () => {
     try {
       const raw = JSON.parse(await inp.files![0].text());
-      if (!raw || !Array.isArray(raw.panels)) throw new Error("no es un layout de Kern");
+      if (!raw || !Array.isArray(raw.panels)) throw new Error("no es un layout de Celyn");
       const j = { ...migrateLayout(raw), name: raw.name };
       const map = new Map<string, string>();
       const panels: PanelState[] = j.panels.map((p: PanelState) => { const id = uid(); map.set(p.id, id); return { ...p, x: p.x ?? 0, y: p.y ?? 0, w: p.w ?? 480, h: p.h ?? 360, title: p.title ?? p.type, props: p.props ?? {}, id }; });

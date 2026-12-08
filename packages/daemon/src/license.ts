@@ -55,7 +55,7 @@ export async function licenseStatus(now = Date.now()): Promise<LicenseStatus> {
   return { state: "invalid", reason: v.reason };
 }
 
-const WHY: Record<string, string> = { formato: "La clave no tiene el formato correcto: cópiala completa, empieza por KERN-.", firma: "La clave no es válida (la firma no coincide).", vencida: "La licencia ya venció.", "sin-clave": "Esta versión de Kern no tiene licencias comerciales configuradas." };
+const WHY: Record<string, string> = { formato: "La clave no tiene el formato correcto: cópiala completa, empieza por KERN-.", firma: "La clave no es válida (la firma no coincide).", vencida: "La licencia ya venció.", "sin-clave": "Esta versión de Celyn no tiene licencias comerciales configuradas." };
 export async function activateKey(key: string) {
   const v = verifyKey(key);
   if (!v.ok) throw new Error(WHY[v.reason]);

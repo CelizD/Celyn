@@ -32,7 +32,7 @@ export async function saveTasks(dir: string, tasks: unknown): Promise<Task[]> {
   return t;
 }
 
-/** Frase corta con el estado del proyecto, para que Voran la diga al abrir Kern */
+/** Frase corta con el estado del proyecto, para que Voran la diga al abrir Celyn */
 export function summaryText(name: string, s: { branch: string; ahead: number; behind: number; changes: number; todos: number; tasks: number }, hour = new Date().getHours()): string {
   const hi = hour < 6 ? "Buenas noches" : hour < 13 ? "Buenos días" : hour < 20 ? "Buenas tardes" : "Buenas noches";
   const bits: string[] = [];

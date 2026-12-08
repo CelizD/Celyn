@@ -1,4 +1,4 @@
-// Plugin de ejemplo: cópialo a ~/.kern/plugins/ y recarga Kern.
+// Plugin de ejemplo: cópialo a ~/.kern/plugins/ y recarga Celyn.
 // Añade una acción a la paleta y un tipo de panel nuevo ("clock").
 export default function (kern) {
   kern.registerPanel("clock", () => {

@@ -27,7 +27,7 @@ async function post(p, body) {
 }
 const command = (body) => post("/api/command", body).then((j) => { if (!j.clients) console.error("(aviso: no hay ninguna interfaz abierta)"); });
 
-const help = `kern — CLI de Kern
+const help = `kern — CLI de Celyn
   kern up                                  arranca daemon + interfaz
   kern new <tipo> [--cwd dir] [--path f]   tipos: terminal notes editor git http sql docker browser
   kern layout <nombre>                     carga un layout guardado

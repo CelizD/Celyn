@@ -1,5 +1,5 @@
 // Inicio de sesión por «flujo de dispositivo» (RFC 8628): sin servidor de callback ni secreto de cliente.
-// Kern muestra un código; el usuario lo introduce en GitHub/GitLab y Kern recibe el token y lo guarda (nunca lo devuelve a la interfaz).
+// Celyn muestra un código; el usuario lo introduce en GitHub/GitLab y Celyn recibe el token y lo guarda (nunca lo devuelve a la interfaz).
 import crypto from "node:crypto";
 import { secret, setSecret, gitlabBase } from "./integrations.js";
 

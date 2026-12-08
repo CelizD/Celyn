@@ -29,7 +29,7 @@ test("escritorio: arranca el daemon, abre la ventana, el puente existe y al cerr
     page.on("pageerror", (e) => errors.push(String(e)));
     page.on("console", (m) => { if (/Content Security Policy/i.test(m.text())) csp.push(m.text()); });
     await page.waitForFunction(() => window.kern, null, { timeout: 30000 });
-    assert.equal(await page.title(), "Kern");
+    assert.equal(await page.title(), "Celyn");
     assert.equal(await page.evaluate(() => window.kernDesktop?.isDesktop), true, "el puente del escritorio existe");
     assert.match(await page.textContent("#greeting"), /Buen|Hola/);
     assert.equal(await up(), true, "el daemon responde");
