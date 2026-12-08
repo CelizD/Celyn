@@ -5,6 +5,10 @@ on:
   push:
     tags: ["v*"]
 
+# adjuntar los instaladores a la release necesita permiso de escritura sobre el contenido del repositorio
+permissions:
+  contents: write
+
 jobs:
   build:
     strategy:
