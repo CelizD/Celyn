@@ -1365,3 +1365,32 @@ test("Voran: se presenta una vez, habla con la voz del sistema, avisa de los tes
     await act("Voran: mostrar");
   });
 });
+
+test("Voran: avisa de un comando largo, se pone a pensar mientras corre, se viste y bosteza", async () => {
+  await withApp(async ({ page, act }) => {
+    await page.addInitScript(() => {
+      window.__spoken = [];
+      window.SpeechSynthesisUtterance = class { constructor(t) { this.text = t; } };
+      Object.defineProperty(window, "speechSynthesis", { configurable: true, value: { speak(u) { window.__spoken.push(u.text); setTimeout(() => u.onend && u.onend(), 40); }, cancel() {}, getVoices() { return []; }, addEventListener() {} } });
+      localStorage.setItem("kern.voran.met", "1"); localStorage.setItem("kern.voran.longcmd", "3"); localStorage.setItem("kern.voran.yawnMs", "1500");
+    });
+    await page.reload(); await page.waitForFunction(() => window.kern);
+    // bosteza solo cuando no pasa nada
+    await page.waitForFunction(() => document.getElementById("voran").classList.contains("vr-yawn"), null, { timeout: 8000 });
+    // se viste
+    await act("Voran: color azul");
+    assert.equal(await page.locator("#voran").evaluate((e) => e.style.getPropertyValue("--vr-accent")), "#4f8cff");
+    await act("Voran: accesorio corona");
+    assert.equal(await page.locator("#voran").getAttribute("data-acc"), "corona");
+    assert.equal(await page.locator("#voran .vr-acc-corona").evaluate((e) => getComputedStyle(e).display), "inline");
+    await page.reload(); await page.waitForFunction(() => window.kern);
+    assert.equal(await page.locator("#voran").getAttribute("data-acc"), "corona", "recuerda el traje");
+    // comando largo: piensa mientras corre y avisa al terminar
+    await page.evaluate(() => window.kern.newPanel("terminal", {}, "t"));
+    await page.locator(".xterm").first().click();
+    await page.keyboard.type("sleep 5; echo hecho\n");
+    await page.waitForFunction(() => document.getElementById("voran").dataset.busy === "1", null, { timeout: 8000 });
+    await page.waitForFunction(() => window.__spoken.some((t) => /Terminó sleep/.test(t)), null, { timeout: 15000 }).catch(async (e) => { throw new Error(e.message + " spoken=" + JSON.stringify(await page.evaluate(() => [window.__spoken, document.querySelector(".vr-bubble").textContent]))); });
+    assert.equal(await page.locator("#voran").getAttribute("data-busy"), "0");
+  });
+});

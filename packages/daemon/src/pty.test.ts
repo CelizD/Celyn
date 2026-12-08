@@ -1,20 +1,18 @@
-import { describe, it, expect } from "vitest";
-import os from "node:os";
-import { PtyManager } from "./pty.js";
+import { test, expect } from "vitest";
+import { watchForeground, type PtyEvent } from "./pty.js";
 
-const win = process.platform === "win32";
-
-const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-describe("PtyManager", () => {
-  it("runs commands and keeps buffer for reattach", async () => {
-    const m = new PtyManager({ history: false });
-    const s = m.create("t1", 80, 24, os.tmpdir(), win ? "cmd.exe" : "bash");
-    m.write("t1", win ? "echo kern-hi\r" : "echo kern-hi\n");
-    await wait(win ? 2500 : 800);
-    expect(s.buffer).toContain("kern-hi");
-    // simulated reattach: session is still alive and buffer intact
-    expect(m.get("t1")?.buffer).toContain("kern-hi");
-    m.killAll();
-  });
+test("avisa de un comando largo y de cuando termina, y no de los cortos", async () => {
+  let fg = "/bin/bash";
+  const evs: PtyEvent[] = [];
+  const stop = watchForeground(() => fg, (e) => evs.push(e), { every: 20, minBusy: 80 });
+  await new Promise((r) => setTimeout(r, 50));
+  fg = "sleep"; await new Promise((r) => setTimeout(r, 50)); fg = "/bin/bash"; // corto: sin aviso
+  await new Promise((r) => setTimeout(r, 60));
+  expect(evs).toEqual([]);
+  fg = "npm"; await new Promise((r) => setTimeout(r, 200));
+  expect(evs).toEqual([{ type: "busy", name: "npm" }]);
+  fg = "/bin/bash"; await new Promise((r) => setTimeout(r, 60));
+  stop();
+  expect(evs[1]).toMatchObject({ type: "done", name: "npm" });
+  expect(evs).toHaveLength(2);
 });

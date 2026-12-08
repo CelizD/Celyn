@@ -1,3 +1,4 @@
+import { say } from "../say";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { SerializeAddon } from "@xterm/addon-serialize";
@@ -7,6 +8,8 @@ import { onTheme, xtermTheme } from "../theme";
 import type { PanelContent } from "../panel";
 import { findLinks } from "../termlinks";
 
+// programas interactivos: que sigan abiertos mucho rato no es "un comando largo"
+const QUIET = new Set(["vim", "nvim", "vi", "nano", "less", "man", "top", "htop", "btop", "ssh", "tmux", "screen", "emacs", "claude", "mosh", "watch"]);
 export interface TerminalHooks { openAt?: (path: string, line: number, col: number) => void; toast?: (m: string) => void }
 
 export function createTerminal(id: string, cwd?: string, run?: string, envFile?: string, hooks: TerminalHooks = {}): PanelContent {
@@ -53,6 +56,12 @@ export function createTerminal(id: string, cwd?: string, run?: string, envFile?:
       if (run && !m.existed && !ran) { ran = true; setTimeout(() => socket.send({ type: "input", id, data: run + "\r" }), 700); }
     }
     else if (m.type === "output") term.write(m.data);
+    else if (m.type === "busy") window.dispatchEvent(new CustomEvent("kern:busy", { detail: { on: true, name: m.name } }));
+    else if (m.type === "done") {
+      window.dispatchEvent(new CustomEvent("kern:busy", { detail: { on: false, name: m.name } }));
+      const min = Number(localStorage.getItem("kern.voran.longcmd") ?? 30);
+      if (min > 0 && m.secs >= min && !QUIET.has(m.name)) say(`Terminó ${m.name} después de ${m.secs >= 90 ? Math.round(m.secs / 60) + " minutos" : m.secs + " segundos"}.`, "ok");
+    }
     else if (m.type === "exit") term.write(`\r\n[proceso terminado: ${m.code}]\r\n`);
   });
   term.onData((data) => socket.send({ type: "input", id, data }));

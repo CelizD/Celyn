@@ -26,7 +26,35 @@ export interface Session {
   buffer: string;
   cwd: string;
   exited: boolean;
-  listeners: Set<(ev: { type: "output"; data: string } | { type: "exit"; code: number }) => void>;
+  listeners: Set<(ev: PtyEvent) => void>;
+}
+
+export type PtyEvent =
+  | { type: "output"; data: string }
+  | { type: "exit"; code: number }
+  | { type: "busy"; name: string }
+  | { type: "done"; name: string; secs: number };
+
+/** Vigila el proceso en primer plano de una terminal: avisa cuando un comando tarda y cuando termina */
+export function watchForeground(getName: () => string, emit: (ev: PtyEvent) => void, opts: { every?: number; minBusy?: number; shell?: string } = {}) {
+  const every = opts.every ?? 1000, minBusy = opts.minBusy ?? 2000;
+  const base = (n: string) => path.basename(n || "").replace(/\.exe$/i, "");
+  let shell = opts.shell ? base(opts.shell) : "", since = 0, name = "", announced = false;
+  const timer = setInterval(() => {
+    let cur = "";
+    try { cur = base(getName()); } catch { return; }
+    if (!shell) { shell = cur; return; }
+    const now = Date.now();
+    if (cur && cur !== shell) {
+      if (!since) { since = now; name = cur; }
+      else if (!announced && now - since >= minBusy) { announced = true; emit({ type: "busy", name }); }
+    } else if (since) {
+      if (announced) emit({ type: "done", name, secs: Math.round((now - since) / 1000) });
+      since = 0; announced = false; name = "";
+    }
+  }, every);
+  timer.unref?.();
+  return () => clearInterval(timer);
 }
 
 export class PtyManager {
@@ -54,7 +82,9 @@ export class PtyManager {
       if (s.buffer.length > MAX_BUFFER) s.buffer = s.buffer.slice(-MAX_BUFFER);
       s.listeners.forEach((l) => l({ type: "output", data }));
     });
+    const stopWatch = watchForeground(() => proc.process, (ev) => s.listeners.forEach((l) => l(ev)), { every: Number(process.env.KERN_FG_POLL) || 1000, shell: sh });
     proc.onExit(({ exitCode }) => {
+      stopWatch();
       rec?.end();
       s.exited = true;
       s.listeners.forEach((l) => l({ type: "exit", code: exitCode }));

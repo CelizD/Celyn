@@ -4,7 +4,7 @@ import { Palette, fuzzy, type Action } from "./palette";
 import { createTerminalGroup } from "./panels/terminals";
 import { BUILTIN, instantiate, collectVars, toTemplate, type Template } from "./templates";
 import { createNotes } from "./panels/notes";
-import { initVoran, speak, isShown, setShown, isVoiceOn, setVoiceOn, getSide, setSide, voices, voiceName, setVoiceName, getRate, setRate, getPitch, setPitch, getVolume, setVolume } from "./voran";
+import { initVoran, speak, isShown, setShown, isVoiceOn, setVoiceOn, getSide, setSide, voices, voiceName, setVoiceName, getRate, setRate, getPitch, setPitch, getVolume, setVolume, COLORS, ACCESSORIES, getColor, setColor, getAccessory, setAccessory } from "./voran";
 import { say } from "./say";
 import { initBackdrop, setBackdrop, getBackdrop, BACKDROPS, refreshBackdrop, imageAvailable } from "./backdrop";
 import { EFFECTS, getEffect, setEffect, getDim, setDim, getGlass, setGlass, pickImage, clearImage } from "./wallpaper";
@@ -284,6 +284,9 @@ async function actions(q: string): Promise<Action[]> {
     { label: "Voran: hablar más lento", hint: `${getRate()}×`, run: () => { setRate(getRate() - 0.1); speak("Hablo más lento.", "info"); } },
     { label: "Voran: voz más aguda", hint: `${getPitch()}`, run: () => { setPitch(getPitch() + 0.1); speak("Mi voz es más aguda.", "info"); } },
     { label: "Voran: voz más grave", hint: `${getPitch()}`, run: () => { setPitch(getPitch() - 0.1); speak("Mi voz es más grave.", "info"); } },
+    ...Object.keys(COLORS).map((c) => ({ label: `Voran: color ${c}`, hint: getColor() === c ? "activo" : "", run: () => { setColor(c); speak(`Ahora soy ${c}.`, "info"); } })),
+    ...ACCESSORIES.map((a) => ({ label: `Voran: accesorio ${a}`, hint: getAccessory() === a ? "activo" : "", run: () => { setAccessory(a); if (a !== "ninguno") speak(`¿Qué tal me queda ${a === "gafas" || a === "auriculares" ? "las " + a : "el " + a}?`, "info"); } })),
+    { label: "Voran: avisarme de comandos largos…", hint: `${Number(localStorage.getItem("kern.voran.longcmd") ?? 30)} s`, run: () => { const v = prompt("Avisar si un comando de la terminal tarda al menos (segundos; 0 = nunca)", localStorage.getItem("kern.voran.longcmd") ?? "30"); if (v != null && /^\d+$/.test(v)) { localStorage.setItem("kern.voran.longcmd", v); toast(v === "0" ? "Sin avisos de comandos largos" : `Aviso a partir de ${v} s`); } } },
     { label: "Voran: más volumen", hint: `${Math.round(getVolume() * 100)} %`, run: () => { setVolume(getVolume() + 0.1); speak("Más volumen.", "info"); } },
     { label: "Voran: menos volumen", hint: `${Math.round(getVolume() * 100)} %`, run: () => { setVolume(getVolume() - 0.1); speak("Menos volumen.", "info"); } },
     { label: "Paneles translúcidos (alternar)", hint: getGlass() ? "activo" : "", run: () => { setGlass(!getGlass()); toast(getGlass() ? "Paneles translúcidos" : "Paneles opacos"); } },

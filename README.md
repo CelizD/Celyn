@@ -215,6 +215,8 @@ Voran es el robot de Kern: vive en una esquina (arriba del minimapa), te avisa d
 - **Controles**: clic en Voran silencia o activa la voz (en silencio sigue avisando por escrito, en su burbuja, que también leen los lectores de pantalla). En la paleta, `Voran: …`: ocultar o mostrar, silenciar, probar la voz, elegir voz (las de español primero), más rápido o lento, más grave o aguda, volumen y mover a la izquierda o derecha. Los ajustes se recuerdan.
 - La calidad de la voz depende de las que tenga tu sistema. En Linux la app de escritorio necesita `speech-dispatcher` para tener voces.
 
+**Avisos y trajes.** Si un comando de una terminal tarda (por defecto 30 s) Voran avisa al terminar y, mientras corre, se queda "pensando" (puntos y mirada de lado); se cambia con `Voran: avisarme de comandos largos…`. Si lo dejas solo un rato, bosteza. Se le puede cambiar el color (`Voran: color …`) y ponerle sombrero, corona, gafas, lazo o auriculares (`Voran: accesorio …`).
+
 ## Buscar y conectarse
 - **Buscar en todo el proyecto desde la paleta**: abre `Ctrl+K` y escribe `/texto`. Busca en la carpeta del panel enfocado (o la de cualquier panel abierto) y `Intro` abre el archivo en esa línea.
 - **Terminal SSH que se reconecta sola**: paleta → «Nueva terminal SSH (se reconecta sola)…», con `usuario@host` o `usuario@host:puerto`. Si la conexión se cae reintenta cada 3 s (con avisos de vida `ServerAliveInterval`); si sales con normalidad (`exit`) no vuelve a conectar. `Ctrl+C` cancela los reintentos. Usa el `ssh` del sistema y tus claves de siempre.
