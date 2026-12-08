@@ -1433,3 +1433,27 @@ test("tareas por proyecto (con TODO importados) y resumen hablado al abrir", asy
     assert.equal(await p2.locator("[role=listitem]").count(), 1);
   });
 });
+
+test("pomodoro: cuenta el trabajo, avisa del descanso y apunta el tiempo al proyecto", async () => {
+  const dir = fs.mkdtempSync(`${os.tmpdir()}/kern-pomo-`);
+  await withApp(async ({ page }) => {
+    await page.addInitScript(() => {
+      window.__spoken = [];
+      window.SpeechSynthesisUtterance = class { constructor(t) { this.text = t; } };
+      Object.defineProperty(window, "speechSynthesis", { configurable: true, value: { speak(u) { window.__spoken.push(u.text); setTimeout(() => u.onend && u.onend(), 40); }, cancel() {}, getVoices() { return []; }, addEventListener() {} } });
+      localStorage.setItem("kern.voran.met", "1"); localStorage.setItem("kern.voran.summary", "0");
+    });
+    await page.reload(); await page.waitForFunction(() => window.kern);
+    await page.evaluate((d) => window.kern.newPanel("pomodoro", { dir: d, work: "0.1", brk: "0.05" }, "pomodoro"), dir);
+    const p = page.locator(".panel", { has: page.locator(".clock") });
+    assert.equal(await p.locator(".clock").innerText(), "00:06");
+    await p.locator(".go").click();
+    assert.equal(await p.locator(".phase").innerText(), "Trabajando");
+    await page.waitForFunction(() => window.__spoken.some((t) => /Descansa/.test(t)), null, { timeout: 15000 });
+    await page.waitForFunction(() => window.__spoken.some((t) => /Se acabó el descanso/.test(t)), null, { timeout: 15000 });
+    await p.locator(".go").click(); // pausa
+    const j = await page.evaluate(async (d) => (await fetch("/api/time?dir=" + encodeURIComponent(d))).json(), dir);
+    assert.equal(j.days.length, 7);
+    assert.ok(j.total >= 4 && j.total <= 12, "apuntó unos 6 s de trabajo, no " + j.total);
+  });
+});

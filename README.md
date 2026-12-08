@@ -219,6 +219,8 @@ Voran es el robot de Kern: vive en una esquina (arriba del minimapa), te avisa d
 
 **Resumen y tareas.** Al primer gesto tras abrir Kern (como mucho cada 30 min) Voran cuenta cómo está tu último proyecto: commits sin subir, cambios, tareas y TODO (`Voran: desactivar el resumen al abrir` lo apaga). El panel **Tareas** guarda casillas por carpeta de proyecto en `~/.kern/tasks.json` y puede importar los TODO/FIXME del código.
 
+**Pomodoro y tiempo.** El panel Pomodoro cuenta bloques de trabajo y descanso (se configuran), Voran avisa de cada cambio y el tiempo trabajado se apunta por proyecto y día en `~/.kern/time.json`; el panel muestra el informe de la última semana.
+
 ## Buscar y conectarse
 - **Buscar en todo el proyecto desde la paleta**: abre `Ctrl+K` y escribe `/texto`. Busca en la carpeta del panel enfocado (o la de cualquier panel abierto) y `Intro` abre el archivo en esa línea.
 - **Terminal SSH que se reconecta sola**: paleta → «Nueva terminal SSH (se reconecta sola)…», con `usuario@host` o `usuario@host:puerto`. Si la conexión se cae reintenta cada 3 s (con avisos de vida `ServerAliveInterval`); si sales con normalidad (`exit`) no vuelve a conectar. `Ctrl+C` cancela los reintentos. Usa el `ssh` del sistema y tus claves de siempre.

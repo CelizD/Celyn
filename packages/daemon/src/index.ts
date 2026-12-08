@@ -11,6 +11,7 @@ import { startDebug, debugState, debugCommand, stopAllDebug } from "./debugger.j
 import { runProblems, runTests, findTodos, runAudit, formatFile } from "./diagnostics.js";
 import { WebSocketServer, WebSocket } from "ws";
 import { PtyManager } from "./pty.js";
+import { addTime, report } from "./timelog.js";
 import { loadTasks, saveTasks, summaryText } from "./tasks.js";
 import { saveLayout, loadLayout, listLayouts, KERN_HOME } from "./layouts.js";
 import { AgentManager, ROLES, MEMORY_FILE, run } from "./agents.js";
@@ -264,6 +265,13 @@ const server = http.createServer(async (req, res) => {
       const dir = resolveFile(url.searchParams.get("dir") ?? "~");
       if (req.method === "PUT") { const b = await body(req); return send(200, { tasks: await saveTasks(dir, b.tasks) }); }
       return send(200, { tasks: await loadTasks(dir) });
+    }
+    if (url.pathname === "/api/time") {
+      try {
+        let dir = resolveFile(url.searchParams.get("dir") ?? "~");
+        if (req.method === "POST") { const b = await body(req); dir = resolveFile(String(b.dir ?? "~")); await addTime(dir, b.secs); }
+        return send(200, await report(dir, 7));
+      } catch (e) { return send(400, { error: String((e as Error).message) }); }
     }
     if (url.pathname === "/api/summary") {
       const dir = resolveFile(url.searchParams.get("dir") ?? "~");

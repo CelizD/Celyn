@@ -32,6 +32,7 @@ import { createSearch } from "./panels/search";
 import { createLogs } from "./panels/logs";
 import { createEnv } from "./panels/env";
 import { createTasks } from "./panels/tasks";
+import { createPomodoro } from "./panels/pomodoro";
 import { createBrowser } from "./panels/browser";
 import { createGithub, createGitlab, createLinear, createAccounts } from "./panels/lists";
 import { createAgent, lastAgents, pollAgents } from "./panels/agent";
@@ -123,6 +124,7 @@ function addPanel(st: PanelState) {
     st.type === "search" ? createSearch(st.props, persist, (path, line, column) => newPanel("editor", { path, line, column }, path.split(/[\\/]/).pop()), toast) :
     st.type === "logs" ? createLogs(st.props, persist, toast) :
     st.type === "env" ? createEnv(st.props, persist, toast) :
+    st.type === "pomodoro" ? createPomodoro(st.props, persist) :
     st.type === "tasks" ? createTasks(st.props, persist, toast) :
     st.type === "status" ? createStatus(st.props, persist) :
     st.type === "review" ? createReview(st.props, persist, toast) :
@@ -345,6 +347,7 @@ async function actions(q: string): Promise<Action[]> {
     { label: "Nuevo panel de auditoría de dependencias", run: () => newPanel("audit", { cwd: "~" }, "dependencias") },
     { label: "Buscar en el proyecto (escribe «/texto» en la paleta)", hint: "/texto", run: () => palette.open("/") },
     { label: "Nuevo buscar y reemplazar en el proyecto", run: () => newPanel("search", { cwd: "~" }, "buscar") },
+    { label: "Nuevo pomodoro con registro de tiempo", run: () => newPanel("pomodoro", { dir: localStorage.getItem("kern.repo") ?? "~" }, "pomodoro") },
     { label: "Nuevo panel de tareas del proyecto", run: () => newPanel("tasks", { dir: localStorage.getItem("kern.repo") ?? "~" }, "tareas") },
     { label: "Nuevo editor de variables de entorno (.env)", run: () => newPanel("env", { dir: "~" }, "env") },
     { label: "Nuevo panel de logs (seguir archivo o contenedor)", run: () => newPanel("logs", {}, "logs") },
