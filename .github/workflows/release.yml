@@ -6,8 +6,21 @@ on:
     tags: ["v*"]
 
 jobs:
-  windows:
-    runs-on: windows-latest
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            name: Kern-Windows
+          - os: ubuntu-latest
+            name: Kern-Linux
+          - os: macos-latest
+            name: Kern-macOS
+    runs-on: ${{ matrix.os }}
+    env:
+      # sin firma de código (no hay certificado): macOS y Windows mostrarán su aviso de "desarrollador no verificado"
+      CSC_IDENTITY_AUTO_DISCOVERY: "false"
     steps:
       # actions/checkout no soporta repos con hashes SHA-256: checkout manual con git
       - name: Checkout (SHA-256)
@@ -17,7 +30,7 @@ jobs:
         run: |
           git init --object-format=sha256 .
           git remote add origin "https://github.com/${{ github.repository }}.git"
-          AUTH="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          AUTH="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')"
           git -c "http.extraheader=$AUTH" fetch --depth=1 origin "${{ github.ref }}"
           git checkout --force FETCH_HEAD
           git log --oneline -1
@@ -32,8 +45,12 @@ jobs:
       - run: npm run dist
       - uses: actions/upload-artifact@v4
         with:
-          name: Kern-Windows
-          path: desktop/release/*.exe
+          name: ${{ matrix.name }}
+          path: |
+            desktop/release/*.exe
+            desktop/release/*.AppImage
+            desktop/release/*.dmg
+          if-no-files-found: error
       - name: Adjuntar a la release (solo con tag)
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
@@ -41,4 +58,7 @@ jobs:
           files: |
             desktop/release/*.exe
             desktop/release/*.exe.blockmap
-            desktop/release/latest.yml
+            desktop/release/*.AppImage
+            desktop/release/*.dmg
+            desktop/release/*.dmg.blockmap
+            desktop/release/latest*.yml

@@ -11,6 +11,7 @@ import { startDebug, debugState, debugCommand, stopAllDebug } from "./debugger.j
 import { runProblems, runTests, findTodos, runAudit, formatFile } from "./diagnostics.js";
 import { WebSocketServer, WebSocket } from "ws";
 import { PtyManager } from "./pty.js";
+import { makeBackup, listBackups, restoreBackup } from "./backup.js";
 import { addTime, report } from "./timelog.js";
 import { loadTasks, saveTasks, summaryText } from "./tasks.js";
 import { saveLayout, loadLayout, listLayouts, KERN_HOME } from "./layouts.js";
@@ -261,6 +262,16 @@ const server = http.createServer(async (req, res) => {
         return send(200, await runTests(String(b.cwd ?? "~"), { coverage: !!b.coverage, only: Array.isArray(b.only) ? b.only.map(String) : undefined }));
       } catch (e) { return send(400, { error: String((e as Error).message) }); }
     }
+    if (url.pathname === "/api/backups") {
+      try {
+        if (req.method === "POST") { const r = await makeBackup({ force: true }); audit("backup.make", { files: r.files }, ip); return send(200, r); }
+        return send(200, { backups: await listBackups() });
+      } catch (e) { return send(400, { error: String((e as Error).message) }); }
+    }
+    if (url.pathname === "/api/backups/restore" && req.method === "POST") {
+      try { const b = await body(req); const r = await restoreBackup(String(b.name ?? "")); audit("backup.restore", { name: b.name }, ip); return send(200, r); }
+      catch (e) { return send(400, { error: String((e as Error).message) }); }
+    }
     if (url.pathname === "/api/tasks") {
       const dir = resolveFile(url.searchParams.get("dir") ?? "~");
       if (req.method === "PUT") { const b = await body(req); return send(200, { tasks: await saveTasks(dir, b.tasks) }); }
@@ -434,7 +445,7 @@ wss.on("connection", async (ws: WebSocket, req: http.IncomingMessage) => {
     const out = (o: unknown) => ws.readyState === ws.OPEN && ws.send(JSON.stringify(o));
     // con «ocultar secretos» (por defecto) el visor nunca recibe tokens ni claves en claro
     const red = sh.redact ? makeStreamRedactor((safe) => out({ type: "output", data: safe, id: sh.id })) : null;
-    const l = (ev: any) => (ev.type === "output" && red ? red.push(ev.data) : out({ ...ev, id: sh.id }));
+    const l = (ev: any) => (ev.type === "output" && red ? red.push(ev.data) : ev.type === "output" || ev.type === "exit" ? out({ ...ev, id: sh.id }) : undefined); // busy/done no se enseñan a quien mira
     const { redact: redactText } = await import("./redact.js");
     out({ type: "ready", id: sh.id, replay: sh.redact ? redactText(sess.buffer) : sess.buffer, cols: sess.proc.cols, rows: sess.proc.rows, redacted: sh.redact });
     sess.listeners.add(l);
@@ -538,6 +549,8 @@ setInterval(async () => {
 }, 2000);
 
 purgeHistory(getSettings().historyDays).catch(() => {});
+// copia automática de layouts y ajustes: poco después de arrancar y luego cada 6 horas (solo si algo cambió)
+if (!process.env.KERN_NO_BACKUP) { setTimeout(() => makeBackup().catch(() => {}), 8000).unref(); setInterval(() => makeBackup().catch(() => {}), 6 * 3600_000).unref(); }
 setInterval(() => purgeHistory(getSettings().historyDays).catch(() => {}), 6 * 3600_000);
 
 server.listen(PORT, HOST, () => {

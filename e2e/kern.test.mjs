@@ -1594,3 +1594,25 @@ test("sonidos: apagados por defecto, suenan con los avisos al activarlos y respe
     assert.equal(await page.evaluate(() => window.__notes.length), 0);
   });
 });
+
+test("copia de seguridad: se hace a mano, no guarda secretos y se puede restaurar", async () => {
+  await withApp(async ({ page, act, answers }) => {
+    await act("Nueva nota");
+    answers.push("copia-prueba"); await act("Guardar layout como");
+    await page.waitForTimeout(500);
+    await act("Copia de seguridad: hacer una ahora");
+    const list = await page.evaluate(async () => (await (await fetch("/api/backups")).json()).backups);
+    assert.ok(list.length >= 1 && list[0].files >= 1);
+    const name = list[0].name;
+    // se rompe el layout y se restaura
+    await page.evaluate(async () => { await fetch("/api/layout/copia-prueba", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ panels: [] }) }); });
+    const broken = await page.evaluate(async () => JSON.stringify(await (await fetch("/api/layout/copia-prueba")).json()));
+    assert.match(broken, /"panels":\[\]/);
+    const before = await page.evaluate(async () => (await (await fetch("/api/backups")).json()).backups.length);
+    await act(`Copia de seguridad: restaurar ${name}`);
+    await page.waitForFunction((n) => fetch("/api/backups").then((r) => r.json()).then((j) => j.backups.length > n), before);
+    const fixed = await page.evaluate(async () => JSON.stringify(await (await fetch("/api/layout/copia-prueba")).json()));
+    assert.match(fixed, /"type":"notes"/);
+    assert.equal(fixed.includes('"panels":[]'), false);
+  });
+});

@@ -109,7 +109,7 @@ export class AgentManager {
       if (ev.type === "output") {
         live.lastOutput = Date.now(); live.tail = (live.tail + ev.data).slice(-400);
         rec.write(JSON.stringify({ t: Date.now() - t0, d: ev.data }) + "\n");
-      } else { live.exited = true; rec.end(); }
+      } else if (ev.type === "exit") { live.exited = true; rec.end(); }
     });
   }
 

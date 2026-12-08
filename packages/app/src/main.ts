@@ -393,6 +393,14 @@ async function actions(q: string): Promise<Action[]> {
     { label: "Zoom para ver todo", run: () => canvas.fit([...panels.values()].map((p) => p.state)) },
     { label: "Zoom 100%", run: () => canvas.zoomAt(window.innerWidth / 2, window.innerHeight / 2, 1) },
   ];
+  const bks: { name: string; files: number }[] = await fetch("/api/backups").then((r) => r.json()).then((j) => j.backups ?? []).catch(() => []);
+  base.push({ label: "Copia de seguridad: hacer una ahora (layouts y ajustes)", hint: bks.length ? `${bks.length} guardadas` : "", run: async () => { const r = await (await fetch("/api/backups", { method: "POST" })).json(); toast(r.name ? `Copia ${r.name} hecha (${r.files} archivos)` : "No hay nada que copiar"); } });
+  for (const b of bks.slice(0, 8)) base.push({ label: `Copia de seguridad: restaurar ${b.name}`, hint: `${b.files} archivos`, run: async () => {
+    if (!confirm(`¿Restaurar la copia ${b.name}? Se guarda antes una copia de lo actual y se recarga Kern.`)) return;
+    const r = await (await fetch("/api/backups/restore", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: b.name }) })).json();
+    if (r.error) return toast("Error: " + r.error);
+    toast(`Copia restaurada (${r.restored} archivos)`); setTimeout(() => location.reload(), 800);
+  } });
   const all = await listLayouts();
   for (const n of all.filter((x) => !x.startsWith("snap-") && !x.startsWith("tpl-"))) base.push({ label: `Cargar layout: ${n}`, run: () => switchLayout(n) });
   base.push({ label: "Guardar snapshot del layout…", hint: "copia con nombre; no cambia de layout", run: async () => { const n = prompt("Nombre del snapshot (ej. review, debug)"); if (n) { await saveLayout("snap-" + n, snapshot()); toast(`Snapshot "${n}" guardado`); } } });

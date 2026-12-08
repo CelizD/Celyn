@@ -231,6 +231,11 @@ El panel **Comparar** muestra dos archivos lado a lado, o dos ramas/commits: lis
 - **Paletas de color:** `Paleta de color: …` (cálida, océano, bosque, violeta, rosa, grafito) cambia acento y tonos, en claro y oscuro; el alto contraste manda sobre ellas. Todas se comprueban con axe (WCAG AA).
 - **Sonidos opcionales:** apagados por defecto. `Sonidos: activar` hace que los avisos de Voran suenen (éxito, error, descanso); hay sonido de arranque opcional y volumen. Se sintetizan con WebAudio: no se incluye ni descarga ningún audio.
 
+## Copias de seguridad e instaladores
+
+- **Copia automática:** poco después de arrancar y cada 6 horas, el daemon guarda en `~/.kern/backups/` una copia de tus layouts, ajustes, macros, hooks, tareas y tiempo (solo si algo cambió; se conservan las 10 últimas, `KERN_BACKUP_KEEP` lo cambia). **Nunca** copia secretos, la clave maestra, el historial de terminales ni la auditoría. Desde la paleta: `Copia de seguridad: hacer una ahora` y `restaurar …` (antes guarda el estado actual).
+- **Instaladores:** el workflow *Instalador* (manual o con una etiqueta `v*`) genera Windows (`.exe`), Linux (`.AppImage`) y macOS (`.dmg`). Sin firma de código (cuesta dinero), así que Windows y macOS mostrarán el aviso de «desarrollador no verificado».
+
 ## Portapapeles y fragmentos
 
 Kern recuerda lo que copias (los últimos 30, **solo en memoria**: se borran al cerrar) y la paleta los lista como `Portapapeles N: …`; al elegir uno se inserta en la terminal, editor o nota enfocados. `Portapapeles: guardar el último como fragmento…` y `Nuevo fragmento de código…` guardan fragmentos con nombre en el navegador (`Fragmento: nombre` los inserta). `Portapapeles: vaciar el historial` lo borra.
