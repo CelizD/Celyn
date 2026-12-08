@@ -1457,3 +1457,18 @@ test("pomodoro: cuenta el trabajo, avisa del descanso y apunta el tiempo al proy
     assert.ok(j.total >= 4 && j.total <= 12, "apuntó unos 6 s de trabajo, no " + j.total);
   });
 });
+
+test("plantillas nuevas: Día de trabajo y Frontend crean sus paneles", async () => {
+  const dir = tempRepo();
+  await withApp(async ({ page, act, answers }) => {
+    answers.push(dir);
+    await act("Plantilla: Día de trabajo");
+    await page.waitForFunction(() => document.querySelectorAll(".panel").length === 5);
+    assert.equal(await page.locator(".panel .clock").count(), 1, "trae el pomodoro");
+    assert.equal(await page.locator(".panel input.new").count(), 1, "trae las tareas");
+    const names = await page.evaluate(() => window.kern ? true : false); assert.ok(names);
+    answers.push(dir, "npm run dev", "about:blank");
+    await act("Plantilla: Frontend");
+    await page.waitForFunction(() => document.querySelector(".panel input.live") && document.querySelector(".panel input.cov"));
+  });
+});
