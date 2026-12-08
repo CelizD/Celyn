@@ -4,7 +4,8 @@ import { Palette, fuzzy, type Action } from "./palette";
 import { createTerminalGroup } from "./panels/terminals";
 import { BUILTIN, instantiate, collectVars, toTemplate, type Template } from "./templates";
 import { createNotes } from "./panels/notes";
-import { initBackdrop, setBackdrop, getBackdrop, BACKDROPS } from "./backdrop";
+import { initBackdrop, setBackdrop, getBackdrop, BACKDROPS, refreshBackdrop, imageAvailable } from "./backdrop";
+import { EFFECTS, getEffect, setEffect, getDim, setDim, getGlass, setGlass, pickImage, clearImage } from "./wallpaper";
 import { parseSsh, sshCommand } from "./ssh";
 import { createEditor } from "./panels/editor";
 import { createGit } from "./panels/git";
@@ -261,7 +262,18 @@ async function actions(q: string): Promise<Action[]> {
       newPanel("terminal", { run: sshCommand(t, /win/i.test(navigator.platform)) }, `ssh ${t.host}`);
     } },
     { label: "Cambiar tema claro/oscuro", run: toggleTheme },
-    ...BACKDROPS.map((b) => ({ label: `Fondo del lienzo: ${b.label}`, hint: getBackdrop() === b.id ? "activo" : "", run: () => { setBackdrop(b.id); toast(`Fondo: ${b.label}`); } })),
+    ...BACKDROPS.filter((b) => b.id !== "imagen").map((b) => ({ label: `Fondo del lienzo: ${b.label}`, hint: getBackdrop() === b.id ? "activo" : "", run: () => { setBackdrop(b.id); toast(`Fondo: ${b.label}`); } })),
+    { label: "Fondo del lienzo: imagen propia (elegir archivo…)", hint: "grabados, fotos, ilustraciones", run: async () => {
+      try { if (await pickImage()) { setBackdrop("imagen"); await refreshBackdrop(); toast("Imagen puesta. Ajusta el efecto y la atenuación desde la paleta"); } } catch (e) { toast("No se pudo usar esa imagen: " + (e as Error).message); }
+    } },
+    ...(imageAvailable() ? [
+      { label: "Fondo del lienzo: imagen propia (usar la guardada)", hint: getBackdrop() === "imagen" ? "activo" : "", run: () => { setBackdrop("imagen"); } },
+      ...EFFECTS.map((e) => ({ label: `Imagen de fondo, efecto: ${e.label}`, hint: getEffect() === e.id ? "activo" : "", run: async () => { setEffect(e.id); setBackdrop("imagen"); await refreshBackdrop(); } })),
+      { label: "Imagen de fondo: más tenue", hint: `${getDim()} %`, run: async () => { setDim(getDim() + 10); await refreshBackdrop(); } },
+      { label: "Imagen de fondo: menos tenue", hint: `${getDim()} %`, run: async () => { setDim(getDim() - 10); await refreshBackdrop(); } },
+      { label: "Imagen de fondo: quitar la imagen guardada", run: async () => { await clearImage(); if (getBackdrop() === "imagen") setBackdrop("puntos"); await refreshBackdrop(); toast("Imagen quitada"); } },
+    ] : []),
+    { label: "Paneles translúcidos (alternar)", hint: getGlass() ? "activo" : "", run: () => { setGlass(!getGlass()); toast(getGlass() ? "Paneles translúcidos" : "Paneles opacos"); } },
     { label: "Alto contraste (alternar)", hint: getContrast() ? "activo" : "", run: () => { setContrast(!getContrast()); toast(getContrast() ? "Alto contraste activado" : "Alto contraste desactivado"); } },
     ...([["system", "seguir al sistema"], ["time", "claro de día y oscuro de noche (7:00–19:00)"], ["manual", "manual"]] as const).map(([k, d]) => ({ label: `Tema automático: ${d}`, hint: getThemeMode() === k ? "activo" : "", run: () => { setThemeMode(k); toast(`Tema: ${d}`); } })),
     ...BUILTIN.map((t) => ({ label: `Plantilla: ${t.name}`, hint: t.desc, run: () => applyTemplate(t) })),

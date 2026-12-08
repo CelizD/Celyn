@@ -180,3 +180,10 @@ button { display:inline-flex; align-items:center; justify-content:center; gap:5p
 
 .ft-row.ft-cur { background:var(--accent-soft); outline:1px solid var(--accent); outline-offset:-1px; }
 .tree:focus-visible .ft-cur { outline-width:2px; }
+
+/* Paneles translúcidos sobre un fondo con imagen */
+:root[data-glass="1"] .panel { background: color-mix(in srgb, var(--panel) 74%, transparent); backdrop-filter: blur(14px) saturate(1.15); -webkit-backdrop-filter: blur(14px) saturate(1.15); }
+:root[data-glass="1"] .panel-title { background: transparent; }
+:root[data-glass="1"] #sidebar, :root[data-glass="1"] #palette, :root[data-glass="1"] #hud, :root[data-glass="1"] #menu-btn { backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+:root[data-glass="1"] .monaco-editor, :root[data-glass="1"] .monaco-editor-background, :root[data-glass="1"] .monaco-editor .margin, :root[data-glass="1"] .monaco-editor .sticky-widget { background-color: transparent !important; }
+:root[data-glass="1"] .xterm .xterm-viewport { background-color: transparent !important; }

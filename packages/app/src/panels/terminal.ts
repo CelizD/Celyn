@@ -12,7 +12,7 @@ export interface TerminalHooks { openAt?: (path: string, line: number, col: numb
 export function createTerminal(id: string, cwd?: string, run?: string, envFile?: string, hooks: TerminalHooks = {}): PanelContent {
   const el = document.createElement("div");
   el.style.cssText = "width:100%;height:100%";
-  const term = new Terminal({ fontFamily: "ui-monospace, Menlo, monospace", fontSize: 13, theme: xtermTheme(), cursorBlink: true });
+  const term = new Terminal({ fontFamily: "ui-monospace, Menlo, monospace", fontSize: 13, theme: xtermTheme(), cursorBlink: true, allowTransparency: true });
   onTheme(() => { try { term.options.theme = xtermTheme(); } catch {} });
   const fit = new FitAddon();
   const ser = new SerializeAddon();

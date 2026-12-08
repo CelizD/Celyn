@@ -2,6 +2,7 @@
 // Se dibuja como mosaico SVG y se mueve y escala con el lienzo.
 import { cssVar, onTheme } from "./theme";
 import type { Canvas } from "./canvas";
+import { getEffect, getDim, getGlass, hasImage, raysImage, renderImage } from "./wallpaper";
 
 const f = (n: number) => n.toFixed(1);
 const SW = 2.5;
@@ -46,12 +47,13 @@ const SHAPES = {
   maya: { tile: 96, draw: (c: string) => [34, 48, 62].map((x) => dotc(c, x, 24, 4.5)).join("") + rectc(c, 24, 38, 48, 10, 5, true) + rectc(c, 24, 54, 48, 10, 5, true) + line(c, "M8 78H88", 1.5) },
 } as const;
 
-export type Backdrop = "puntos" | keyof typeof SHAPES | "ninguno";
+export type Backdrop = "puntos" | keyof typeof SHAPES | "rayos" | "imagen" | "ninguno";
 export const BACKDROPS: { id: Backdrop; label: string }[] = [
   { id: "puntos", label: "Puntos" },
   { id: "griego", label: "Griego (greca)" }, { id: "columnas", label: "Griego (columnas)" },
   { id: "azteca", label: "Azteca (escalonado)" }, { id: "sol", label: "Azteca (sol)" }, { id: "piramides", label: "Azteca (pirámides)" }, { id: "serpiente", label: "Azteca (serpiente)" },
   { id: "maya", label: "Maya (números)" },
+  { id: "rayos", label: "Rayos (grabado)" }, { id: "imagen", label: "Imagen propia" },
   { id: "ninguno", label: "Liso" },
 ];
 const KEY = "kern.backdrop";
@@ -62,13 +64,36 @@ export const getBackdrop = (): Backdrop => {
 };
 
 let canvasRef: Canvas | null = null;
+let haveImage = false;
+let token = 0;
+export const imageAvailable = () => haveImage;
+
+/** Fondos a pantalla completa (no se mueven con el lienzo): rayos generados o la imagen propia con su efecto */
+async function paintWallpaper(vp: HTMLElement, kind: "rayos" | "imagen") {
+  const my = ++token;
+  const dark = document.documentElement.dataset.theme === "dark";
+  let url: string | null = null;
+  if (kind === "rayos") url = raysImage(dark, cssVar("--bg") || (dark ? "#262624" : "#FAF9F5"));
+  else url = await renderImage(getEffect());
+  if (my !== token) return; // llegó otro cambio mientras se preparaba
+  if (!url) { vp.style.backgroundImage = ""; return; }
+  const dim = kind === "imagen" ? getDim() / 100 : 0;
+  const veil = dark ? `rgba(0,0,0,${dim})` : `rgba(250,249,245,${dim})`;
+  vp.style.backgroundImage = dim ? `linear-gradient(${veil},${veil}), url("${url}")` : `url("${url}")`;
+  vp.style.backgroundSize = "cover"; vp.style.backgroundPosition = "center"; vp.style.backgroundRepeat = "no-repeat";
+}
 
 const paint = () => {
   const c = canvasRef; if (!c) return;
-  const vp = c.viewport, kind = getBackdrop();
+  const vp = c.viewport; let kind = getBackdrop();
+  if (kind === "imagen" && !haveImage) kind = "puntos";
   vp.dataset.backdrop = kind;
-  if (kind === "puntos") { vp.style.backgroundImage = vp.style.backgroundSize = vp.style.backgroundPosition = ""; return; }
-  if (kind === "ninguno") { vp.style.backgroundImage = "none"; vp.style.backgroundSize = vp.style.backgroundPosition = ""; return; }
+  vp.style.backgroundRepeat = "";
+  if (kind === "puntos") { token++; vp.style.backgroundImage = vp.style.backgroundSize = vp.style.backgroundPosition = ""; return; }
+  if (kind === "ninguno") { token++; vp.style.backgroundImage = "none"; vp.style.backgroundSize = vp.style.backgroundPosition = ""; return; }
+  if (kind === "rayos" || kind === "imagen") { if (vp.dataset.wp !== kind + getEffect() + getDim() + document.documentElement.dataset.theme) { vp.dataset.wp = kind + getEffect() + getDim() + document.documentElement.dataset.theme; void paintWallpaper(vp, kind); } return; }
+  vp.dataset.wp = "";
+  token++;
   const color = cssVar("--dot") || "#ccc";
   const { tile, draw } = SHAPES[kind];
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${tile}" height="${tile}" viewBox="0 0 ${tile} ${tile}">${draw(color)}</svg>`;
@@ -78,11 +103,15 @@ const paint = () => {
   vp.style.backgroundPosition = `${c.x}px ${c.y}px`;
 };
 
-export function setBackdrop(b: Backdrop) { localStorage.setItem(KEY, b); paint(); }
+export function setBackdrop(b: Backdrop) { localStorage.setItem(KEY, b); canvasRef && (canvasRef.viewport.dataset.wp = ""); paint(); }
+/** Vuelve a dibujar el fondo (cambió la imagen, el efecto o la atenuación) */
+export async function refreshBackdrop() { haveImage = await hasImage(); if (canvasRef) canvasRef.viewport.dataset.wp = ""; paint(); }
 
 export function initBackdrop(canvas: Canvas) {
   canvasRef = canvas;
   canvas.onTransform = paint;
   onTheme(paint);
+  if (getGlass()) document.documentElement.dataset.glass = "1";
   paint();
+  void refreshBackdrop();
 }

@@ -67,8 +67,13 @@ const DARK_ANSI = {
 
 /** Tema de xterm a partir de las variables CSS (y paleta ANSI legible sobre fondo claro) */
 export function xtermTheme() {
+  // con paneles translúcidos el fondo de la terminal también lo es (hace falta allowTransparency en xterm)
+  const glass = document.documentElement.dataset.glass === "1";
+  const bg = cssVar("--panel");
+  const solid = /^#[0-9a-f]{6}$/i.test(bg) ? bg : "#000000";
+  const rgba = `rgba(${parseInt(solid.slice(1, 3), 16)},${parseInt(solid.slice(3, 5), 16)},${parseInt(solid.slice(5, 7), 16)},0.55)`;
   return {
-    background: cssVar("--panel"), foreground: cssVar("--text"), cursor: cssVar("--accent"), cursorAccent: cssVar("--panel"),
+    background: glass ? rgba : bg, foreground: cssVar("--text"), cursor: cssVar("--accent"), cursorAccent: cssVar("--panel"),
     selectionBackground: cssVar("--accent-soft"), ...(getTheme() === "light" ? LIGHT_ANSI : DARK_ANSI),
   };
 }

@@ -2,6 +2,7 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { execSync } from "node:child_process";
+import zlib from "node:zlib";
 import os from "node:os";
 import http from "node:http";
 import { createRequire } from "node:module";
@@ -1243,5 +1244,64 @@ test("fondo del lienzo: griego y azteca desde la paleta, se mueven con el lienzo
     await act("Fondo del lienzo: Puntos");
     b = await bg();
     assert.equal(b.kind, "puntos"); assert.equal(b.img, "");
+  });
+});
+
+// PNG mínimo (degradado diagonal, 96×64) para probar la imagen de fondo sin depender de archivos externos
+function gradientPng(w = 96, h = 64) {
+  const crcT = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+  const crc = (b) => { let c = 0xffffffff; for (const x of b) c = crcT[(c ^ x) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+  const chunk = (t, d) => { const b = Buffer.concat([Buffer.from(t), d]); const o = Buffer.alloc(4); o.writeUInt32BE(d.length); const c = Buffer.alloc(4); c.writeUInt32BE(crc(b)); return Buffer.concat([o, b, c]); };
+  const raw = Buffer.alloc((w * 3 + 1) * h);
+  for (let y = 0; y < h; y++) { raw[y * (w * 3 + 1)] = 0; for (let x = 0; x < w; x++) { const v = Math.round(((x + y) / (w + h - 2)) * 255); raw.set([v, v, v], y * (w * 3 + 1) + 1 + x * 3); } }
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 2;
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", ihdr), chunk("IDAT", zlib.deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]);
+}
+
+test("fondo con imagen: rayos generados, imagen propia con efectos, atenuación, paneles translúcidos y quitarla", async () => {
+  const img = `${fs.mkdtempSync(`${os.tmpdir()}/kern-wp-`)}/grad.png`;
+  fs.writeFileSync(img, gradientPng());
+  await withApp(async ({ page, act }) => {
+    const vp = () => page.evaluate(() => { const v = document.getElementById("viewport"); return { kind: v.dataset.backdrop, img: v.style.backgroundImage, size: v.style.backgroundSize }; });
+    await page.evaluate(() => { indexedDB.deleteDatabase("kern"); for (const k of ["kern.backdrop", "kern.wp.effect", "kern.wp.dim", "kern.glass"]) localStorage.removeItem(k); });
+    await page.reload(); await page.waitForFunction(() => window.kern);
+    // rayos generados
+    await act("Fondo del lienzo: Rayos");
+    await page.waitForFunction(() => /data:image\/jpeg/.test(document.getElementById("viewport").style.backgroundImage));
+    assert.equal((await vp()).size, "cover");
+    // sin imagen guardada no aparecen los ajustes de imagen
+    await page.keyboard.press("Control+k"); await page.fill("#palette-input", "efecto:");
+    assert.equal(await page.locator("#palette-list li", { hasText: "Imagen de fondo, efecto" }).count(), 0);
+    await page.keyboard.press("Escape");
+    // imagen propia
+    const [fc] = await Promise.all([page.waitForEvent("filechooser"), (async () => { await page.keyboard.press("Control+k"); await page.fill("#palette-input", "imagen propia (elegir"); await page.locator("#palette-list li").first().click(); })()]);
+    await fc.setFiles(img);
+    await page.waitForFunction(() => document.getElementById("viewport").dataset.backdrop === "imagen" && /blob:/.test(document.getElementById("viewport").style.backgroundImage), null, { timeout: 15000 });
+    let b = await vp();
+    assert.match(b.img, /linear-gradient/, "la atenuación por defecto se aplica");
+    // punteado: la imagen resultante solo tiene dos colores
+    await act("Imagen de fondo, efecto: Punteado");
+    await page.waitForFunction(() => /blob:/.test(document.getElementById("viewport").style.backgroundImage));
+    const colors = await page.evaluate(async () => {
+      const url = /url\("([^"]+)"\)/.exec(document.getElementById("viewport").style.backgroundImage)[1];
+      const im = new Image(); im.src = url; await im.decode();
+      const c = document.createElement("canvas"); c.width = im.width; c.height = im.height; const g = c.getContext("2d"); g.drawImage(im, 0, 0);
+      const d = g.getImageData(0, 0, c.width, c.height).data, set = new Set();
+      for (let i = 0; i < d.length; i += 4) set.add(`${d[i]},${d[i + 1]},${d[i + 2]}`);
+      return set.size;
+    });
+    assert.equal(colors, 2, "el punteado usa exactamente dos tintas");
+    // atenuación y paneles translúcidos
+    await act("Imagen de fondo: más tenue");
+    assert.equal(await page.evaluate(() => localStorage.getItem("kern.wp.dim")), "55");
+    await act("Paneles translúcidos");
+    assert.equal(await page.evaluate(() => document.documentElement.dataset.glass), "1");
+    await page.reload(); await page.waitForFunction(() => window.kern);
+    await page.waitForFunction(() => document.getElementById("viewport").dataset.backdrop === "imagen" && /blob:/.test(document.getElementById("viewport").style.backgroundImage), null, { timeout: 15000 });
+    assert.equal(await page.evaluate(() => document.documentElement.dataset.glass), "1", "se recuerda al recargar");
+    // quitar la imagen vuelve a los puntos
+    await act("Imagen de fondo: quitar");
+    await page.waitForFunction(() => document.getElementById("viewport").dataset.backdrop === "puntos");
+    await act("Paneles translúcidos");
   });
 });
