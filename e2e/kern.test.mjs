@@ -1305,3 +1305,63 @@ test("fondo con imagen: rayos generados, imagen propia con efectos, atenuación,
     await act("Paneles translúcidos");
   });
 });
+
+test("Voran: se presenta una vez, habla con la voz del sistema, avisa de los tests, se silencia y recuerda sus ajustes", async () => {
+  const dir = fs.mkdtempSync(`${os.tmpdir()}/kern-voran-`);
+  const bin = `${dir}/node_modules/.bin`;
+  fs.mkdirSync(bin, { recursive: true });
+  fs.writeFileSync(`${bin}/vitest`, `#!/bin/sh\necho '${JSON.stringify({ testResults: [{ name: "/x/a.test.ts", status: "passed", assertionResults: [{ fullName: "uno", status: "passed" }, { fullName: "dos", status: "passed" }] }] })}'\n`);
+  fs.chmodSync(`${bin}/vitest`, 0o755);
+  fs.writeFileSync(`${dir}/package.json`, JSON.stringify({ devDependencies: { vitest: "2" } }));
+  await withApp(async ({ page, act }) => {
+    // voz falsa: el navegador sin cabeza no tiene voces, y así se ve qué dice Voran y con qué ajustes
+    await page.addInitScript(() => {
+      window.__spoken = [];
+      window.SpeechSynthesisUtterance = class { constructor(t) { this.text = t; } };
+      Object.defineProperty(window, "speechSynthesis", { configurable: true, value: {
+        speak(u) { window.__spoken.push({ text: u.text, pitch: u.pitch, rate: u.rate, volume: u.volume, voice: u.voice?.name }); setTimeout(() => u.onend && u.onend(), 40); },
+        cancel() {}, getVoices() { return [{ name: "Voz de prueba", lang: "es-MX" }, { name: "English", lang: "en-US" }]; }, addEventListener() {},
+      } });
+      if (!sessionStorage.getItem("vr")) { sessionStorage.setItem("vr", "1"); localStorage.removeItem("kern.voran.met"); ["on", "voice", "side", "rate", "pitch", "volume", "voiceName"].forEach((k) => localStorage.removeItem("kern.voran." + k)); }
+    });
+    await page.reload(); await page.waitForFunction(() => window.kern);
+    const spoken = () => page.evaluate(() => window.__spoken.map((s) => s.text));
+    assert.equal(await page.locator("#voran:not([hidden]) .vr-body").count(), 1, "Voran está en pantalla");
+    // se presenta con el primer gesto, y solo esa vez
+    await page.mouse.click(300, 300);
+    await page.waitForFunction(() => window.__spoken.some((s) => /soy Voran/.test(s.text)));
+    await page.reload(); await page.waitForFunction(() => window.kern); await page.mouse.click(300, 300); await page.waitForTimeout(400);
+    assert.deepEqual((await spoken()).filter((t) => /soy Voran/.test(t)), [], "no se vuelve a presentar");
+    // habla con una voz en español y se ve su burbuja
+    await act("Voran: decir algo");
+    await page.waitForFunction(() => window.__spoken.some((s) => /la voz funciona/.test(s.text)));
+    assert.match(await page.locator(".vr-bubble").innerText(), /la voz funciona/);
+    const first = await page.evaluate(() => window.__spoken.at(-1));
+    assert.equal(first.pitch, 0.7); assert.equal(first.rate, 1);
+    // ajustes: más aguda y elegir voz; se recuerdan
+    await act("Voran: voz más aguda");
+    await act("Voran: voz Voz de prueba");
+    await page.waitForFunction(() => window.__spoken.some((s) => /Esta es mi voz/.test(s.text)));
+    const last = await page.evaluate(() => window.__spoken.at(-1));
+    assert.equal(last.pitch, 0.8); assert.equal(last.voice, "Voz de prueba");
+    // avisa de los resultados de los tests
+    await page.evaluate((cwd) => window.kern.newPanel("tests", { cwd }, "tests"), dir);
+    const tp = page.locator(".panel", { has: page.locator("input.cov") });
+    await tp.locator(".run").click();
+    await page.waitForFunction(() => window.__spoken.some((s) => /Los 2 tests pasaron/.test(s.text)));
+    // silenciar: ya no habla, pero sigue avisando por escrito
+    await page.locator(".vr-body").click();
+    assert.equal(await page.locator(".vr-body").getAttribute("aria-pressed"), "true");
+    const n = (await spoken()).length;
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent("kern:say", { detail: { text: "Aviso en silencio", mood: "error" } })));
+    await page.waitForFunction(() => /Aviso en silencio/.test(document.querySelector(".vr-bubble").textContent));
+    assert.equal((await spoken()).length, n, "en silencio no pronuncia nada");
+    assert.equal(await page.locator("#voran").getAttribute("data-mood"), "error");
+    // ocultar y mover
+    await act("Voran: mover a la izquierda");
+    assert.equal(await page.locator("#voran").getAttribute("data-side"), "left");
+    await act("Voran: ocultar");
+    assert.equal(await page.locator("#voran").isHidden(), true);
+    await act("Voran: mostrar");
+  });
+});

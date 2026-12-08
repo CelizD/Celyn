@@ -187,3 +187,34 @@ button { display:inline-flex; align-items:center; justify-content:center; gap:5p
 :root[data-glass="1"] #sidebar, :root[data-glass="1"] #palette, :root[data-glass="1"] #hud, :root[data-glass="1"] #menu-btn { backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
 :root[data-glass="1"] .monaco-editor, :root[data-glass="1"] .monaco-editor-background, :root[data-glass="1"] .monaco-editor .margin, :root[data-glass="1"] .monaco-editor .sticky-widget { background-color: transparent !important; }
 :root[data-glass="1"] .xterm .xterm-viewport { background-color: transparent !important; }
+
+/* ---------- Voran, el robot ---------- */
+#voran { position:fixed; bottom:168px; z-index:5001; display:flex; flex-direction:column; align-items:flex-end; gap:6px; pointer-events:none; }
+#voran[data-side="right"] { right:14px; }
+#voran[data-side="left"] { left:14px; bottom:56px; align-items:flex-start; }
+#voran[hidden] { display:none; }
+body.focus-mode #voran { display:none; }
+#voran .vr-body { pointer-events:auto; background:none; border:0; padding:0; cursor:pointer; border-radius:16px; filter:drop-shadow(0 6px 10px rgba(0,0,0,.18)); }
+#voran .vr-bubble { pointer-events:none; max-width:260px; background:var(--panel); color:var(--text); border:1px solid var(--border); border-radius:14px; padding:7px 12px; font:13px var(--sans); box-shadow:var(--shadow); opacity:0; transform:translateY(6px); transition:opacity .2s, transform .2s; }
+#voran.vr-talking-bubble .vr-bubble { opacity:1; transform:none; }
+#voran .vr-bubble[data-mood="error"] { border-color:var(--danger); }
+#voran .vr-bubble[data-mood="ok"] { border-color:var(--ok); }
+#voran .vr-smile, #voran .vr-frown, #voran .vr-talk { display:none; }
+#voran[data-mood="ok"] .vr-flat, #voran[data-mood="error"] .vr-flat { display:none; }
+#voran[data-mood="ok"] .vr-smile, #voran[data-mood="error"] .vr-frown { display:inline; }
+#voran.vr-speaking .vr-flat, #voran.vr-speaking .vr-smile, #voran.vr-speaking .vr-frown { display:none; }
+#voran.vr-speaking .vr-talk { display:inline; transform-box:fill-box; transform-origin:center; animation:vr-talk .32s ease-in-out infinite alternate; }
+#voran[data-mood="error"] .vr-eye { fill:var(--danger); }
+#voran[data-mood="ok"] .vr-eye { transform-box:fill-box; transform-origin:center; transform:scaleY(.45) translateY(6px); }
+#voran[data-mood="error"] .vr-bulb, #voran[data-mood="error"] .vr-led { fill:var(--danger); }
+#voran.vr-muted .vr-led { fill:var(--dim); }
+#voran .vr-all { transform-box:fill-box; transform-origin:center bottom; animation:vr-float 3.6s ease-in-out infinite; }
+#voran .vr-eye { transform-box:fill-box; transform-origin:center; animation:vr-blink 5s infinite; }
+#voran[data-mood="ok"] .vr-eye { animation:none; }
+#voran.vr-speaking .vr-bulb, #voran.vr-speaking .vr-led { animation:vr-pulse .5s ease-in-out infinite alternate; }
+@keyframes vr-float { 50% { transform:translateY(-3px); } }
+@keyframes vr-blink { 0%, 94%, 100% { transform:scaleY(1); } 97% { transform:scaleY(.1); } }
+@keyframes vr-talk { from { transform:scaleY(.35); } to { transform:scaleY(1.5); } }
+@keyframes vr-pulse { from { opacity:.45; } to { opacity:1; } }
+@media (prefers-reduced-motion: reduce) { #voran *, #voran { animation:none !important; transition:none !important; } }
+@media (max-width:700px) { #voran { bottom:70px; } #voran[data-side="left"] { bottom:70px; } }

@@ -4,6 +4,8 @@ import { Palette, fuzzy, type Action } from "./palette";
 import { createTerminalGroup } from "./panels/terminals";
 import { BUILTIN, instantiate, collectVars, toTemplate, type Template } from "./templates";
 import { createNotes } from "./panels/notes";
+import { initVoran, speak, isShown, setShown, isVoiceOn, setVoiceOn, getSide, setSide, voices, voiceName, setVoiceName, getRate, setRate, getPitch, setPitch, getVolume, setVolume } from "./voran";
+import { say } from "./say";
 import { initBackdrop, setBackdrop, getBackdrop, BACKDROPS, refreshBackdrop, imageAvailable } from "./backdrop";
 import { EFFECTS, getEffect, setEffect, getDim, setDim, getGlass, setGlass, pickImage, clearImage } from "./wallpaper";
 import { parseSsh, sshCommand } from "./ssh";
@@ -273,6 +275,17 @@ async function actions(q: string): Promise<Action[]> {
       { label: "Imagen de fondo: menos tenue", hint: `${getDim()} %`, run: async () => { setDim(getDim() - 10); await refreshBackdrop(); } },
       { label: "Imagen de fondo: quitar la imagen guardada", run: async () => { await clearImage(); if (getBackdrop() === "imagen") setBackdrop("puntos"); await refreshBackdrop(); toast("Imagen quitada"); } },
     ] : []),
+    { label: isShown() ? "Voran: ocultar" : "Voran: mostrar", run: () => setShown(!isShown()) },
+    { label: isVoiceOn() ? "Voran: silenciar la voz" : "Voran: activar la voz", run: () => { setVoiceOn(!isVoiceOn()); toast(isVoiceOn() ? "Voran hablará" : "Voran en silencio"); } },
+    { label: "Voran: decir algo (probar la voz)", run: () => { if (!isShown()) setShown(true); speak("Hola, soy Voran. Si me oyes, la voz funciona.", "ok"); } },
+    { label: `Voran: mover a la ${getSide() === "right" ? "izquierda" : "derecha"}`, run: () => setSide(getSide() === "right" ? "left" : "right") },
+    ...voices().filter((v) => v.lang.toLowerCase().startsWith("es")).slice(0, 8).map((v) => ({ label: `Voran: voz ${v.name}`, hint: (voiceName() ? voiceName() === v.name : false) ? "activa" : v.lang, run: () => { setVoiceName(v.name); speak(`Esta es mi voz: ${v.name}.`, "info"); } })),
+    { label: "Voran: hablar más rápido", hint: `${getRate()}×`, run: () => { setRate(getRate() + 0.1); speak("Hablo más rápido.", "info"); } },
+    { label: "Voran: hablar más lento", hint: `${getRate()}×`, run: () => { setRate(getRate() - 0.1); speak("Hablo más lento.", "info"); } },
+    { label: "Voran: voz más aguda", hint: `${getPitch()}`, run: () => { setPitch(getPitch() + 0.1); speak("Mi voz es más aguda.", "info"); } },
+    { label: "Voran: voz más grave", hint: `${getPitch()}`, run: () => { setPitch(getPitch() - 0.1); speak("Mi voz es más grave.", "info"); } },
+    { label: "Voran: más volumen", hint: `${Math.round(getVolume() * 100)} %`, run: () => { setVolume(getVolume() + 0.1); speak("Más volumen.", "info"); } },
+    { label: "Voran: menos volumen", hint: `${Math.round(getVolume() * 100)} %`, run: () => { setVolume(getVolume() - 0.1); speak("Menos volumen.", "info"); } },
     { label: "Paneles translúcidos (alternar)", hint: getGlass() ? "activo" : "", run: () => { setGlass(!getGlass()); toast(getGlass() ? "Paneles translúcidos" : "Paneles opacos"); } },
     { label: "Alto contraste (alternar)", hint: getContrast() ? "activo" : "", run: () => { setContrast(!getContrast()); toast(getContrast() ? "Alto contraste activado" : "Alto contraste desactivado"); } },
     ...([["system", "seguir al sistema"], ["time", "claro de día y oscuro de noche (7:00–19:00)"], ["manual", "manual"]] as const).map(([k, d]) => ({ label: `Tema automático: ${d}`, hint: getThemeMode() === k ? "activo" : "", run: () => { setThemeMode(k); toast(`Tema: ${d}`); } })),
@@ -502,7 +515,16 @@ function toast(text: string) {
   toasts.append(t);
   setTimeout(() => t.remove(), 6000);
 }
-socket.onStatus((up) => { if (up) toast("Conexión con el daemon recuperada"); });
+socket.onStatus((up) => {
+  if (up) { toast("Conexión con el daemon recuperada"); say("Conexión con el daemon recuperada.", "ok"); }
+  else say("Perdí la conexión con el daemon. Intento reconectar.", "error");
+});
+initVoran();
+// primer encuentro: se presenta una sola vez, con el primer gesto del usuario (los navegadores no dejan hablar antes)
+if (!localStorage.getItem("kern.voran.met")) {
+  const hi = () => { localStorage.setItem("kern.voran.met", "1"); say("Hola, soy Voran, el robot de Kern. Te aviso de lo importante: tests, errores, commits y conexión.", "ok"); };
+  window.addEventListener("pointerdown", hi, { once: true }); window.addEventListener("keydown", hi, { once: true });
+}
 async function applyTemplate(t: Template) {
   const dir = prompt(`Carpeta del proyecto para «${t.name}»`, localStorage.getItem("kern.tplDir") ?? "~/");
   if (!dir) return;

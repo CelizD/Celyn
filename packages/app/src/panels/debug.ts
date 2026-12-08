@@ -1,4 +1,5 @@
 // Depurador (Node, TypeScript y Python): puntos de parada, pila, variables, evaluación y salida.
+import { say } from "../say";
 import type { PanelContent } from "../panel";
 import { icon, withIcon, dot } from "../icons";
 
@@ -101,7 +102,7 @@ export function createDebug(props: Record<string, any>, onChange: () => void, op
 
   const poll = async () => {
     if (busy || !active()) return; busy = true;
-    try { const j = await (await fetch(`/api/debug/state?id=${sid}`)).json(); if (j.id) { const prev = state?.status; state = j; if (prev !== j.status || j.status !== "running") { if (prev !== "paused" && j.status === "paused") selFrame = 0; draw(); } else con.textContent = j.output.join("\n"); } } catch {}
+    try { const j = await (await fetch(`/api/debug/state?id=${sid}`)).json(); if (j.id) { const prev = state?.status; state = j; if (prev && prev !== "exited" && j.status === "exited") say(j.exitCode === 0 ? "El programa terminó bien." : `El programa terminó con código ${j.exitCode}.`, j.exitCode === 0 ? "ok" : "error"); if (prev !== j.status || j.status !== "running") { if (prev !== "paused" && j.status === "paused") selFrame = 0; draw(); } else con.textContent = j.output.join("\n"); } } catch {}
     busy = false;
   };
   const cmd = async (action: string) => { try { state = await post("/api/debug/cmd", { id: sid, action }); selFrame = 0; draw(); } catch (e) { toast((e as Error).message); } };

@@ -1,4 +1,5 @@
 // Paneles de desarrollo: problemas (tsc/eslint/…), tests, TODO/FIXME y auditoría de dependencias.
+import { say } from "../say";
 import type { PanelContent } from "../panel";
 import { icon, withIcon, dot } from "../icons";
 
@@ -30,7 +31,7 @@ const row = (html: string, attrs = "") => `<div class="drow" ${attrs} style="dis
 export function createProblems(props: Record<string, any>, onChange: () => void, openAt: OpenAt): PanelContent {
   const { el, q, cwd, st, res } = shell(`<label style="color:var(--dim)"><input type="checkbox" class="warn" checked> avisos</label><label style="color:var(--dim)" title="Vuelve a analizar cada vez que guardas un archivo"><input type="checkbox" class="live"> en vivo</label><button class="run">${withIcon("play", "Analizar", 14)}</button>`);
   cwd.value = props.cwd ?? "~";
-  let text = "", busy = false, again = false, all: any[] = [];
+  let text = "", busy = false, again = false, lastErrs = -1, all: any[] = [];
   const live = q<HTMLInputElement>(".live");
   live.checked = !!props.live;
   const showWarn = q<HTMLInputElement>(".warn");
@@ -52,6 +53,8 @@ export function createProblems(props: Record<string, any>, onChange: () => void,
       const errs = all.filter((p) => p.severity === "error").length;
       st.innerHTML = j.tools.length ? `${dot(errs ? "err" : "ok")} ${errs} error${errs === 1 ? "" : "es"}, ${all.length - errs} aviso${all.length - errs === 1 ? "" : "s"} · ${esc(j.tools.join(", "))}${j.note ? `<br><span style="color:var(--danger)">${esc(j.note)}</span>` : ""}` : esc(j.note);
       text = all.map((p) => `${p.file}:${p.line} ${p.message}`).join("\n");
+      if (j.tools.length && errs !== lastErrs) { say(errs ? `Hay ${errs} error${errs === 1 ? "" : "es"} en el código.` : "El análisis no encontró errores.", errs ? "error" : "ok"); }
+      lastErrs = errs;
       draw();
       if (j.tools.length && !all.length && !j.note) res.innerHTML = `<div style="padding:10px;color:var(--ok)">Sin problemas.</div>`;
     } catch (e) { st.textContent = "Error: " + (e as Error).message; } finally { busy = false; if (again) { again = false; void run(); } }
@@ -87,6 +90,7 @@ export function createTests(props: Record<string, any>, onChange: () => void): P
       if (only?.length) { const names = new Set(j.tests.map((t: any) => t.name)); tests = [...tests.filter((t) => !names.has(t.name)), ...j.tests]; } else tests = j.tests;
       canRerun = j.canRerun;
       const pass = tests.filter((t) => t.status === "pass").length, fail = tests.filter((t) => t.status === "fail").length, skip = tests.length - pass - fail;
+      say(!tests.length ? "No encontré tests para ejecutar." : fail ? `Fallaron ${fail} de ${tests.length} tests.` : `Los ${pass} tests pasaron.`, !tests.length ? "info" : fail ? "error" : "ok");
       st.innerHTML = `${dot(j.code === 0 && !fail ? "ok" : "err")} ${pass} correctos, ${fail} fallidos${skip ? `, ${skip} omitidos` : ""} · ${esc(j.runner)} · ${(j.ms / 1000).toFixed(1)} s` +
         (j.coverage ? ` · cobertura ${Math.round(j.coverage.lines)}% líneas, ${Math.round(j.coverage.functions)}% funciones` : cov.checked ? ` · <span style="color:var(--dim)">sin datos de cobertura</span>` : "") +
         (` · <a href="#" class="f" style="color:var(--accent)">${filter === "all" ? "ver solo fallidos" : "ver todos"}</a>`);
@@ -140,6 +144,7 @@ export function createAudit(props: Record<string, any>, onChange: () => void): P
     try {
       const j = await call("/api/audit-deps", { cwd: cwd.value });
       const n = j.vulns.length;
+      say(n ? `La auditoría encontró ${n} paquete${n === 1 ? "" : "s"} con vulnerabilidades.` : "La auditoría no encontró vulnerabilidades conocidas.", n ? "error" : "ok");
       st.innerHTML = n ? `${dot("err")} ${n} paquete${n === 1 ? "" : "s"} con vulnerabilidades` : `${dot("ok")} Sin vulnerabilidades conocidas`;
       res.innerHTML = j.vulns.map((v: any) => row(`${dot(kinds[v.severity] ?? "idle")}<b>${esc(v.name)}</b><span style="color:var(--dim)">${esc(label[v.severity] ?? v.severity)}${v.direct ? " · directa" : " · indirecta"}</span><span style="flex:1;color:var(--dim)">${v.via.map((x: any) => esc(x.title)).join("; ")}</span><span>${v.fix ? "arreglo: " + esc(v.fix) : v.fixAvailable ? "hay arreglo" : "sin arreglo"}</span>`)).join("");
       text = j.vulns.map((v: any) => `${v.name} ${v.severity}`).join("\n");

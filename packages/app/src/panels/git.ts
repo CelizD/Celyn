@@ -1,3 +1,4 @@
+import { say } from "../say";
 import type { PanelContent } from "../panel";
 import { icon, withIcon } from "../icons";
 
@@ -78,7 +79,7 @@ export function createGit(props: Record<string, any>, onChange: () => void, open
 
   const fail = (e: unknown) => { msgEl.style.display = "block"; msgEl.textContent = (e as Error).message; };
   const clearMsg = () => { msgEl.style.display = "none"; };
-  const act = async (fn: () => Promise<unknown>, ok?: string) => { try { clearMsg(); await fn(); if (ok) toast(ok); } catch (e) { fail(e); } await refresh(); };
+  const act = async (fn: () => Promise<unknown>, ok?: string) => { try { clearMsg(); await fn(); if (ok) { toast(ok); say(ok + ".", "ok"); } } catch (e) { fail(e); } await refresh(); };
 
   const btn = (label: string, cls: string, title: string) => `<button class="${cls}" title="${title}" aria-label="${title}" style="padding:0 6px;font-size:11px">${label}</button>`;
   const group = (title: string, list: F[], kind: "conflict" | "staged" | "unstaged") => {

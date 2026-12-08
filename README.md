@@ -208,6 +208,13 @@ Todo se crea desde la paleta (`Ctrl+K`) o el menú lateral.
 - **Enlaces en la terminal**: `Ctrl`/`Cmd` + clic en una URL o en `ruta:línea:col` (también `ruta(línea,col)`, como escribe `tsc`) de la salida. Las rutas se resuelven desde la carpeta **actual** de la terminal (Linux y macOS; en Windows, la inicial) y se abren en el editor en esa línea. Solo se enlazan archivos que existen.
 - **Revisión de PR y MR**: en los paneles de GitHub y GitLab, un clic en un PR abre su revisión: archivos cambiados con `+`/`−`, diff, comentarios en línea bajo su línea y la conversación. Clic en el número de línea para comentar ahí; botones para comentar, aprobar y (GitHub) pedir cambios. Todo lo que publica pide confirmación y usa tu cuenta conectada; GitLab solo permite aprobar desde aquí.
 
+## Voran, el robot
+Voran es el robot de Kern: vive en una esquina (arriba del minimapa), te avisa de lo importante y lo dice en voz alta con las **voces del sistema** (`speechSynthesis`: no se descarga nada y ni el audio ni el texto salen de tu equipo). **Por ahora solo habla; no escucha.**
+- **Qué avisa**: resultado de los tests y de la auditoría de dependencias, cambios en el número de errores del análisis (también en vivo), commits y operaciones de git hechas desde el panel, fin del programa depurado y pérdida o recuperación de la conexión con el daemon. Se presenta una sola vez, con tu primer clic o tecla (los navegadores no dejan hablar antes).
+- **Estados**: reposo (parpadea y flota), hablando (la boca y las luces se mueven), contento (ojos sonrientes) y preocupado (ojos y luces en rojo). Con «reducir movimiento» en el sistema no se anima.
+- **Controles**: clic en Voran silencia o activa la voz (en silencio sigue avisando por escrito, en su burbuja, que también leen los lectores de pantalla). En la paleta, `Voran: …`: ocultar o mostrar, silenciar, probar la voz, elegir voz (las de español primero), más rápido o lento, más grave o aguda, volumen y mover a la izquierda o derecha. Los ajustes se recuerdan.
+- La calidad de la voz depende de las que tenga tu sistema. En Linux la app de escritorio necesita `speech-dispatcher` para tener voces.
+
 ## Buscar y conectarse
 - **Buscar en todo el proyecto desde la paleta**: abre `Ctrl+K` y escribe `/texto`. Busca en la carpeta del panel enfocado (o la de cualquier panel abierto) y `Intro` abre el archivo en esa línea.
 - **Terminal SSH que se reconecta sola**: paleta → «Nueva terminal SSH (se reconecta sola)…», con `usuario@host` o `usuario@host:puerto`. Si la conexión se cae reintenta cada 3 s (con avisos de vida `ServerAliveInterval`); si sales con normalidad (`exit`) no vuelve a conectar. `Ctrl+C` cancela los reintentos. Usa el `ssh` del sistema y tus claves de siempre.
