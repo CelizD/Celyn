@@ -45,14 +45,30 @@ const SHAPES = {
       dotc(cssVar("--bg") || "#fff", 69, 36 + y, 1.6)).join("") },
   // numeral maya trece: tres puntos y dos barras
   maya: { tile: 96, draw: (c: string) => [34, 48, 62].map((x) => dotc(c, x, 24, 4.5)).join("") + rectc(c, 24, 38, 48, 10, 5, true) + rectc(c, 24, 54, 48, 10, 5, true) + line(c, "M8 78H88", 1.5) },
+  // nórdico: hileras de zigzag con rombos, como un jersey de punto
+  nordico: { tile: 48, draw: (c: string) => line(c, "M0 12L12 0L24 12L36 0L48 12", 2.5) + line(c, "M0 36L12 24L24 36L36 24L48 36", 2.5) + `<path d="M24 14L30 24L24 34L18 24Z" fill="${c}"/>` + dotc(c, 6, 24, 2) + dotc(c, 42, 24, 2) },
+  // japonés: olas seigaiha, escamas de arcos concéntricos que se solapan
+  japones: { tile: 48, draw: (c: string) => {
+    const bg = cssVar("--bg") || "#fff";
+    const scale = (cx: number, cy: number) => `<circle cx="${cx}" cy="${cy}" r="24" fill="${bg}"/>` + [24, 17, 10, 4].map((r) => ring(c, cx, cy, r, 2)).join("");
+    return [[0, 0], [48, 0], [0, 48], [48, 48], [24, 24]].map(([x, y]) => scale(x, y)).join("");
+  } },
+  // celta: anillos que se entrelazan en cuadrifolio, con puntos en los huecos
+  celta: { tile: 48, draw: (c: string) => [[12, 24], [36, 24], [24, 12], [24, 36]].map(([x, y]) => ring(c, x, y, 12, 3)).join("") + [[0, 0], [48, 0], [0, 48], [48, 48]].map(([x, y]) => dotc(c, x, y, 3.5)).join("") },
+  // cyberpunk: pistas de circuito con quiebros a 45° y nodos
+  cyberpunk: { tile: 96, draw: (c: string) =>
+    line(c, "M0 20H30L42 32H70L82 20H96", 2) + line(c, "M0 74H18L30 62H58L70 74H96", 2) + line(c, "M48 32V62M12 0V20M84 74V96", 2) +
+    [[42, 32], [70, 32], [30, 62], [58, 62]].map(([x, y]) => ring(c, x, y, 4, 2)).join("") + [[48, 47]].map(([x, y]) => dotc(c, x, y, 3)).join("") + rectc(c, 6, 40, 14, 8, 2) + rectc(c, 76, 46, 14, 8, 2) },
 } as const;
 
-export type Backdrop = "puntos" | keyof typeof SHAPES | "rayos" | "imagen" | "ninguno";
+export type Backdrop = "puntos" | keyof typeof SHAPES | "rayos" | "imagen" | "aurora" | "ninguno";
 export const BACKDROPS: { id: Backdrop; label: string }[] = [
   { id: "puntos", label: "Puntos" },
   { id: "griego", label: "Griego (greca)" }, { id: "columnas", label: "Griego (columnas)" },
   { id: "azteca", label: "Azteca (escalonado)" }, { id: "sol", label: "Azteca (sol)" }, { id: "piramides", label: "Azteca (pirámides)" }, { id: "serpiente", label: "Azteca (serpiente)" },
   { id: "maya", label: "Maya (números)" },
+  { id: "nordico", label: "Nórdico (zigzag)" }, { id: "japones", label: "Japonés (olas seigaiha)" }, { id: "celta", label: "Celta (anillos)" }, { id: "cyberpunk", label: "Cyberpunk (circuitos)" },
+  { id: "aurora", label: "Aurora (animado, suave)" },
   { id: "rayos", label: "Rayos (grabado)" }, { id: "imagen", label: "Imagen propia" },
   { id: "ninguno", label: "Liso" },
 ];
@@ -90,6 +106,7 @@ const paint = () => {
   vp.dataset.backdrop = kind;
   vp.style.backgroundRepeat = "";
   if (kind === "puntos") { token++; vp.style.backgroundImage = vp.style.backgroundSize = vp.style.backgroundPosition = ""; return; }
+  if (kind === "aurora") { token++; vp.style.backgroundImage = vp.style.backgroundSize = vp.style.backgroundPosition = ""; return; } // lo anima el CSS
   if (kind === "ninguno") { token++; vp.style.backgroundImage = "none"; vp.style.backgroundSize = vp.style.backgroundPosition = ""; return; }
   if (kind === "rayos" || kind === "imagen") { if (vp.dataset.wp !== kind + getEffect() + getDim() + document.documentElement.dataset.theme) { vp.dataset.wp = kind + getEffect() + getDim() + document.documentElement.dataset.theme; void paintWallpaper(vp, kind); } return; }
   vp.dataset.wp = "";

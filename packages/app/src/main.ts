@@ -13,7 +13,7 @@ import { createEditor } from "./panels/editor";
 import { createGit } from "./panels/git";
 import { createZone } from "./panels/zone";
 import { Minimap } from "./minimap";
-import { initTheme, toggleTheme, setThemeMode, getThemeMode, getContrast, setContrast } from "./theme";
+import { initTheme, toggleTheme, setThemeMode, getThemeMode, getContrast, setContrast, PALETTES, getPalette, setPalette } from "./theme";
 import { initSidebar } from "./sidebar";
 import { createHttp } from "./panels/http";
 import { createSql } from "./panels/sql";
@@ -32,6 +32,7 @@ import { createSearch } from "./panels/search";
 import { createLogs } from "./panels/logs";
 import { createEnv } from "./panels/env";
 import { remember, history as clipHistory, clearHistory, preview as clipPreview, snippets, saveSnippet, deleteSnippet, watchClipboard } from "./clipboard";
+import { initSounds, play, soundOn, setSoundOn, startupOn, setStartupOn, soundVolume, setSoundVolume } from "./sounds";
 import { createCompare } from "./panels/compare";
 import { createTasks } from "./panels/tasks";
 import { createPomodoro } from "./panels/pomodoro";
@@ -278,6 +279,7 @@ async function actions(q: string): Promise<Action[]> {
     } },
     { label: "Cambiar tema claro/oscuro", run: toggleTheme },
     ...BACKDROPS.filter((b) => b.id !== "imagen").map((b) => ({ label: `Fondo del lienzo: ${b.label}`, hint: getBackdrop() === b.id ? "activo" : "", run: () => { setBackdrop(b.id); toast(`Fondo: ${b.label}`); } })),
+    ...PALETTES.map((p) => ({ label: `Paleta de color: ${p}`, hint: getPalette() === p ? "activa" : "", run: () => setPalette(p) })),
     { label: "Fondo del lienzo: imagen propia (elegir archivo…)", hint: "grabados, fotos, ilustraciones", run: async () => {
       try { if (await pickImage()) { setBackdrop("imagen"); await refreshBackdrop(); toast("Imagen puesta. Ajusta el efecto y la atenuación desde la paleta"); } } catch (e) { toast("No se pudo usar esa imagen: " + (e as Error).message); }
     } },
@@ -302,6 +304,11 @@ async function actions(q: string): Promise<Action[]> {
     { label: "Voran: avisarme de comandos largos…", hint: `${Number(localStorage.getItem("kern.voran.longcmd") ?? 30)} s`, run: () => { const v = prompt("Avisar si un comando de la terminal tarda al menos (segundos; 0 = nunca)", localStorage.getItem("kern.voran.longcmd") ?? "30"); if (v != null && /^\d+$/.test(v)) { localStorage.setItem("kern.voran.longcmd", v); toast(v === "0" ? "Sin avisos de comandos largos" : `Aviso a partir de ${v} s`); } } },
     { label: "Voran: resumen del proyecto ahora", run: () => { if (!isShown()) setShown(true); void projectSummary(true); } },
     { label: localStorage.getItem("kern.voran.summary") === "0" ? "Voran: activar el resumen al abrir" : "Voran: desactivar el resumen al abrir", run: () => { const off = localStorage.getItem("kern.voran.summary") !== "0"; localStorage.setItem("kern.voran.summary", off ? "0" : "1"); toast(off ? "Sin resumen al abrir" : "Con resumen al abrir"); } },
+    { label: soundOn() ? "Sonidos: desactivar" : "Sonidos: activar (avisos cortos, sin descargar nada)", run: () => { setSoundOn(!soundOn()); toast(soundOn() ? "Sonidos activados" : "Sonidos desactivados"); play("ok"); } },
+    { label: startupOn() ? "Sonidos: quitar el sonido de arranque" : "Sonidos: poner un sonido de arranque", run: () => { setStartupOn(!startupOn()); toast(startupOn() ? "Sonará al abrir Kern" : "Sin sonido de arranque"); if (startupOn()) play("start", true); } },
+    { label: "Sonidos: probar", hint: `${Math.round(soundVolume() * 100)} %`, run: () => play("ok", true) },
+    { label: "Sonidos: más volumen", hint: `${Math.round(soundVolume() * 100)} %`, run: () => { setSoundVolume(soundVolume() + 0.1); play("ok", true); } },
+    { label: "Sonidos: menos volumen", hint: `${Math.round(soundVolume() * 100)} %`, run: () => { setSoundVolume(soundVolume() - 0.1); play("ok", true); } },
     { label: "Voran: más volumen", hint: `${Math.round(getVolume() * 100)} %`, run: () => { setVolume(getVolume() + 0.1); speak("Más volumen.", "info"); } },
     { label: "Voran: menos volumen", hint: `${Math.round(getVolume() * 100)} %`, run: () => { setVolume(getVolume() - 0.1); speak("Menos volumen.", "info"); } },
     { label: "Paneles translúcidos (alternar)", hint: getGlass() ? "activo" : "", run: () => { setGlass(!getGlass()); toast(getGlass() ? "Paneles translúcidos" : "Paneles opacos"); } },
@@ -545,6 +552,7 @@ socket.onStatus((up) => {
   else say("Perdí la conexión con el daemon. Intento reconectar.", "error");
 });
 initVoran();
+initSounds();
 watchClipboard();
 // primer encuentro: se presenta una sola vez, con el primer gesto del usuario (los navegadores no dejan hablar antes)
 if (!localStorage.getItem("kern.voran.met")) {

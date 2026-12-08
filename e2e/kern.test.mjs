@@ -1520,3 +1520,77 @@ test("comparar: dos archivos lado a lado y dos ramas con sus archivos distintos"
     await page.waitForFunction(() => /1 línea distinta/.test(document.querySelector(".panel .st").textContent));
   });
 });
+
+test("paletas de color: se aplican, se recuerdan y cumplen WCAG AA en claro y oscuro", async () => {
+  await withApp(async ({ page, act }) => {
+    await page.evaluate(() => { localStorage.setItem("kern.themeMode", "manual"); localStorage.removeItem("kern.contrast"); });
+    await page.reload(); await page.waitForFunction(() => window.kern);
+    await page.addScriptTag({ path: AXE });
+    await page.evaluate(() => { for (const [t, n] of [["notes", "n"], ["git", "g"], ["http", "h"], ["todos", "td"], ["tasks", "ta"], ["pomodoro", "po"], ["compare", "c"]]) window.kern.newPanel(t, {}, n); });
+    await page.waitForTimeout(1000);
+    for (const pal of ["oceano", "bosque", "violeta", "rosa", "grafito"]) {
+      await act(`Paleta de color: ${pal}`);
+      assert.equal(await page.evaluate(() => document.documentElement.dataset.palette), pal);
+      for (const theme of ["light", "dark"]) {
+        await page.evaluate((t) => { document.documentElement.dataset.theme = t; }, theme);
+        const r = await page.evaluate(async () => await window.axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21aa"], exclude: [".xterm", ".monaco-editor"] }));
+        const bad = r.violations.map((v) => `${v.id} ${v.nodes.slice(0, 2).map((n) => n.target.join(" ")).join(" | ")}`);
+        assert.deepEqual(bad, [], `${pal}/${theme}: ${bad.join("; ")}`);
+      }
+    }
+    await page.reload(); await page.waitForFunction(() => window.kern);
+    assert.equal(await page.evaluate(() => document.documentElement.dataset.palette), "grafito", "se recuerda");
+    await act("Paleta de color: calido");
+    assert.equal(await page.evaluate(() => document.documentElement.dataset.palette), undefined);
+  });
+});
+
+test("fondos nuevos: nórdico, japonés, celta, cyberpunk y la aurora animada", async () => {
+  await withApp(async ({ page, act }) => {
+    await page.evaluate(() => localStorage.removeItem("kern.backdrop")); await page.reload(); await page.waitForFunction(() => window.kern);
+    const vp = () => page.evaluate(() => { const v = document.getElementById("viewport"); return { kind: v.dataset.backdrop, img: v.style.backgroundImage, anim: getComputedStyle(v).animationName }; });
+    for (const [label, kind] of [["Nórdico", "nordico"], ["Japonés", "japones"], ["Celta", "celta"], ["Cyberpunk", "cyberpunk"]]) {
+      await act(`Fondo del lienzo: ${label}`);
+      const v = await vp();
+      assert.equal(v.kind, kind); assert.match(v.img, /data:image\/svg\+xml/, kind);
+    }
+    await act("Fondo del lienzo: Aurora");
+    const a = await vp();
+    assert.equal(a.kind, "aurora"); assert.equal(a.anim, "kern-aurora");
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    assert.equal((await vp()).anim, "none", "con movimiento reducido se queda quieta");
+  });
+});
+
+test("sonidos: apagados por defecto, suenan con los avisos al activarlos y respetan el volumen", async () => {
+  await withApp(async ({ page, act }) => {
+    await page.addInitScript(() => {
+      if (sessionStorage.getItem("snd")) return; sessionStorage.setItem("snd", "1");
+      for (const k of ["on", "startup", "volume"]) localStorage.removeItem("kern.sound." + k);
+      localStorage.setItem("kern.voran.voice", "0"); localStorage.setItem("kern.voran.met", "1"); localStorage.setItem("kern.voran.summary", "0");
+      window.__notes = [];
+      window.AudioContext = class { constructor() { this.currentTime = 0; this.state = "running"; this.destination = {}; }
+        createOscillator() { const o = { frequency: {}, connect: (x) => x, start: () => window.__notes.push(o.frequency.value), stop() {} }; return o; }
+        createGain() { const g = { gain: { setValueAtTime() {}, exponentialRampToValueAtTime(v) { window.__vol = Math.max(window.__vol ?? 0, v); } }, connect: (x) => x }; return g; } resume() {} };
+    });
+    await page.reload(); await page.waitForFunction(() => window.kern);
+    const say = (mood, text = "hola") => page.evaluate(([m, t]) => window.dispatchEvent(new CustomEvent("kern:say", { detail: { text: t, mood: m } })), [mood, text]);
+    await say("ok");
+    assert.equal(await page.evaluate(() => window.__notes.length), 0, "apagados por defecto");
+    await act("Sonidos: activar");
+    await page.waitForFunction(() => window.__notes.length === 2); // el "ok" de confirmación
+    await page.evaluate(() => { window.__notes.length = 0; });
+    await say("error");
+    await page.waitForFunction(() => window.__notes.length === 2 && window.__notes[0] === 220);
+    await page.evaluate(() => { window.__notes.length = 0; window.__vol = 0; });
+    await say("info", "Descansa cinco minutos"); // aviso de descanso
+    await page.waitForFunction(() => window.__notes.length === 3 && window.__notes[0] === 784);
+    // el volumen se recuerda y escala el sonido
+    await act("Sonidos: menos volumen");
+    assert.equal(await page.evaluate(() => localStorage.getItem("kern.sound.volume")), "0.4");
+    await act("Sonidos: desactivar");
+    await page.evaluate(() => { window.__notes.length = 0; }); await say("ok");
+    await page.waitForTimeout(200);
+    assert.equal(await page.evaluate(() => window.__notes.length), 0);
+  });
+});

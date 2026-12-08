@@ -225,6 +225,12 @@ Voran es el robot de Kern: vive en una esquina (arriba del minimapa), te avisa d
 
 El panel **Comparar** muestra dos archivos lado a lado, o dos ramas/commits: lista los archivos que difieren y al elegir uno enseña los dos contenidos alineados con las líneas cambiadas resaltadas.
 
+## Más aspecto: fondos, paletas y sonidos
+
+- **Fondos nuevos:** nórdico (zigzag), japonés (olas seigaiha), celta (anillos), cyberpunk (circuitos) y *Aurora*, un fondo animado y suave que se queda quieto si el sistema pide reducir el movimiento.
+- **Paletas de color:** `Paleta de color: …` (cálida, océano, bosque, violeta, rosa, grafito) cambia acento y tonos, en claro y oscuro; el alto contraste manda sobre ellas. Todas se comprueban con axe (WCAG AA).
+- **Sonidos opcionales:** apagados por defecto. `Sonidos: activar` hace que los avisos de Voran suenen (éxito, error, descanso); hay sonido de arranque opcional y volumen. Se sintetizan con WebAudio: no se incluye ni descarga ningún audio.
+
 ## Portapapeles y fragmentos
 
 Kern recuerda lo que copias (los últimos 30, **solo en memoria**: se borran al cerrar) y la paleta los lista como `Portapapeles N: …`; al elegir uno se inserta en la terminal, editor o nota enfocados. `Portapapeles: guardar el último como fragmento…` y `Nuevo fragmento de código…` guardan fragmentos con nombre en el navegador (`Fragmento: nombre` los inserta). `Portapapeles: vaciar el historial` lo borra.
