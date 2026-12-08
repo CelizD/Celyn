@@ -16,7 +16,8 @@
     "e2e": "node --test --test-concurrency=1 e2e/kern.test.mjs",
     "e2e:desktop": "node --test --test-concurrency=1 e2e/desktop.test.mjs",
     "shots": "node scripts/shots.mjs",
-    "perf": "node scripts/perf.mjs"
+    "perf": "node scripts/perf.mjs",
+    "license": "tsx scripts/license.ts"
   },
   "devDependencies": {
     "axe-core": "^4.14.1",

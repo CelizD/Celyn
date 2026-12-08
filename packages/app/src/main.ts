@@ -402,6 +402,23 @@ async function actions(q: string): Promise<Action[]> {
     { label: "Zoom para ver todo", run: () => canvas.fit([...panels.values()].map((p) => p.state)) },
     { label: "Zoom 100%", run: () => canvas.zoomAt(window.innerWidth / 2, window.innerHeight / 2, 1) },
   ];
+  const lic: any = await fetch("/api/license").then((r) => r.json()).catch(() => null);
+  if (lic) {
+    const day = (t: number) => (t ? "hasta " + new Date(t).toISOString().slice(0, 10) : "sin vencimiento");
+    base.push({ label: "Licencia: ver estado", hint: lic.state === "commercial" ? `comercial · ${lic.name}` : lic.state === "expired" ? "vencida" : lic.state === "invalid" ? "clave no válida" : "uso no comercial", run: () => void tell(
+      lic.state === "commercial" ? `Licencia comercial activa.\n\nTitular: ${lic.name}\nPlan: ${lic.plan}\nVigencia: ${day(lic.exp)}`
+      : lic.state === "expired" ? `La licencia de ${lic.name} venció el ${new Date(lic.exp).toISOString().slice(0, 10)}. Renueva y activa la clave nueva.`
+      : lic.state === "invalid" ? "La clave guardada no es válida. Quítala o activa otra."
+      : "Kern funciona sin clave para uso personal, educativo y sin ánimo de lucro (licencia PolyForm Noncommercial).\n\nPara uso comercial necesitas una licencia comercial: actívala con «Licencia: activar con una clave…».") });
+    if (lic.configured !== false) base.push({ label: "Licencia: activar con una clave…", run: async () => {
+      const k = await askText("Pega tu clave de licencia (empieza por KERN-)");
+      if (!k?.trim()) return;
+      const r = await fetch("/api/license", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ key: k }) });
+      const j = await r.json();
+      toast(r.ok ? `Licencia activada para ${j.name ?? "tu equipo"}` : "Error: " + j.error);
+    } });
+    if (lic.state !== "noncommercial") base.push({ label: "Licencia: quitar la clave de este equipo", run: async () => { if (await askConfirm("¿Quitar la clave de licencia de este equipo?")) { await fetch("/api/license/remove", { method: "POST" }); toast("Clave quitada"); } } });
+  }
   const bks: { name: string; files: number }[] = await fetch("/api/backups").then((r) => r.json()).then((j) => j.backups ?? []).catch(() => []);
   base.push({ label: "Copia de seguridad: hacer una ahora (layouts y ajustes)", hint: bks.length ? `${bks.length} guardadas` : "", run: async () => { const r = await (await fetch("/api/backups", { method: "POST" })).json(); toast(r.name ? `Copia ${r.name} hecha (${r.files} archivos)` : "No hay nada que copiar"); } });
   for (const b of bks.slice(0, 8)) base.push({ label: `Copia de seguridad: restaurar ${b.name}`, hint: `${b.files} archivos`, run: async () => {
@@ -589,6 +606,16 @@ if (localStorage.getItem("kern.voran.summary") !== "0" && Date.now() - Number(lo
   const go = () => { localStorage.setItem("kern.voran.sumAt", String(Date.now())); setTimeout(() => void projectSummary(), 600); };
   window.addEventListener("pointerdown", go, { once: true }); window.addEventListener("keydown", go, { once: true });
 }
+// recordatorio suave de licencia: solo si esta versión tiene licencias configuradas y no hay una vigente; cada 14 días como mucho
+void (async () => {
+  try {
+    if (Date.now() - Number(localStorage.getItem("kern.licNag") ?? 0) < 14 * 86400_000) return;
+    const l = await (await fetch("/api/license")).json();
+    if (l.state === "commercial" || (l.state === "noncommercial" && !l.configured)) return;
+    localStorage.setItem("kern.licNag", String(Date.now()));
+    setTimeout(() => toast(l.state === "noncommercial" ? "Kern es gratis para uso no comercial. ¿Lo usas en el trabajo? Paleta → «Licencia: activar con una clave…»" : "Tu licencia necesita atención: paleta → «Licencia: ver estado»"), 4000);
+  } catch {}
+})();
 async function applyTemplate(t: Template) {
   const dir = await askText(`Carpeta del proyecto para «${t.name}»`, localStorage.getItem("kern.tplDir") ?? "~/");
   if (!dir) return;

@@ -1616,3 +1616,50 @@ test("copia de seguridad: se hace a mano, no guarda secretos y se puede restaura
     assert.equal(fixed.includes('"panels":[]'), false);
   });
 });
+
+test("licencia comercial: clave firmada se activa, la falsa o vencida se rechaza y se puede quitar", async () => {
+  const crypto = await import("node:crypto");
+  const kp = crypto.generateKeyPairSync("ed25519");
+  const pub = kp.publicKey.export({ type: "spki", format: "der" }).toString("base64url");
+  const sign = (over) => {
+    const info = { id: "t1", name: "Prueba SA", plan: "comercial", iat: Date.now(), exp: 0, ...over };
+    const data = Buffer.from(JSON.stringify(info)).toString("base64url");
+    return `KERN-${data}.${crypto.sign(null, Buffer.from(data), kp.privateKey).toString("base64url")}`;
+  };
+  const s = await startDaemon({ port: 7840, env: { KERN_LICENSE_PUBKEY: pub } });
+  const app = await openApp(s.url);
+  try {
+    const { page, act, answers } = app;
+    const status = () => page.evaluate(async () => (await fetch("/api/license")).json());
+    assert.deepEqual(await status(), { state: "noncommercial", configured: true });
+    // clave inventada, de otro vendedor y vencida: no se activan
+    answers.push("KERN-inventada"); await act("Licencia: activar con una clave");
+    await page.locator("text=Error:").first().waitFor();
+    const other = crypto.generateKeyPairSync("ed25519");
+    const data = Buffer.from(JSON.stringify({ id: "x", name: "Ajeno", plan: "c", iat: 1, exp: 0 })).toString("base64url");
+    answers.push(`KERN-${data}.${crypto.sign(null, Buffer.from(data), other.privateKey).toString("base64url")}`); await act("Licencia: activar con una clave");
+    answers.push(sign({ exp: Date.now() - 1000 })); await act("Licencia: activar con una clave");
+    await page.waitForTimeout(500);
+    assert.equal((await status()).state, "noncommercial");
+    // clave buena
+    answers.push(sign({ exp: Date.now() + 30 * 86400_000 })); await act("Licencia: activar con una clave");
+    await page.locator("text=Licencia activada para Prueba SA").waitFor();
+    assert.deepEqual({ ...(await status()), exp: 0 }, { state: "commercial", name: "Prueba SA", plan: "comercial", exp: 0 });
+    // sobrevive a recargar y se puede quitar
+    await page.reload(); await page.waitForFunction(() => window.kern);
+    assert.equal((await status()).state, "commercial");
+    await act("Licencia: quitar la clave");
+    await page.waitForTimeout(400);
+    assert.equal((await status()).state, "noncommercial");
+    assert.deepEqual(app.errors, []);
+  } finally { await app.browser.close(); s.stop(); }
+});
+
+test("licencia: sin clave pública configurada la app no pide nada y no deja activar", async () => {
+  const s = await startDaemon({ port: 7841 });
+  try {
+    assert.deepEqual(await (await fetch(s.url + "/api/license")).json(), { state: "noncommercial", configured: false });
+    const r = await fetch(s.url + "/api/license", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ key: "KERN-a.b" }) });
+    assert.equal(r.status, 400);
+  } finally { s.stop(); }
+});

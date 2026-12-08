@@ -269,4 +269,15 @@ Kern recuerda lo que copias (los últimos 30, **solo en memoria**: se borran al 
 
 Kern se distribuye bajo la [PolyForm Noncommercial License 1.0.0](LICENSE). Puedes leer el código, probarlo, estudiarlo y usarlo para fines personales, educativos, de investigación y de organizaciones sin ánimo de lucro. **El uso comercial** (por ejemplo, dentro de una empresa, para clientes o revendiéndolo) **necesita una licencia comercial**: abre un [issue](https://github.com/CelizD/Kern/issues) para pedirla. No es una licencia de código abierto en el sentido de la OSI.
 
+### Claves de licencia comercial (para quien vende Kern)
+
+Las licencias comerciales son claves firmadas con Ed25519 que Kern comprueba **sin internet ni servidor**. La clave **privada** con la que se firman nunca está en el repositorio; solo la **pública** va dentro de la app.
+
+1. Una sola vez, en tu equipo: `npm run license -- init`. Guarda la clave privada en `~/.kern-license/private.pem` (**haz copia y no la subas a ningún sitio**; si la pierdes o la regeneras, las licencias vendidas dejan de valer) y escribe la pública en `packages/daemon/src/license-pubkey.ts`. Haz commit de ese archivo y publica una versión nueva.
+2. Por cada cliente: `npm run license -- issue --name "Cliente SA" --days 365` (sin `--days` no vence). Imprime la clave `KERN-…` para enviársela.
+3. Para comprobar una clave: `npm run license -- verify KERN-…`.
+4. El cliente la pega en la paleta → `Licencia: activar con una clave…`. `Licencia: ver estado` muestra titular y vigencia; `Licencia: quitar la clave de este equipo` la borra.
+
+Mientras no se haya hecho el paso 1, Kern no pide ni acepta claves. Kern **no bloquea** el uso sin clave (lo permite la licencia para uso no comercial); solo muestra un recordatorio discreto cada 14 días cuando hay licencias configuradas y no hay una vigente. Una clave se puede compartir: no hay forma fiable de impedirlo en una app que funciona sin conexión.
+
 Las versiones publicadas antes del cambio de licencia (hasta el commit `28aece8` inclusive) se ofrecieron bajo MIT y esas copias conservan esa licencia.

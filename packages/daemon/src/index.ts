@@ -11,6 +11,7 @@ import { startDebug, debugState, debugCommand, stopAllDebug } from "./debugger.j
 import { runProblems, runTests, findTodos, runAudit, formatFile } from "./diagnostics.js";
 import { WebSocketServer, WebSocket } from "ws";
 import { PtyManager } from "./pty.js";
+import { licenseStatus, activateKey, removeKey } from "./license.js";
 import { makeBackup, listBackups, restoreBackup } from "./backup.js";
 import { addTime, report } from "./timelog.js";
 import { loadTasks, saveTasks, summaryText } from "./tasks.js";
@@ -262,6 +263,12 @@ const server = http.createServer(async (req, res) => {
         return send(200, await runTests(String(b.cwd ?? "~"), { coverage: !!b.coverage, only: Array.isArray(b.only) ? b.only.map(String) : undefined }));
       } catch (e) { return send(400, { error: String((e as Error).message) }); }
     }
+    if (url.pathname === "/api/license" && req.method === "GET") return send(200, await licenseStatus());
+    if (url.pathname === "/api/license" && req.method === "POST") {
+      try { const b = await body(req); const info = await activateKey(String(b.key ?? "")); audit("license.activate", { id: info.id }, ip); return send(200, await licenseStatus()); }
+      catch (e) { return send(400, { error: String((e as Error).message) }); }
+    }
+    if (url.pathname === "/api/license/remove" && req.method === "POST") { await removeKey(); audit("license.remove", {}, ip); return send(200, await licenseStatus()); }
     if (url.pathname === "/api/backups") {
       try {
         if (req.method === "POST") { const r = await makeBackup({ force: true }); audit("backup.make", { files: r.files }, ip); return send(200, r); }

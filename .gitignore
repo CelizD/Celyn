@@ -4,3 +4,5 @@ dist
 desktop/app-dist
 desktop/daemon
 desktop/release
+*.pem
+.kern-license
