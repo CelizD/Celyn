@@ -81,6 +81,7 @@ export function createNotes(props: Record<string, any>, onChange: () => void): P
   apply();
   return {
     el, focus: () => (preview ? view : ta).focus(), searchText: () => ta.value,
+    insertText(t: string) { if (preview) return; ta.focus(); ta.setRangeText(t, ta.selectionStart, ta.selectionEnd, "end"); ta.dispatchEvent(new Event("input")); },
     update(p) { if (document.activeElement !== ta && p.text !== ta.value) { ta.value = p.text ?? ""; props.text = ta.value; if (preview) apply(); } },
   };
 }

@@ -73,6 +73,7 @@ export function createTerminal(id: string, cwd?: string, run?: string, envFile?:
     el,
     onResize() { try { fit.fit(); } catch {} },
     focus() { term.focus(); },
+    insertText(t: string) { term.paste(t); term.focus(); },
     dispose(permanent?: boolean) { if (permanent) socket.send({ type: "kill", id }); socket.unsubscribe(id); term.dispose(); },
     searchText() { return ser.serialize().replace(/\x1b\[[0-9;?]*[A-Za-z]/g, ""); },
   };

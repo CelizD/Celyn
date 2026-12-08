@@ -12,6 +12,8 @@ export interface PanelContent {
   update?(props: Record<string, any>): void;
   /** text used by unified search */
   searchText?(): string;
+  /** inserta texto donde está el cursor (portapapeles y fragmentos) */
+  insertText?(text: string): void;
 }
 
 export class Panel {

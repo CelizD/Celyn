@@ -76,6 +76,7 @@ export function createTerminalGroup(panelId: string, props: Record<string, any>,
     el,
     onResize: refit,
     focus: () => terms.get(active)?.c.focus?.(),
+    insertText: (t: string) => terms.get(active)?.c.insertText?.(t),
     dispose(permanent) { terms.forEach((t) => t.c.dispose?.(permanent)); },
     searchText: () => [...terms.values()].map((t) => t.c.searchText?.() ?? "").join("\n"),
   };

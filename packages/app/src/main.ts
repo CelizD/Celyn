@@ -31,6 +31,7 @@ import { createHistory } from "./panels/history";
 import { createSearch } from "./panels/search";
 import { createLogs } from "./panels/logs";
 import { createEnv } from "./panels/env";
+import { remember, history as clipHistory, clearHistory, preview as clipPreview, snippets, saveSnippet, deleteSnippet, watchClipboard } from "./clipboard";
 import { createTasks } from "./panels/tasks";
 import { createPomodoro } from "./panels/pomodoro";
 import { createBrowser } from "./panels/browser";
@@ -254,6 +255,12 @@ async function projectSearch(text: string): Promise<Action[]> {
   } catch { return []; }
 }
 
+/** Pone el texto en el panel enfocado (terminal, editor o nota); si no admite texto, lo deja en el portapapeles */
+function insertOrCopy(text: string) {
+  const c = focusedPanel()?.content;
+  if (c?.insertText) { c.insertText(text); return; }
+  remember(text); navigator.clipboard?.writeText(text).then(() => toast("Copiado; pégalo con Ctrl+V"), () => toast("No se pudo copiar"));
+}
 async function actions(q: string): Promise<Action[]> {
   if (q.startsWith("/") && q.trim().length > 2) return projectSearch(q.slice(1).trim());
   const base: Action[] = [
@@ -347,6 +354,10 @@ async function actions(q: string): Promise<Action[]> {
     { label: "Nuevo panel de auditoría de dependencias", run: () => newPanel("audit", { cwd: "~" }, "dependencias") },
     { label: "Buscar en el proyecto (escribe «/texto» en la paleta)", hint: "/texto", run: () => palette.open("/") },
     { label: "Nuevo buscar y reemplazar en el proyecto", run: () => newPanel("search", { cwd: "~" }, "buscar") },
+    ...clipHistory().slice(0, 10).map((t, i) => ({ label: `Portapapeles ${i + 1}: ${clipPreview(t)}`, hint: "insertar", run: () => insertOrCopy(t) })),
+    ...(clipHistory().length ? [{ label: "Portapapeles: guardar el último como fragmento…", run: () => { const n = prompt("Nombre del fragmento", clipPreview(clipHistory()[0], 30)); if (n && saveSnippet(n, clipHistory()[0])) toast(`Fragmento «${n.trim()}» guardado`); } }, { label: "Portapapeles: vaciar el historial", run: () => { clearHistory(); toast("Historial del portapapeles vaciado"); } }] : []),
+    ...snippets().flatMap((s) => [{ label: `Fragmento: ${s.name}`, hint: clipPreview(s.text, 40), run: () => insertOrCopy(s.text) }, { label: `Fragmento: borrar ${s.name}`, run: () => { deleteSnippet(s.name); toast(`Fragmento «${s.name}» borrado`); } }]),
+    { label: "Nuevo fragmento de código…", run: () => { const n = prompt("Nombre del fragmento"); if (!n) return; const t = prompt("Texto del fragmento (\\n = salto de línea)"); if (t && saveSnippet(n, t.replace(/\\n/g, "\n"))) toast(`Fragmento «${n.trim()}» guardado`); } },
     { label: "Nuevo pomodoro con registro de tiempo", run: () => newPanel("pomodoro", { dir: localStorage.getItem("kern.repo") ?? "~" }, "pomodoro") },
     { label: "Nuevo panel de tareas del proyecto", run: () => newPanel("tasks", { dir: localStorage.getItem("kern.repo") ?? "~" }, "tareas") },
     { label: "Nuevo editor de variables de entorno (.env)", run: () => newPanel("env", { dir: "~" }, "env") },
@@ -531,6 +542,7 @@ socket.onStatus((up) => {
   else say("Perdí la conexión con el daemon. Intento reconectar.", "error");
 });
 initVoran();
+watchClipboard();
 // primer encuentro: se presenta una sola vez, con el primer gesto del usuario (los navegadores no dejan hablar antes)
 if (!localStorage.getItem("kern.voran.met")) {
   const hi = () => { localStorage.setItem("kern.voran.met", "1"); say("Hola, soy Voran, el robot de Kern. Te aviso de lo importante: tests, errores, commits y conexión.", "ok"); };

@@ -134,5 +134,5 @@ export function createEditor(props: Record<string, any>, onChange: () => void, s
   ed.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, save);
   ed.onDidChangeModelContent(() => { if (!props.path) { props.text = ed.getValue(); onChange(); } });
 
-  return { el, focus: () => ed.focus(), dispose: () => { detachKeys(); ed.dispose(); }, searchText: () => ed.getValue() };
+  return { el, insertText: (t: string) => { ed.focus(); ed.trigger("kern", "type", { text: t }); }, focus: () => ed.focus(), dispose: () => { detachKeys(); ed.dispose(); }, searchText: () => ed.getValue() };
 }

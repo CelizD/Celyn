@@ -1472,3 +1472,24 @@ test("plantillas nuevas: Día de trabajo y Frontend crean sus paneles", async ()
     await page.waitForFunction(() => document.querySelector(".panel input.live") && document.querySelector(".panel input.cov"));
   });
 });
+
+test("portapapeles: historial al copiar, insertar desde la paleta y fragmentos guardados", async () => {
+  await withApp(async ({ page, act, answers }) => {
+    await page.evaluate(() => { window.kern.newPanel("notes", { text: "" }, "a"); window.kern.newPanel("notes", { text: "" }, "b"); });
+    await page.waitForFunction(() => document.querySelectorAll(".panel textarea").length === 2);
+    const a = page.locator(".panel textarea").nth(0), b = page.locator(".panel textarea").nth(1);
+    await a.fill("echo hola mundo"); await a.focus(); await page.keyboard.press("Control+A"); await page.keyboard.press("Control+C");
+    await b.click();
+    await act("Portapapeles 1: echo hola mundo");
+    await page.waitForFunction(() => [...document.querySelectorAll(".panel textarea")].some((t, i) => i === 1 && t.value === "echo hola mundo"));
+    // fragmento guardado: sobrevive a recargar
+    answers.push("saludo");
+    await act("Portapapeles: guardar el último como fragmento…");
+    await page.reload(); await page.waitForFunction(() => window.kern);
+    await page.locator(".panel textarea").nth(0).click({ force: true });
+    await act("Fragmento: saludo");
+    await page.waitForFunction(() => document.querySelector(".panel textarea").value.includes("echo hola mundo"));
+    await act("Fragmento: borrar saludo");
+    assert.equal(await page.evaluate(() => localStorage.getItem("kern.snippets")), "[]");
+  });
+});
