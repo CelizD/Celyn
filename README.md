@@ -264,3 +264,7 @@ Kern recuerda lo que copias (los últimos 30, **solo en memoria**: se borran al 
 - Todas las respuestas llevan `X-Content-Type-Options`, `X-Frame-Options: DENY` y `Referrer-Policy`, y las de `/api/*` no se guardan en caché. Una política de seguridad de contenido (CSP) limita de dónde puede cargar scripts, estilos y conexiones la interfaz.
 - `Ctrl+/` muestra la lista de atajos de teclado.
 - Los layouts guardan su versión y los antiguos o dañados se reparan al abrirlos.
+
+## Licencia
+
+[MIT](LICENSE): puedes usar, copiar, modificar y distribuir Kern, conservando el aviso de copyright. Se ofrece «tal cual», sin garantía.

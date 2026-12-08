@@ -81,5 +81,6 @@
   "repository": {
     "type": "git",
     "url": "https://github.com/CelizD/Kern"
-  }
+  },
+  "license": "MIT"
 }
