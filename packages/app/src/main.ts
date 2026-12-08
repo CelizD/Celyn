@@ -31,6 +31,7 @@ import { createHistory } from "./panels/history";
 import { createSearch } from "./panels/search";
 import { createLogs } from "./panels/logs";
 import { createEnv } from "./panels/env";
+import { createTasks } from "./panels/tasks";
 import { createBrowser } from "./panels/browser";
 import { createGithub, createGitlab, createLinear, createAccounts } from "./panels/lists";
 import { createAgent, lastAgents, pollAgents } from "./panels/agent";
@@ -122,6 +123,7 @@ function addPanel(st: PanelState) {
     st.type === "search" ? createSearch(st.props, persist, (path, line, column) => newPanel("editor", { path, line, column }, path.split(/[\\/]/).pop()), toast) :
     st.type === "logs" ? createLogs(st.props, persist, toast) :
     st.type === "env" ? createEnv(st.props, persist, toast) :
+    st.type === "tasks" ? createTasks(st.props, persist, toast) :
     st.type === "status" ? createStatus(st.props, persist) :
     st.type === "review" ? createReview(st.props, persist, toast) :
     st.type === "debug" ? createDebug(st.props, persist, (path, line, column) => newPanel("editor", { path, line, column }, path.split(/[\\/]/).pop()), toast, st.id) :
@@ -287,6 +289,8 @@ async function actions(q: string): Promise<Action[]> {
     ...Object.keys(COLORS).map((c) => ({ label: `Voran: color ${c}`, hint: getColor() === c ? "activo" : "", run: () => { setColor(c); speak(`Ahora soy ${c}.`, "info"); } })),
     ...ACCESSORIES.map((a) => ({ label: `Voran: accesorio ${a}`, hint: getAccessory() === a ? "activo" : "", run: () => { setAccessory(a); if (a !== "ninguno") speak(`¿Qué tal me queda ${a === "gafas" || a === "auriculares" ? "las " + a : "el " + a}?`, "info"); } })),
     { label: "Voran: avisarme de comandos largos…", hint: `${Number(localStorage.getItem("kern.voran.longcmd") ?? 30)} s`, run: () => { const v = prompt("Avisar si un comando de la terminal tarda al menos (segundos; 0 = nunca)", localStorage.getItem("kern.voran.longcmd") ?? "30"); if (v != null && /^\d+$/.test(v)) { localStorage.setItem("kern.voran.longcmd", v); toast(v === "0" ? "Sin avisos de comandos largos" : `Aviso a partir de ${v} s`); } } },
+    { label: "Voran: resumen del proyecto ahora", run: () => { if (!isShown()) setShown(true); void projectSummary(true); } },
+    { label: localStorage.getItem("kern.voran.summary") === "0" ? "Voran: activar el resumen al abrir" : "Voran: desactivar el resumen al abrir", run: () => { const off = localStorage.getItem("kern.voran.summary") !== "0"; localStorage.setItem("kern.voran.summary", off ? "0" : "1"); toast(off ? "Sin resumen al abrir" : "Con resumen al abrir"); } },
     { label: "Voran: más volumen", hint: `${Math.round(getVolume() * 100)} %`, run: () => { setVolume(getVolume() + 0.1); speak("Más volumen.", "info"); } },
     { label: "Voran: menos volumen", hint: `${Math.round(getVolume() * 100)} %`, run: () => { setVolume(getVolume() - 0.1); speak("Menos volumen.", "info"); } },
     { label: "Paneles translúcidos (alternar)", hint: getGlass() ? "activo" : "", run: () => { setGlass(!getGlass()); toast(getGlass() ? "Paneles translúcidos" : "Paneles opacos"); } },
@@ -341,6 +345,7 @@ async function actions(q: string): Promise<Action[]> {
     { label: "Nuevo panel de auditoría de dependencias", run: () => newPanel("audit", { cwd: "~" }, "dependencias") },
     { label: "Buscar en el proyecto (escribe «/texto» en la paleta)", hint: "/texto", run: () => palette.open("/") },
     { label: "Nuevo buscar y reemplazar en el proyecto", run: () => newPanel("search", { cwd: "~" }, "buscar") },
+    { label: "Nuevo panel de tareas del proyecto", run: () => newPanel("tasks", { dir: localStorage.getItem("kern.repo") ?? "~" }, "tareas") },
     { label: "Nuevo editor de variables de entorno (.env)", run: () => newPanel("env", { dir: "~" }, "env") },
     { label: "Nuevo panel de logs (seguir archivo o contenedor)", run: () => newPanel("logs", {}, "logs") },
     { label: "Historial de terminales (buscar)", run: () => newPanel("history", {}, "historial") },
@@ -527,6 +532,19 @@ initVoran();
 if (!localStorage.getItem("kern.voran.met")) {
   const hi = () => { localStorage.setItem("kern.voran.met", "1"); say("Hola, soy Voran, el robot de Kern. Te aviso de lo importante: tests, errores, commits y conexión.", "ok"); };
   window.addEventListener("pointerdown", hi, { once: true }); window.addEventListener("keydown", hi, { once: true });
+}
+// resumen al abrir: con el primer gesto cuenta cómo está el último proyecto (como mucho cada 30 min, y se puede apagar)
+async function projectSummary(force = false) {
+  const dir = localStorage.getItem("kern.repo");
+  if (!dir) { if (force) say("Aún no sé cuál es tu proyecto. Abre un panel de git o de tareas con su carpeta.", "info"); return; }
+  try {
+    const j = await (await fetch("/api/summary?dir=" + encodeURIComponent(dir))).json();
+    if (j.text) say(j.text, "info");
+  } catch {}
+}
+if (localStorage.getItem("kern.voran.summary") !== "0" && Date.now() - Number(localStorage.getItem("kern.voran.sumAt") ?? 0) > Number(localStorage.getItem("kern.voran.sumEvery") ?? 30 * 60_000)) {
+  const go = () => { localStorage.setItem("kern.voran.sumAt", String(Date.now())); setTimeout(() => void projectSummary(), 600); };
+  window.addEventListener("pointerdown", go, { once: true }); window.addEventListener("keydown", go, { once: true });
 }
 async function applyTemplate(t: Template) {
   const dir = prompt(`Carpeta del proyecto para «${t.name}»`, localStorage.getItem("kern.tplDir") ?? "~/");

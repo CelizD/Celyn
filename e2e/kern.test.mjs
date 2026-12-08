@@ -1394,3 +1394,42 @@ test("Voran: avisa de un comando largo, se pone a pensar mientras corre, se vist
     assert.equal(await page.locator("#voran").getAttribute("data-busy"), "0");
   });
 });
+
+test("tareas por proyecto (con TODO importados) y resumen hablado al abrir", async () => {
+  const dir = fs.mkdtempSync(`${os.tmpdir()}/kern-tareas-`);
+  const sh = (c) => execSync(c, { cwd: dir, stdio: "pipe" });
+  sh("git init -q && git config user.email a@b.c && git config user.name t");
+  fs.writeFileSync(`${dir}/a.js`, "// TODO: arreglar esto\nconsole.log(1)\n");
+  sh("git add -A && git commit -qm uno");
+  fs.writeFileSync(`${dir}/b.js`, "x\n");
+  await withApp(async ({ page, act }) => {
+    await page.addInitScript((d) => {
+      window.__spoken = [];
+      window.SpeechSynthesisUtterance = class { constructor(t) { this.text = t; } };
+      Object.defineProperty(window, "speechSynthesis", { configurable: true, value: { speak(u) { window.__spoken.push(u.text); setTimeout(() => u.onend && u.onend(), 40); }, cancel() {}, getVoices() { return []; }, addEventListener() {} } });
+      localStorage.setItem("kern.voran.met", "1"); localStorage.setItem("kern.repo", d); localStorage.removeItem("kern.voran.sumAt");
+    }, dir);
+    await page.reload(); await page.waitForFunction(() => window.kern);
+    await page.mouse.click(300, 300);
+    await page.waitForFunction(() => window.__spoken.some((t) => /1 archivo con cambios, 1 nota TODO en el código/.test(t)), null, { timeout: 15000 });
+    // panel de tareas
+    await page.evaluate((d) => window.kern.newPanel("tasks", { dir: d }, "tareas"), dir);
+    const p = page.locator(".panel", { has: page.locator("input.new") });
+    await p.locator("input.new").fill("Escribir la documentación"); await page.keyboard.press("Enter");
+    await p.locator("button.imp").click();
+    await p.locator("[role=listitem]").nth(1).waitFor();
+    assert.equal(await p.locator("[role=listitem]").count(), 2);
+    assert.match(await p.locator("[role=listitem]").nth(1).innerText(), /TODO: arreglar esto\s+a\.js:1/);
+    await p.locator("[role=listitem]").first().locator("input").check();
+    await p.locator("button.imp").click(); await page.waitForTimeout(300);
+    assert.equal(await p.locator("[role=listitem]").count(), 2, "no duplica al importar otra vez");
+    await page.waitForTimeout(600);
+    // sobrevive a recargar: queda en el daemon
+    await page.reload(); await page.waitForFunction(() => window.kern);
+    const p2 = page.locator(".panel", { has: page.locator("input.new") });
+    await p2.locator("[role=listitem]").nth(1).waitFor();
+    assert.equal(await p2.locator("[role=listitem]").first().locator("input").isChecked(), true);
+    await p2.locator("button.clr").click();
+    assert.equal(await p2.locator("[role=listitem]").count(), 1);
+  });
+});

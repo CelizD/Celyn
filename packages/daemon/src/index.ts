@@ -11,6 +11,7 @@ import { startDebug, debugState, debugCommand, stopAllDebug } from "./debugger.j
 import { runProblems, runTests, findTodos, runAudit, formatFile } from "./diagnostics.js";
 import { WebSocketServer, WebSocket } from "ws";
 import { PtyManager } from "./pty.js";
+import { loadTasks, saveTasks, summaryText } from "./tasks.js";
 import { saveLayout, loadLayout, listLayouts, KERN_HOME } from "./layouts.js";
 import { AgentManager, ROLES, MEMORY_FILE, run } from "./agents.js";
 import { httpRequest, dockerPs, dockerLogs, dockerAction, sqlQuery, loadHooks, HOOKS_FILE } from "./tools.js";
@@ -257,6 +258,21 @@ const server = http.createServer(async (req, res) => {
         const b = await body(req);
         audit("tests", { cwd: b.cwd, coverage: !!b.coverage, only: Array.isArray(b.only) ? b.only.length : 0 }, ip);
         return send(200, await runTests(String(b.cwd ?? "~"), { coverage: !!b.coverage, only: Array.isArray(b.only) ? b.only.map(String) : undefined }));
+      } catch (e) { return send(400, { error: String((e as Error).message) }); }
+    }
+    if (url.pathname === "/api/tasks") {
+      const dir = resolveFile(url.searchParams.get("dir") ?? "~");
+      if (req.method === "PUT") { const b = await body(req); return send(200, { tasks: await saveTasks(dir, b.tasks) }); }
+      return send(200, { tasks: await loadTasks(dir) });
+    }
+    if (url.pathname === "/api/summary") {
+      const dir = resolveFile(url.searchParams.get("dir") ?? "~");
+      try {
+        const st = await gitops.status(dir).catch(() => null);
+        const todos = await findTodos(dir).then((r) => r.items.length).catch(() => 0);
+        const tasks = (await loadTasks(dir)).filter((t) => !t.done).length;
+        const root = st?.root ?? dir;
+        return send(200, { text: summaryText(path.basename(root) || "el proyecto", { branch: st?.branch ?? "", ahead: st?.ahead ?? 0, behind: st?.behind ?? 0, changes: st?.files.length ?? 0, todos, tasks }) });
       } catch (e) { return send(400, { error: String((e as Error).message) }); }
     }
     if (url.pathname === "/api/todos") {
