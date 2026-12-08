@@ -93,3 +93,37 @@ test("escritorio: los diálogos propios funcionan (prompt/confirm nativos no exi
     await app.close();
   }
 });
+
+test("escritorio: el acceso desde el móvil escucha en la red con token y se puede apagar desde la paleta", async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "kern-desk3-"));
+  const lanFile = path.join(home, "lan.json");
+  const token = "token-de-prueba-0123456789";
+  fs.writeFileSync(lanFile, JSON.stringify({ on: true, token }));
+  const PORT3 = 7834;
+  const status = (qs) => new Promise((resolve) => { http.get(`http://127.0.0.1:${PORT3}/api/info${qs}`, (r) => { r.resume(); resolve(r.statusCode); }).on("error", () => resolve(0)); });
+  const app = await electron.launch({
+    executablePath: require("electron"),
+    args: [path.join(ROOT, "desktop"), ...(process.platform === "linux" ? ["--no-sandbox"] : [])],
+    env: { ...process.env, KERN_PORT: String(PORT3), KERN_HOME: home, KERN_NO_UPDATE: "1", KERN_QUICK_KEY: "CommandOrControl+Alt+F6", KERN_NO_BACKUP: "1", KERN_LAN_FILE: lanFile, KERN_NO_RELAUNCH: "1" },
+  });
+  try {
+    const page = await app.firstWindow();
+    await page.waitForFunction(() => window.kern, null, { timeout: 30000 });
+    assert.ok([401, 403].includes(await status("")), "sin token no entra nadie");
+    assert.equal(await status(`?token=${token}`), 200);
+    const lan = await page.evaluate(async () => (await fetch("/api/lan")).json());
+    assert.equal(lan.reachable, true); assert.equal(lan.auth, true);
+    assert.ok(lan.urls.every((u) => u.includes("token=")), "las URL para el móvil llevan el token");
+    // apagarlo desde la paleta
+    await page.keyboard.press("Control+k");
+    await page.fill("#palette-input", "Acceso desde el móvil");
+    await page.locator("#palette-list li", { hasText: "Acceso desde el móvil: desactivar" }).first().click();
+    await page.waitForSelector(".kdlg .kdlg-ok");
+    await page.click(".kdlg .kdlg-ok");
+    for (let i = 0; i < 30 && JSON.parse(fs.readFileSync(lanFile, "utf8")).on; i++) await new Promise((r) => setTimeout(r, 100));
+    assert.equal(JSON.parse(fs.readFileSync(lanFile, "utf8")).on, false);
+    assert.equal(JSON.parse(fs.readFileSync(lanFile, "utf8")).token, token, "conserva el token para la próxima vez");
+  } finally {
+    await app.close().catch(() => {});
+  }
+});

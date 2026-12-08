@@ -8,6 +8,21 @@ const ROOT = path.resolve(__dirname, "..");
 const DEFAULT_HOME = process.env.KERN_HOME;
 const PORT = Number(process.env.KERN_PORT ?? 7777);
 const BASE = `http://127.0.0.1:${PORT}`;
+
+// Acceso desde otros dispositivos (el móvil): se activa desde la paleta, se guarda aquí y reinicia Kern.
+// Con él activo el daemon escucha en la red, siempre con un token que se genera una vez.
+const LAN_FILE = () => process.env.KERN_LAN_FILE ?? path.join(app.getPath("userData"), "lan.json");
+function readLan() {
+  try { const j = JSON.parse(fs.readFileSync(LAN_FILE(), "utf8")); return j.on && typeof j.token === "string" && j.token.length >= 16 ? { on: true, token: j.token } : { on: false, token: j.token ?? "" }; }
+  catch { return { on: false, token: "" }; }
+}
+function writeLan(on) {
+  const cur = readLan();
+  const token = cur.token && cur.token.length >= 16 ? cur.token : require("node:crypto").randomBytes(18).toString("base64url");
+  fs.mkdirSync(path.dirname(LAN_FILE()), { recursive: true });
+  fs.writeFileSync(LAN_FILE(), JSON.stringify({ on, token }), { mode: 0o600 });
+}
+const tokenQuery = () => { const l = readLan(); return l.on ? `?token=${encodeURIComponent(l.token)}` : ""; };
 const QUICK_KEY = process.env.KERN_QUICK_KEY ?? "CommandOrControl+Alt+Space";
 
 let daemon = null;
@@ -15,7 +30,7 @@ let win = null;
 
 const ping = () =>
   new Promise((resolve) => {
-    const r = http.get(`${BASE}/api/info`, (res) => { res.resume(); resolve(res.statusCode === 200); });
+    const r = http.get(`${BASE}/api/info${tokenQuery()}`, (res) => { res.resume(); resolve(res.statusCode === 200); });
     r.on("error", () => resolve(false));
     r.setTimeout(800, () => { r.destroy(); resolve(false); });
   });
@@ -25,7 +40,8 @@ const APP_DIST = PACKAGED ? path.join(process.resourcesPath, "app-dist") : path.
 
 async function ensureDaemon() {
   if (await ping()) return; // ya hay un daemon corriendo: lo reutilizamos
-  const env = { ...process.env, KERN_PORT: String(PORT), KERN_HOST: "127.0.0.1", KERN_APP_DIST: APP_DIST };
+  const lan = readLan();
+  const env = { ...process.env, KERN_PORT: String(PORT), KERN_HOST: lan.on ? "0.0.0.0" : "127.0.0.1", KERN_APP_DIST: APP_DIST, ...(lan.on ? { KERN_TOKEN: lan.token } : {}) };
   if (PACKAGED) {
     // instalada: el daemon va empaquetado y corre con el propio runtime de Electron (sin necesitar Node)
     daemon = spawn(process.execPath, [path.join(__dirname, "daemon", "index.mjs")], {
@@ -49,7 +65,7 @@ function createWindow() {
     webPreferences: { preload: path.join(__dirname, "preload.cjs"), webviewTag: true, contextIsolation: true, sandbox: false },
   });
   Menu.setApplicationMenu(null);
-  win.loadURL(BASE);
+  win.loadURL(BASE + "/" + tokenQuery()); // con acceso desde el móvil el daemon pide el token (queda en una cookie)
   // enlaces externos al navegador del sistema
   win.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: "deny" }; });
   win.on("closed", () => (win = null));
@@ -81,6 +97,14 @@ ipcMain.handle("kern:check-updates", async () => {
     const v = r && r.updateInfo && r.updateInfo.version;
     return { ok: true, current: app.getVersion(), latest: v, available: !!v && v !== app.getVersion() };
   } catch (e) { return { ok: false, message: String(e.message || e).split("\n")[0] }; }
+});
+
+ipcMain.handle("kern:lan-get", () => ({ on: readLan().on }));
+ipcMain.handle("kern:lan-set", (_e, on) => {
+  writeLan(!!on);
+  if (!process.env.KERN_NO_RELAUNCH) app.relaunch();
+  setTimeout(() => app.quit(), 200);
+  return { ok: true };
 });
 
 function quickCapture() {

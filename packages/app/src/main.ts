@@ -317,6 +317,14 @@ async function actions(q: string): Promise<Action[]> {
     ...([["system", "seguir al sistema"], ["time", "claro de día y oscuro de noche (7:00–19:00)"], ["manual", "manual"]] as const).map(([k, d]) => ({ label: `Tema automático: ${d}`, hint: getThemeMode() === k ? "activo" : "", run: () => { setThemeMode(k); toast(`Tema: ${d}`); } })),
     ...BUILTIN.map((t) => ({ label: `Plantilla: ${t.name}`, hint: t.desc, run: () => applyTemplate(t) })),
     { label: "Guardar el layout actual como plantilla…", run: async () => { const n = await askText("Nombre de la plantilla"); if (!n) return; await saveLayout("tpl-" + n.trim(), { panels: toTemplate(n, snapshot().panels).panels.map((p) => ({ ...p, id: uid() })), view: { x: canvas.x, y: canvas.y, zoom: canvas.zoom } }); toast(`Plantilla «${n}» guardada`); } },
+    ...(window.kernDesktop?.lan ? [await (async () => {
+      const on = (await window.kernDesktop!.lan!.get()).on;
+      return { label: on ? "Acceso desde el móvil: desactivar (reinicia Kern)" : "Acceso desde el móvil: activar (reinicia Kern)", hint: on ? "activo" : "solo este equipo", run: async () => {
+        const ask = on ? "Kern volverá a escuchar solo en este equipo y se reiniciará.\n\n¿Continuar?"
+          : "Kern escuchará en tu red (con una clave secreta) para abrirlo desde el móvil.\n\nQuien tenga esa clave y esté en tu red tendría una shell completa de este equipo: no la compartas. Windows puede pedirte permiso en el firewall: acepta solo para redes privadas.\n\nKern se reiniciará. ¿Continuar?";
+        if (await askConfirm(ask)) await window.kernDesktop!.lan!.set(!on);
+      } };
+    })()] : []),
     { label: "Abrir Kern en el móvil (código QR)", hint: "misma red wifi", run: showMobileQr },
     { label: "Compartir terminal activa en solo lectura…", hint: "enlace temporal", run: shareTerminal },
     { label: "Compartir terminal activa SIN ocultar secretos…", hint: "avanzado", run: () => shareTerminal(false) },
@@ -604,7 +612,7 @@ async function showMobileQr() {
   back.onclick = (e) => { if (e.target === back) close(); };
   window.addEventListener("keydown", function k(e) { if (e.key === "Escape") { close(); window.removeEventListener("keydown", k); } });
   if (!j.reachable || !j.urls.length) {
-    card.innerHTML = `<h3 style="font-family:var(--serif)">Kern solo escucha en este equipo</h3><p style="color:var(--dim)">Para abrirlo desde el móvil, reinicia Kern con acceso a la red y un token:</p><pre style="text-align:left;background:var(--code-bg);padding:10px;border-radius:10px;overflow:auto">KERN_HOST=0.0.0.0 KERN_TOKEN=elige-una-clave kern</pre><p style="color:var(--dim)">Luego vuelve a abrir esta opción.</p><button>Cerrar</button>`;
+    card.innerHTML = `<h3 style="font-family:var(--serif)">Kern solo escucha en este equipo</h3>${window.kernDesktop?.lan ? `<p style="color:var(--dim)">Abre la paleta (Ctrl+K) y elige <b>Acceso desde el móvil: activar</b>. Kern se reiniciará con acceso desde la red.</p>` : `<p style="color:var(--dim)">Para abrirlo desde el móvil, reinicia Kern con acceso a la red y un token:</p><pre style="text-align:left;background:var(--code-bg);padding:10px;border-radius:10px;overflow:auto">KERN_HOST=0.0.0.0 KERN_TOKEN=elige-una-clave kern</pre><p style="color:var(--dim)">Luego vuelve a abrir esta opción.</p>`}<button>Cerrar</button>`;
   } else {
     const qr = qrcode(0, "M"); qr.addData(j.urls[0]); qr.make();
     card.innerHTML = `<h3 style="font-family:var(--serif);margin-top:0">Escanea con el móvil</h3><div class="qr" style="background:#fff;padding:10px;border-radius:12px;display:inline-block">${qr.createSvgTag({ cellSize: 5, margin: 0, scalable: true })}</div><p style="word-break:break-all;font:12px ui-monospace,monospace">${j.urls.map((u: string) => u.replace(/token=[^&]+/, "token=••••")).join("<br>")}</p><p style="color:var(--dim);font-size:12.5px">El móvil debe estar en la misma red. ${j.auth ? "El código incluye tu token: no lo enseñes ni lo captures." : "Aviso: sin token, cualquiera en tu red podría entrar. Define KERN_TOKEN."}</p><button>Cerrar</button>`;
