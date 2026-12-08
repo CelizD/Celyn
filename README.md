@@ -221,6 +221,10 @@ Voran es el robot de Kern: vive en una esquina (arriba del minimapa), te avisa d
 
 **Pomodoro y tiempo.** El panel Pomodoro cuenta bloques de trabajo y descanso (se configuran), Voran avisa de cada cambio y el tiempo trabajado se apunta por proyecto y día en `~/.kern/time.json`; el panel muestra el informe de la última semana.
 
+## Comparar
+
+El panel **Comparar** muestra dos archivos lado a lado, o dos ramas/commits: lista los archivos que difieren y al elegir uno enseña los dos contenidos alineados con las líneas cambiadas resaltadas.
+
 ## Portapapeles y fragmentos
 
 Kern recuerda lo que copias (los últimos 30, **solo en memoria**: se borran al cerrar) y la paleta los lista como `Portapapeles N: …`; al elegir uno se inserta en la terminal, editor o nota enfocados. `Portapapeles: guardar el último como fragmento…` y `Nuevo fragmento de código…` guardan fragmentos con nombre en el navegador (`Fragmento: nombre` los inserta). `Portapapeles: vaciar el historial` lo borra.

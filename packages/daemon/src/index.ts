@@ -365,6 +365,8 @@ const server = http.createServer(async (req, res) => {
           case "branches": return send(200, { branches: await gitops.branches(cwd) });
           case "checkout": await gitops.checkout(cwd, q.branch); return send(200, { ok: true });
           case "branch": await gitops.createBranch(cwd, q.name); return send(200, { ok: true });
+          case "compare": return send(200, { files: await gitops.changedBetween(cwd, String(q.a), String(q.b)) });
+          case "show": return send(200, { content: await gitops.showAt(cwd, String(q.ref), String(q.path)) });
           case "stash": return send(200, { out: await gitops.stash(cwd, String(q.action ?? "list"), q.arg) });
           case "graph": return send(200, { rows: await gitops.graph(cwd, Number(q.n) || 80) });
           case "blame": return send(200, { lines: await gitops.blame(cwd, String(q.path)) });

@@ -7,7 +7,7 @@ import { icon } from "./icons";
 /** Tipo de panel -> nombre de icono (ver icons.ts) */
 const ICON: Record<string, string> = {
   terminal: "terminal", notes: "notes", editor: "editor", git: "git", github: "github", gitlab: "gitlab", linear: "linear", http: "http", sql: "sql", docker: "docker",
-  browser: "browser", files: "files", status: "status", problems: "warn", debug: "bug", tests: "check", todos: "checkSquare", audit: "shield", history: "history", search: "search", logs: "logs", env: "env", tasks: "checkSquare", pomodoro: "history", agent: "agent", zone: "zone", accounts: "accounts",
+  browser: "browser", files: "files", status: "status", problems: "warn", debug: "bug", tests: "check", todos: "checkSquare", audit: "shield", history: "history", search: "search", logs: "logs", env: "env", tasks: "checkSquare", pomodoro: "history", compare: "git", agent: "agent", zone: "zone", accounts: "accounts",
 };
 
 interface Deps {
@@ -65,7 +65,7 @@ export function initSidebar(d: Deps) {
       ["terminal", "Terminal", /^Nueva terminal$/], ["notes", "Nota", /^Nueva nota$/], ["editor", "Editor", /^Nuevo editor$/], ["git", "Git", /^Nuevo panel de git$/],
       ["browser", "Navegador", /^Nuevo navegador$/], ["http", "HTTP", /^Nuevo cliente HTTP$/], ["sql", "SQL", /^Nuevo cliente SQL/], ["docker", "Docker", /^Nuevo panel de Docker$/],
       ["github", "GitHub", /^Nuevo panel de GitHub/], ["gitlab", "GitLab", /^Nuevo panel de GitLab/], ["zone", "Zona", /^Nueva zona$/], ["agent", "Agente", /^Lanzar agente…$/],
-      ["files", "Archivos", /^Nuevo árbol de archivos$/], ["status", "Estado", /^Nuevo estado del proyecto$/], ["bug", "Depurador", /^Nuevo depurador/], ["warn", "Problemas", /^Nuevo panel de problemas/], ["check", "Tests", /^Nuevo panel de tests$/], ["checkSquare", "TODO", /^Nuevo panel de TODO/], ["shield", "Dependencias", /^Nuevo panel de auditoría/], ["history", "Historial", /^Historial de terminales/], ["search", "Buscar", /^Nuevo buscar y reemplazar/], ["logs", "Logs", /^Nuevo panel de logs/], ["env", "Variables", /^Nuevo editor de variables/], ["checkSquare", "Tareas", /^Nuevo panel de tareas/], ["history", "Pomodoro", /^Nuevo pomodoro/],
+      ["files", "Archivos", /^Nuevo árbol de archivos$/], ["status", "Estado", /^Nuevo estado del proyecto$/], ["bug", "Depurador", /^Nuevo depurador/], ["warn", "Problemas", /^Nuevo panel de problemas/], ["check", "Tests", /^Nuevo panel de tests$/], ["checkSquare", "TODO", /^Nuevo panel de TODO/], ["shield", "Dependencias", /^Nuevo panel de auditoría/], ["history", "Historial", /^Historial de terminales/], ["search", "Buscar", /^Nuevo buscar y reemplazar/], ["logs", "Logs", /^Nuevo panel de logs/], ["env", "Variables", /^Nuevo editor de variables/], ["checkSquare", "Tareas", /^Nuevo panel de tareas/], ["history", "Pomodoro", /^Nuevo pomodoro/], ["git", "Comparar", /^Nuevo comparador/],
     ];
     for (const [ico, name, re] of create) {
       const a = acts.find((x) => re.test(x.label));

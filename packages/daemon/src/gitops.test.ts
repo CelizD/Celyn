@@ -94,4 +94,16 @@ describe("gitops", () => {
     expect(fs.readFileSync(path.join(dir, "a.txt"), "utf8")).toBe("desde b\n");
     expect((await g.status(dir)).files.find((f) => f.path === "a.txt")!.conflict).toBe(false);
   });
+
+  it("compara dos ramas: lista los archivos distintos y lee cada lado", async () => {
+    await g.run(dir, ["checkout", "-q", "-b", "otra"]);
+    w("a.txt", "uno\nDOS\ntres\n"); w("solo-otra.txt", "x\n");
+    await g.run(dir, ["add", "."]); await g.run(dir, ["commit", "-q", "-m", "cambios"]);
+    const files = await g.changedBetween(dir, "main", "otra");
+    expect(files.map((f) => `${f.status} ${f.path}`).sort()).toEqual(["A solo-otra.txt", "M a.txt"]);
+    expect(await g.showAt(dir, "otra", "a.txt")).toContain("DOS");
+    expect(await g.showAt(dir, "main", "solo-otra.txt")).toBe("");
+    await expect(g.changedBetween(dir, "-D", "otra")).rejects.toThrow();
+    await g.run(dir, ["checkout", "-q", "main"]);
+  });
 });

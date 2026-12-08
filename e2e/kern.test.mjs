@@ -1493,3 +1493,30 @@ test("portapapeles: historial al copiar, insertar desde la paleta y fragmentos g
     assert.equal(await page.evaluate(() => localStorage.getItem("kern.snippets")), "[]");
   });
 });
+
+test("comparar: dos archivos lado a lado y dos ramas con sus archivos distintos", async () => {
+  const dir = fs.mkdtempSync(`${os.tmpdir()}/kern-cmp-`);
+  const sh = (c) => execSync(c, { cwd: dir, stdio: "pipe" });
+  sh("git init -q -b main && git config user.email a@b.c && git config user.name t");
+  fs.writeFileSync(`${dir}/a.txt`, "uno\ndos\ntres\n"); fs.writeFileSync(`${dir}/b.txt`, "uno\nDOS\ntres\ncuatro\n");
+  sh("git add -A && git commit -qm uno && git checkout -q -b otra");
+  fs.writeFileSync(`${dir}/a.txt`, "uno\nDOS\ntres\n"); fs.writeFileSync(`${dir}/nuevo.txt`, "hola\n");
+  sh("git add -A && git commit -qm dos");
+  await withApp(async ({ page }) => {
+    await page.evaluate(([d]) => window.kern.newPanel("compare", { mode: "files", repo: d, a: d + "/a.txt", b: d + "/b.txt" }, "cmp"), [dir]);
+    const p = page.locator(".panel", { has: page.locator(".view") });
+    await p.locator(".cl").first().waitFor();
+    assert.match(await p.locator(".st").innerText(), /1 línea distinta/);
+    const left = await p.locator(".cl").allInnerTexts(), right = await p.locator(".cr").allInnerTexts();
+    assert.deepEqual(left.map((t) => t.trim()), ["uno", "DOS", "tres", "", ""]);
+    assert.deepEqual(right.map((t) => t.trim()), ["uno", "DOS", "tres", "cuatro", ""]);
+    // ramas
+    await p.locator(".mode").selectOption("refs");
+    await p.locator(".a").fill("main"); await p.locator(".b").fill("otra");
+    await p.locator(".go").click();
+    await p.locator(".cf").nth(1).waitFor();
+    assert.deepEqual((await p.locator(".cf").allInnerTexts()).map((t) => t.replace(/\s+/g, "")), ["Ma.txt", "Anuevo.txt"]);
+    await p.locator(".cf", { hasText: "a.txt" }).click();
+    await page.waitForFunction(() => /1 línea distinta/.test(document.querySelector(".panel .st").textContent));
+  });
+});

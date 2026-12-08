@@ -32,6 +32,7 @@ import { createSearch } from "./panels/search";
 import { createLogs } from "./panels/logs";
 import { createEnv } from "./panels/env";
 import { remember, history as clipHistory, clearHistory, preview as clipPreview, snippets, saveSnippet, deleteSnippet, watchClipboard } from "./clipboard";
+import { createCompare } from "./panels/compare";
 import { createTasks } from "./panels/tasks";
 import { createPomodoro } from "./panels/pomodoro";
 import { createBrowser } from "./panels/browser";
@@ -125,6 +126,7 @@ function addPanel(st: PanelState) {
     st.type === "search" ? createSearch(st.props, persist, (path, line, column) => newPanel("editor", { path, line, column }, path.split(/[\\/]/).pop()), toast) :
     st.type === "logs" ? createLogs(st.props, persist, toast) :
     st.type === "env" ? createEnv(st.props, persist, toast) :
+    st.type === "compare" ? createCompare(st.props, persist, toast) :
     st.type === "pomodoro" ? createPomodoro(st.props, persist) :
     st.type === "tasks" ? createTasks(st.props, persist, toast) :
     st.type === "status" ? createStatus(st.props, persist) :
@@ -155,7 +157,7 @@ function openReview(provider: "github" | "gitlab", repo: string, number: number,
 }
 
 function newPanel(type: PanelType, props: Record<string, any> = {}, title?: string): Panel {
-  const w = ["terminal", "agent", "browser", "docker", "history", "search", "logs", "tests", "problems", "todos", "audit"].includes(type) ? 640 : ["git", "debug", "review"].includes(type) ? 780 : type === "zone" ? 900 : 480, h = type === "terminal" || type === "agent" ? 440 : type === "zone" ? 600 : 360;
+  const w = ["terminal", "agent", "browser", "docker", "history", "search", "logs", "tests", "problems", "todos", "audit", "compare"].includes(type) ? 640 : ["git", "debug", "review"].includes(type) ? 780 : type === "zone" ? 900 : 480, h = type === "terminal" || type === "agent" ? 440 : type === "zone" ? 600 : 360;
   const c = canvas.toWorld(window.innerWidth / 2, window.innerHeight / 2);
   const off = panels.size * 24;
   const p = addPanel({ id: uid(), type, x: c.x - w / 2 + off, y: c.y - h / 2 + off, w, h, title: title ?? type, props });
@@ -358,6 +360,7 @@ async function actions(q: string): Promise<Action[]> {
     ...(clipHistory().length ? [{ label: "Portapapeles: guardar el último como fragmento…", run: () => { const n = prompt("Nombre del fragmento", clipPreview(clipHistory()[0], 30)); if (n && saveSnippet(n, clipHistory()[0])) toast(`Fragmento «${n.trim()}» guardado`); } }, { label: "Portapapeles: vaciar el historial", run: () => { clearHistory(); toast("Historial del portapapeles vaciado"); } }] : []),
     ...snippets().flatMap((s) => [{ label: `Fragmento: ${s.name}`, hint: clipPreview(s.text, 40), run: () => insertOrCopy(s.text) }, { label: `Fragmento: borrar ${s.name}`, run: () => { deleteSnippet(s.name); toast(`Fragmento «${s.name}» borrado`); } }]),
     { label: "Nuevo fragmento de código…", run: () => { const n = prompt("Nombre del fragmento"); if (!n) return; const t = prompt("Texto del fragmento (\\n = salto de línea)"); if (t && saveSnippet(n, t.replace(/\\n/g, "\n"))) toast(`Fragmento «${n.trim()}» guardado`); } },
+    { label: "Nuevo comparador de archivos o ramas", run: () => newPanel("compare", { mode: "files", repo: localStorage.getItem("kern.repo") ?? "~" }, "comparar") },
     { label: "Nuevo pomodoro con registro de tiempo", run: () => newPanel("pomodoro", { dir: localStorage.getItem("kern.repo") ?? "~" }, "pomodoro") },
     { label: "Nuevo panel de tareas del proyecto", run: () => newPanel("tasks", { dir: localStorage.getItem("kern.repo") ?? "~" }, "tareas") },
     { label: "Nuevo editor de variables de entorno (.env)", run: () => newPanel("env", { dir: "~" }, "env") },

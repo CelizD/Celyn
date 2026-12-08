@@ -129,3 +129,13 @@ export async function resolveConflict(cwd: string, file: string, side: "ours" | 
 export const fetchRemote = (cwd: string) => run(cwd, ["fetch", "--prune"]);
 export const pull = (cwd: string) => run(cwd, ["pull", "--ff-only"]);
 export const push = (cwd: string) => run(cwd, ["push"]);
+
+/** Archivos que difieren entre dos ramas o commits (A frente a B), con su estado (A, M, D, R) */
+export async function changedBetween(cwd: string, a: string, b: string) {
+  const out = await run(cwd, ["diff", "--name-status", "-M", safeRef(a), safeRef(b)]);
+  return out.split("\n").filter(Boolean).map((l) => { const p = l.split("\t"); return { status: p[0][0], path: p[p.length - 1], from: p.length > 2 ? p[1] : undefined }; });
+}
+/** Contenido de un archivo en una rama o commit; vacío si allí no existe */
+export async function showAt(cwd: string, ref: string, file: string) {
+  return run(cwd, ["show", `${safeRef(ref)}:${safePath(file)}`]).catch(() => "");
+}
