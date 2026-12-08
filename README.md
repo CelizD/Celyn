@@ -267,4 +267,6 @@ Kern recuerda lo que copias (los últimos 30, **solo en memoria**: se borran al 
 
 ## Licencia
 
-[MIT](LICENSE): puedes usar, copiar, modificar y distribuir Kern, conservando el aviso de copyright. Se ofrece «tal cual», sin garantía.
+Kern se distribuye bajo la [PolyForm Noncommercial License 1.0.0](LICENSE). Puedes leer el código, probarlo, estudiarlo y usarlo para fines personales, educativos, de investigación y de organizaciones sin ánimo de lucro. **El uso comercial** (por ejemplo, dentro de una empresa, para clientes o revendiéndolo) **necesita una licencia comercial**: abre un [issue](https://github.com/CelizD/Kern/issues) para pedirla. No es una licencia de código abierto en el sentido de la OSI.
+
+Las versiones publicadas antes del cambio de licencia (hasta el commit `28aece8` inclusive) se ofrecieron bajo MIT y esas copias conservan esa licencia.
