@@ -37,6 +37,14 @@ const within = (dir: string, p: string) => {
   try { return fs.realpathSync.native(abs); } catch { return abs; }
 };
 const MAX_OUT = 2000;
+/** Junta los trozos que llegan de un flujo y entrega líneas completas (un print puede llegar en varias escrituras) */
+const lines = (onLine: (l: string) => void) => {
+  let buf = "";
+  return {
+    push(d: Buffer) { buf += d.toString(); let i; while ((i = buf.indexOf("\n")) >= 0) { onLine(buf.slice(0, i).replace(/\r$/, "")); buf = buf.slice(i + 1); } },
+    flush() { if (buf) { onLine(buf); buf = ""; } },
+  };
+};
 const esc = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 const preview = (o: any): string => {
@@ -76,9 +84,10 @@ class Session implements Dbg {
       for (const l of t.split("\n")) if (l && !/^(Debugger listening|For help, see|Debugger attached|Waiting for the debugger)/.test(l)) this.log(l);
     };
     this.proc.stderr!.on("data", onErr);
-    this.proc.stdout!.on("data", (d: Buffer) => d.toString().split("\n").forEach((l, i, a) => { if (l || i < a.length - 1) this.log(l); }));
+    const out = lines((l) => this.log(l));
+    this.proc.stdout!.on("data", (d: Buffer) => out.push(d));
     this.proc.on("error", (e) => { this.log("No se pudo lanzar: " + e.message); this.finish(null); this.readyReject(e); });
-    this.proc.on("close", (code) => { this.finish(code); this.readyReject(new Error("El programa terminó antes de pausarse")); });
+    this.proc.on("close", (code) => { out.flush(); this.finish(code); this.readyReject(new Error("El programa terminó antes de pausarse")); });
   }
 
   log(l: string) { this.state.output.push(l); if (this.state.output.length > MAX_OUT) this.state.output.splice(0, this.state.output.length - MAX_OUT); }
@@ -212,10 +221,11 @@ class PySession implements Dbg {
       const file = path.join(os.tmpdir(), `kern-pydebug-${process.pid}.py`);
       fs.writeFileSync(file, PY_DEBUG_SCRIPT);
       this.proc = spawn(pythonBin(), ["-u", file, String(port), script, ...args], { cwd, env: { ...process.env, PYTHONIOENCODING: "utf-8" } });
-      this.proc.stdout!.on("data", (d: Buffer) => d.toString().split("\n").forEach((l, i, a) => { if (l || i < a.length - 1) this.log(l); }));
-      this.proc.stderr!.on("data", (d: Buffer) => d.toString().split("\n").forEach((l, i, a) => { if (l || i < a.length - 1) this.log(l); }));
+      const out = lines((l) => this.log(l)), err = lines((l) => this.log(l));
+      this.proc.stdout!.on("data", (d: Buffer) => out.push(d));
+      this.proc.stderr!.on("data", (d: Buffer) => err.push(d));
       this.proc.on("error", (e) => { this.log("No se pudo lanzar Python (" + pythonBin() + "): " + e.message); this.finish(null); this.readyReject(e); });
-      this.proc.on("close", (code) => { this.finish(code); this.readyReject(new Error("El programa terminó antes de pausarse")); });
+      this.proc.on("close", (code) => { out.flush(); err.flush(); this.finish(code); this.readyReject(new Error("El programa terminó antes de pausarse")); });
     });
   }
 

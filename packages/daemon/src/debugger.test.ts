@@ -160,4 +160,12 @@ describe("depurador", () => {
     expect(st.frames[0].line).toBe(4);
     await debugCommand("py3", "stop");
   }, 30000);
+
+  it.skipIf(!hasPython)("Python: un print que llega en varias escrituras sale en una sola línea", async () => {
+    fs.writeFileSync(path.join(dir, "trozos.py"), "import sys, time\nsys.stdout.write('lis'); sys.stdout.flush(); time.sleep(0.15)\nsys.stdout.write('to '); sys.stdout.flush(); time.sleep(0.15)\nprint('42')\n");
+    await startDebug("py4", "trozos.py", dir);
+    const st = (await debugCommand("py4", "continue", { wait: 8000 })) as any;
+    expect(st.status).toBe("exited");
+    expect(debugState("py4").output).toContain("listo 42");
+  }, 30000);
 });
