@@ -108,7 +108,7 @@ const MIME: Record<string, string> = { ".html": "text/html", ".js": "text/javasc
 export async function serveStatic(pathname: string, res: http.ServerResponse): Promise<boolean> {
   const rel = path.normalize(decodeURIComponent(pathname)).replace(/^([/\\])+/, "");
   let file = path.join(APP_DIST, rel || "index.html");
-  if (!file.startsWith(APP_DIST)) return false;
+  if (file !== APP_DIST && !file.startsWith(APP_DIST + path.sep)) return false; // con separador: «dist» no debe dejar pasar «dist-otro»
   try {
     if ((await fs.stat(file)).isDirectory()) file = path.join(file, "index.html");
   } catch {

@@ -429,8 +429,8 @@ const wss = new WebSocketServer({
   path: "/ws",
   verifyClient: (info: { req: http.IncomingMessage }) => {
     const u = new URL(info.req.url ?? "/", "http://x");
-    if (u.searchParams.get("share")) return !!getShare(u.searchParams.get("share")!);
     const ip = info.req.socket.remoteAddress ?? "";
+    if (u.searchParams.get("share")) return sameOrigin(info.req) && !!getShare(u.searchParams.get("share")!);
     if (!hostAllowed(info.req) || !sameOrigin(info.req)) { audit("origin.blocked", { path: "/ws", origin: String(info.req.headers.origin ?? "") }, ip); return false; }
     if (blocked(ip)) return false;
     const ok = authed(info.req, u);
