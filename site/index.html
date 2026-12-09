@@ -29,15 +29,10 @@
     <rect x="40" y="130" width="16" height="12" rx="5" fill="var(--panel-2)" stroke="var(--text)" stroke-width="3"/>
     <rect x="64" y="130" width="16" height="12" rx="5" fill="var(--panel-2)" stroke="var(--text)" stroke-width="3"/>
   </g>
-</svg><span>Celyn</span></a><nav aria-label="Principal"><a href="index.html" aria-current="page">Inicio</a><a href="descargar.html">Descargar</a><a href="licencia.html">Licencia</a></nav></header>
+</svg><span>Celyn</span></a><nav aria-label="Principal"><a href="index.html" aria-current="page">Inicio</a><a href="#precio">Precio</a><a href="licencia.html">Licencia</a><a class="cta" href="descargar.html">Descargar</a></nav></header>
 <main id="contenido">
 <section class="hero">
-<div>
-<h1>Tu espacio de trabajo, en su núcleo.</h1>
-<p class="lead">Celyn es un lienzo infinito para programar: terminales reales, editor, git, depurador y agentes de IA, todos a la vez y cada cosa en su sitio. Funciona en tu equipo y lo puedes ver desde el móvil.</p>
-<div class="btns"><a class="btn primary" href="descargar.html">Descargar Celyn</a><a class="btn" href="#funciones">Ver qué hace</a></div>
-</div>
-<svg viewBox="-4 -10 128 160" class="robot" role="img" aria-label="Voran, el robot de Celyn">
+<svg viewBox="-4 -10 128 160" class="robot" aria-hidden="true" focusable="false">
   <g class="vr-all">
     <line x1="60" y1="8" x2="60" y2="26" stroke="var(--text)" stroke-width="3" stroke-linecap="round"/>
     <circle class="vr-bulb" cx="60" cy="8" r="6" fill="var(--accent)" stroke="var(--text)" stroke-width="2.5"/>
@@ -56,28 +51,59 @@
     <rect x="64" y="130" width="16" height="12" rx="5" fill="var(--panel-2)" stroke="var(--text)" stroke-width="3"/>
   </g>
 </svg>
+<span class="pill"><i></i>Ahora con acceso desde el móvil</span>
+<h1>Tu espacio de trabajo, <span class="grad">en su núcleo.</span></h1>
+<p class="lead">Un lienzo infinito para programar: terminales reales, editor, git, depurador y agentes de IA, todos a la vez y cada cosa en su sitio. Corre en tu equipo.</p>
+<div class="btns"><a class="btn primary" href="descargar.html">Descargar Celyn</a><a class="btn" href="#funciones">Ver qué hace</a></div>
+<div class="stage"><div class="win"><div class="bar"><b></b><b></b><b></b></div><img src="img/espacio.png" alt="Lienzo de Celyn con terminales, editor y git abiertos a la vez"></div></div>
+<div class="strip"><span>Windows, macOS y Linux</span><span>Sin cuenta ni nube</span><span>Sin analíticas</span><span>Gratis para uso personal</span></div>
 </section>
 
-<h2 id="funciones">Lo que trae</h2>
+<section class="sec" id="funciones">
+<p class="eyebrow">Funciones</p><h2>Todo tu flujo, en un solo lienzo</h2><p class="sub">Coloca cada cosa donde quieras, acércate o aléjate, y sigue donde lo dejaste.</p>
 <div class="grid">
-<div class="card"><h3>Terminales reales</h3><p>Sesiones persistentes que sobreviven a cerrar la ventana, con historial buscable y reconexión automática por SSH.</p></div>
-<div class="card"><h3>Editor y depurador</h3><p>Editor con ir a definición, problemas en vivo, tests y un depurador para TypeScript y Python.</p></div>
-<div class="card"><h3>Agentes en paralelo</h3><p>Lanza agentes de código, cada uno en su rama aislada, y revisa sus cambios línea por línea antes de aceptarlos.</p></div>
-<div class="card"><h3>Git a mano</h3><p>Cambios, ramas, stash, grafo, comparar dos archivos o dos ramas lado a lado, y PRs de GitHub y GitLab.</p></div>
-<div class="card"><h3>Voran, tu robot</h3><p>Te avisa en voz alta cuando terminan los tests, un comando largo o un agente. Se calla cuando se lo pides.</p></div>
-<div class="card"><h3>Tareas y tiempo</h3><p>Tareas por proyecto, pomodoro y registro de tiempo con informe semanal.</p></div>
-<div class="card"><h3>A tu gusto</h3><p>Tema claro u oscuro, paletas de color, fondos (griego, azteca, nórdico, japonés…), alto contraste y teclado completo.</p></div>
-<div class="card"><h3>En tu móvil</h3><p>Ábrelo desde el celular con un código QR y una clave. Tus agentes siguen donde están.</p></div>
-<div class="card"><h3>Tuyo y local</h3><p>Corre en tu equipo. Tu código y tus terminales no pasan por servidores de Celyn.</p></div>
-</div>
-<h2>Míralo en acción</h2>
+<div class="card"><div class="ico" aria-hidden="true">⌨</div><h3>Terminales reales</h3><p>Sesiones persistentes que sobreviven a cerrar la ventana, con historial buscable y reconexión automática por SSH.</p></div>
+<div class="card"><div class="ico" aria-hidden="true">✎</div><h3>Editor y depurador</h3><p>Ir a definición, problemas en vivo, tests y un depurador para TypeScript y Python.</p></div>
+<div class="card"><div class="ico" aria-hidden="true">⚙</div><h3>Agentes en paralelo</h3><p>Lanza agentes de código, cada uno en su rama aislada, y revisa sus cambios línea por línea antes de aceptarlos.</p></div>
+<div class="card"><div class="ico" aria-hidden="true">⑂</div><h3>Git a mano</h3><p>Cambios, ramas, stash, grafo, comparar archivos o ramas lado a lado, y PRs de GitHub y GitLab.</p></div>
+<div class="card"><div class="ico" aria-hidden="true">☺</div><h3>Voran, tu robot</h3><p>Te avisa en voz alta cuando terminan los tests, un comando largo o un agente. Se calla cuando se lo pides.</p></div>
+<div class="card"><div class="ico" aria-hidden="true">◷</div><h3>Tareas y tiempo</h3><p>Tareas por proyecto, pomodoro y registro de tiempo con informe semanal.</p></div>
+<div class="card"><div class="ico" aria-hidden="true">◐</div><h3>A tu gusto</h3><p>Tema claro u oscuro, paletas, fondos (griego, azteca, nórdico, japonés…), alto contraste y teclado completo.</p></div>
+<div class="card"><div class="ico" aria-hidden="true">▯</div><h3>En tu móvil</h3><p>Ábrelo desde el celular con un código QR y una clave. Tus agentes siguen donde están.</p></div>
+<div class="card"><div class="ico" aria-hidden="true">⛨</div><h3>Tuyo y local</h3><p>Tu código y tus terminales no pasan por servidores de Celyn. Los tokens se guardan cifrados y no se pueden leer desde la interfaz.</p></div>
+</div></section>
+
+<section class="sec">
+<p class="eyebrow">Cómo empezar</p><h2>En tres pasos</h2><p class="sub">Sin registro y sin configuración previa.</p>
+<div class="steps">
+<div class="card"><h3>Instala</h3><p>Descarga el instalador para tu sistema y ábrelo. No necesitas Node ni nada más.</p></div>
+<div class="card"><h3>Pulsa Ctrl+K</h3><p>La paleta de comandos lo hace todo: abrir terminales, git, agentes, temas, copias de seguridad.</p></div>
+<div class="card"><h3>Trabaja a tu manera</h3><p>Mueve los paneles por el lienzo, guarda layouts y deja que Voran te avise de lo importante.</p></div>
+</div></section>
+
+<section class="sec">
+<p class="eyebrow">Míralo</p><h2>Claro u oscuro, como prefieras</h2><p class="sub">Un lienzo, una paleta y todo a un atajo de distancia.</p>
 <div class="shots">
-<figure class="shot"><img src="img/espacio.png" alt="Lienzo de Celyn con terminales, editor y git abiertos a la vez" loading="lazy"><figcaption>Un lienzo infinito: terminales, editor, git y notas donde tú los pongas.</figcaption></figure>
 <figure class="shot"><img src="img/paleta.png" alt="Paleta de comandos de Celyn abierta" loading="lazy"><figcaption>Todo desde la paleta: <kbd>Ctrl</kbd>+<kbd>K</kbd>.</figcaption></figure>
 <figure class="shot"><img src="img/oscuro.png" alt="Celyn con el tema oscuro cálido" loading="lazy"><figcaption>Tema claro y oscuro, con paletas de color y fondos.</figcaption></figure>
-</div>
-<h2>Gratis para uso personal</h2>
-<p>Celyn es gratis para uso personal, estudio, investigación y organizaciones sin ánimo de lucro. Si lo vas a usar en una empresa o para clientes, necesitas una licencia comercial. <a href="licencia.html">Ver detalles</a>.</p>
+</div></section>
+
+<section class="sec" id="precio">
+<p class="eyebrow">Precio</p><h2>Gratis para uso personal</h2><p class="sub">Si lo usas en el trabajo o con clientes, necesitas una licencia comercial.</p>
+<div class="price">
+<div class="card"><h3>Personal</h3><p class="big">Gratis</p><ul><li>Uso personal y estudio</li><li>Investigación</li><li>Organizaciones sin ánimo de lucro</li></ul><a class="btn" href="descargar.html">Descargar</a></div>
+<div class="card hi"><h3>Comercial</h3><p class="big">Con licencia</p><ul><li>Empresas y trabajo con clientes</li><li>Clave que se activa sin internet</li><li>Mismas funciones, sin avisos</li></ul><a class="btn primary" data-buy href="https://github.com/CelizD/Kern/issues">Pedir licencia comercial</a></div>
+</div></section>
+
+<section class="sec">
+<p class="eyebrow">Preguntas</p><h2>Lo que suelen preguntar</h2>
+<details><summary>¿Envía mi código a algún servidor?</summary><p>No. Celyn corre en tu equipo. Solo habla con GitHub, GitLab o los servicios que tú conectes.</p></details>
+<details><summary>¿Necesito cuenta para usarlo?</summary><p>No. Se instala y se usa sin registro. Las claves de licencia comercial se comprueban sin conexión.</p></details>
+<details><summary>¿Por qué Windows muestra un aviso al instalar?</summary><p>El instalador todavía no está firmado digitalmente. Pulsa «Más información» y «Ejecutar de todas formas». Más detalles en la página de descarga.</p></details>
+<details><summary>¿Puedo usarlo en la empresa?</summary><p>Sí, con una licencia comercial. Para uso personal, estudio y sin ánimo de lucro es gratis.</p></details>
+</section>
+
+<section class="final"><h2>Pruébalo hoy</h2><p>Descárgalo, ábrelo y pulsa <kbd>Ctrl</kbd>+<kbd>K</kbd>.</p><div class="btns"><a class="btn primary" href="descargar.html">Descargar Celyn</a></div></section>
 </main>
 <footer>
 <p>Celyn · hecho con cuidado · <a href="licencia.html">Licencia</a> · <a href="https://github.com/CelizD/Kern">Código en GitHub</a></p>
