@@ -25,10 +25,10 @@ import { listDir, detectChecks, runCheck, readEnvFile } from "./project.js";
 import { searchFiles, replaceFiles, undoReplace } from "./search.js";
 import { readLog } from "./logs.js";
 import { oauthStart, oauthPoll } from "./oauth.js";
-import { createShare, getShare, revokeShare, listShares } from "./share.js";
+import { createShare, getShare, revokeShare, listShares, subscribeShare, endTerminalShares, MAX_SHARES } from "./share.js";
 import { listSessions, searchHistory, exportSession, clearHistory, purgeHistory } from "./history.js";
 import { getSettings, updateSettings } from "./settings.js";
-import { makeStreamRedactor } from "./redact.js";
+import { makeStreamRedactor, redact as redactText } from "./redact.js";
 import { secretNames, setSecret, secretsProtection, dbConnectionNames, dbConnectionUrl, githubOverview, gitlabOverview, connections, linearIssues, notify } from "./integrations.js";
 import { TOKEN, HOST, TLS_CERT, TLS_KEY, TLS_HOST, TLS_ENABLED, isSecureRequest, authed, setCookie, validToken, validLocalQueryToken, assertSafeBind, cookieToken, sessionValid, touchSession, createInvite, consumeInvite, sameOrigin, hostAllowed, blocked, recordFail, SECURITY_HEADERS, audit, readAudit, AUDIT_FILE, APP_DIST, serveStatic, listPlugins, servePlugin, PLUGINS_DIR } from "./security.js";
 
@@ -67,10 +67,10 @@ const handleRequest: http.RequestListener = async (req, res) => {
   };
   const ip = req.socket.remoteAddress ?? "";
   for (const [k, v] of Object.entries(SECURITY_HEADERS)) res.setHeader(k, v);
-  if (url.pathname.startsWith("/api/") || url.searchParams.has("token") || url.searchParams.has("invite")) res.setHeader("cache-control", "no-store");
+  if (url.pathname.startsWith("/s/") || url.pathname.startsWith("/api/") || url.searchParams.has("token") || url.searchParams.has("invite")) res.setHeader("cache-control", "no-store");
   if (isSecureRequest(req)) res.setHeader("strict-transport-security", "max-age=31536000");
   if (!hostAllowed(req) || !sameOrigin(req)) {
-    audit("origin.blocked", { path: url.pathname, origin: String(req.headers.origin ?? ""), host: String(req.headers.host ?? "") }, ip);
+    audit("origin.blocked", { path: url.pathname.startsWith("/s/") ? "/s/[redacted]" : url.pathname, origin: String(req.headers.origin ?? ""), host: String(req.headers.host ?? "") }, ip);
     res.writeHead(403, { "content-type": "text/plain; charset=utf-8" });
     return void res.end("Celyn: petición de otro origen rechazada.");
   }
@@ -84,6 +84,7 @@ const handleRequest: http.RequestListener = async (req, res) => {
     // enlaces de solo lectura: la página y sus recursos estáticos son públicos; lo sensible (el ws) exige el token del enlace
     const shareMatch = req.method === "GET" && url.pathname.match(/^\/s\/([\w-]+)$/);
     if (shareMatch) {
+      if (!TOKEN) return send(403, { error: "El visor requiere autenticación del propietario" });
       if (!getShare(shareMatch[1])) { res.writeHead(404, { "content-type": "text/plain; charset=utf-8" }); return void res.end("Este enlace ha caducado o no existe."); }
       audit("share.view", {}, ip);
       if (await serveStatic("/share.html", res)) return;
@@ -127,14 +128,25 @@ const handleRequest: http.RequestListener = async (req, res) => {
       return send(200, { reachable: open, host: HOST, auth: !!TOKEN, urls: open ? [`https://${TLS_HOST}:${PORT}${q}`] : [] });
     }
     if (url.pathname === "/api/share" && req.method === "POST") {
+      if (!TOKEN) return send(403, { error: "Configura autenticación antes de compartir" });
       const b = await body(req);
-      if (!manager.get(String(b.id))) return send(404, { error: "Esa terminal no está activa" });
-      const s = createShare(String(b.id), Number(b.minutes), b.redact !== false);
-      audit("share.create", { id: s.id, expires: new Date(s.expires).toISOString() }, ip);
-      return send(200, { path: `/s/${s.token}`, expires: s.expires });
+      if (!b || typeof b.id !== "string" || !Number.isInteger(b.minutes) || b.minutes < 1 || b.minutes > 1440 || (b.redact !== undefined && typeof b.redact !== "boolean")) return send(400, { error: "Solicitud de enlace inválida" });
+      const terminal = manager.get(b.id);
+      if (!terminal || terminal.exited) return send(404, { error: "Esa terminal no está activa" });
+      if (listShares().length >= MAX_SHARES) return send(429, { error: "Límite de enlaces alcanzado" });
+      const s = createShare(b.id, b.minutes, b.redact !== false);
+      audit("share.create", { id: s.id, shareId: s.shareId, expires: new Date(s.expires).toISOString() }, ip);
+      return send(200, { path: `/s/${s.token}`, shareId: s.shareId, expires: s.expires });
     }
     if (url.pathname === "/api/share" && req.method === "GET") return send(200, { shares: listShares() });
-    if (url.pathname === "/api/share/revoke" && req.method === "POST") { const b = await body(req); audit("share.revoke", { all: !b.token }, ip); return send(200, { ok: revokeShare(b.token) }); }
+    if (url.pathname === "/api/share/revoke" && req.method === "POST") {
+      const b = await body(req);
+      if (!b || typeof b !== "object" || Array.isArray(b) || Object.keys(b).some(k => k !== "token" && k !== "shareId") || ("token" in b && "shareId" in b)) return send(400, { error: "Revocación inválida" });
+      const id = b.shareId ?? b.token;
+      if (Object.keys(b).length && (typeof id !== "string" || !id)) return send(400, { error: "Identificador inválido" });
+      audit("share.revoke", { all: id === undefined }, ip);
+      return send(200, { ok: revokeShare(id) });
+    }
     if (url.pathname === "/api/info") return send(200, { clients: clients.size, auth: !!TOKEN });
     if (url.pathname === "/api/layouts" && req.method === "GET") return send(200, await listLayouts());
     const m = url.pathname.match(/^\/api\/layout\/([^/]+)$/);
@@ -454,7 +466,7 @@ const wss = new WebSocketServer({
   verifyClient: (info: { req: http.IncomingMessage }) => {
     const u = new URL(info.req.url ?? "/", "http://x");
     const ip = info.req.socket.remoteAddress ?? "";
-    if (u.searchParams.get("share")) return hostAllowed(info.req) && sameOrigin(info.req) && !!getShare(u.searchParams.get("share")!);
+    if (u.searchParams.has("share")) return !!TOKEN && !blocked(ip) && hostAllowed(info.req) && sameOrigin(info.req) && u.searchParams.getAll("share").length === 1 && !u.searchParams.has("token") && !!getShare(u.searchParams.get("share")!);
     if (!hostAllowed(info.req) || !sameOrigin(info.req)) { audit("origin.blocked", { path: "/ws", origin: String(info.req.headers.origin ?? "") }, ip); return false; }
     if (blocked(ip)) return false;
     const ok = authed(info.req, u);
@@ -467,22 +479,34 @@ const presence = () => broadcast({ type: "command", action: "presence", count: c
 wss.on("connection", async (ws: WebSocket, req: http.IncomingMessage) => {
   const shareTok = new URL(req.url ?? "/", "http://x").searchParams.get("share");
   if (shareTok) {
-    // visor de solo lectura: ve una sola terminal; no recibe difusiones ni puede escribir
+    // The guest is never registered in the owner client set.
     const sh = getShare(shareTok);
-    if (!sh) return ws.close();
-    audit("share.connect", { id: sh.id }, req.socket.remoteAddress ?? "");
+    if (!sh) return ws.close(1008, "Enlace inválido");
     const sess = manager.get(sh.id);
-    if (!sess) { ws.send(JSON.stringify({ type: "exit", code: "terminal cerrada" })); return ws.close(); }
-    const out = (o: unknown) => ws.readyState === ws.OPEN && ws.send(JSON.stringify(o));
-    // con «ocultar secretos» (por defecto) el visor nunca recibe tokens ni claves en claro
+    if (!sess || sess.exited) { endTerminalShares(sh.id); return ws.close(1008, "Terminal cerrada"); }
+    let active = true;
+    let unsubscribe: (() => void) | null = null;
+    const cleanup = () => { if (!active) return; active = false; sess.listeners.delete(l); red?.discard(); unsubscribe?.(); };
+    const close = (reason: string) => { cleanup(); if (ws.readyState === ws.OPEN) ws.close(1008, reason); };
+    const out = (o: unknown) => {
+      if (!active || !getShare(shareTok) || ws.readyState !== ws.OPEN) return;
+      if (ws.bufferedAmount > 512 * 1024) { cleanup(); ws.terminate(); return; }
+      ws.send(JSON.stringify(o));
+    };
     const red = sh.redact ? makeStreamRedactor((safe) => out({ type: "output", data: safe, id: sh.id })) : null;
-    const l = (ev: any) => (ev.type === "output" && red ? red.push(ev.data) : ev.type === "output" || ev.type === "exit" ? out({ ...ev, id: sh.id }) : undefined); // busy/done no se enseñan a quien mira
-    const { redact: redactText } = await import("./redact.js");
-    out({ type: "ready", id: sh.id, replay: sh.redact ? redactText(sess.buffer) : sess.buffer, cols: sess.proc.cols, rows: sess.proc.rows, redacted: sh.redact });
+    const l = (ev: any) => {
+      if (ev.type === "exit") { red?.flush(); out({ type: "exit", code: ev.code, id: sh.id }); }
+      else if (ev.type === "output") { if (red) red.push(ev.data); else out({ type: "output", data: ev.data, id: sh.id }); }
+    };
+    unsubscribe = subscribeShare(shareTok, reason => close(reason === "expired" ? "Enlace caducado" : reason === "terminal" ? "Terminal cerrada" : "Enlace revocado"));
+    if (!unsubscribe) return close("Enlace no disponible");
+    ws.once("close", cleanup);
+    ws.once("error", cleanup);
+    // Any guest message is ignored; no owner dispatch, even with a valid owner cookie.
+    ws.on("message", () => {});
     sess.listeners.add(l);
-    const t = setTimeout(() => ws.close(), Math.max(0, sh.expires - Date.now()));
-    ws.on("close", () => { sess.listeners.delete(l); clearTimeout(t); });
-    ws.on("message", () => {}); // se ignora todo lo que envíe el visor
+    audit("share.connect", { id: sh.id, shareId: sh.shareId }, req.socket.remoteAddress ?? "");
+    out({ type: "ready", id: sh.id, replay: sh.redact ? redactText(sess.buffer) : sess.buffer, cols: sess.proc.cols, rows: sess.proc.rows, redacted: sh.redact });
     return;
   }
   // A cookie-authenticated socket must not outlive the server-side session.

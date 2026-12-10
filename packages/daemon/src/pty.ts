@@ -1,3 +1,4 @@
+import { endTerminalShares } from "./share.js";
 import * as pty from "node-pty";
 import os from "node:os";
 import fs from "node:fs";
@@ -88,6 +89,7 @@ export class PtyManager {
       rec?.end();
       s.exited = true;
       s.listeners.forEach((l) => l({ type: "exit", code: exitCode }));
+      endTerminalShares(id);
       this.sessions.delete(id);
     });
     this.sessions.set(id, s);
