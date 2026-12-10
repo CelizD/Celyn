@@ -31,7 +31,7 @@ export async function openApp(url) {
   const answers = [];
   page.on("dialog", (d) => d.accept(answers.shift() ?? ""));
   // cada prueba trabaja en su propio layout para no contaminarse
-  await page.addInitScript(() => { if (!sessionStorage.getItem("e2e")) { sessionStorage.setItem("e2e", "1"); localStorage.setItem("kern.layout", "t" + Math.random().toString(36).slice(2, 8)); } });
+  await page.addInitScript(() => { if (window.top !== window) return; if (!sessionStorage.getItem("e2e")) { sessionStorage.setItem("e2e", "1"); localStorage.setItem("kern.layout", "t" + Math.random().toString(36).slice(2, 8)); } });
   await page.goto(url);
   await page.waitForFunction(() => window.kern);
   const act = async (label) => {

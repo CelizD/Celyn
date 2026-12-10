@@ -1,4 +1,5 @@
 import { collectImports } from "./imports.js";
+import crypto from "node:crypto";
 import http from "node:http";
 import https from "node:https";
 import fs from "node:fs/promises";
@@ -33,6 +34,9 @@ import { TOKEN, HOST, TLS_CERT, TLS_KEY, TLS_HOST, TLS_ENABLED, isSecureRequest,
 
 assertSafeBind(HOST, TOKEN, TLS_CERT, TLS_KEY, TLS_HOST);
 const tlsOptions = TLS_ENABLED ? { cert: await fs.readFile(TLS_CERT), key: await fs.readFile(TLS_KEY), minVersion: "TLSv1.2" as const } : null; // fail closed before starting agents or listening
+const desktopProof = process.env.KERN_DESKTOP_PROOF ?? "";
+delete process.env.KERN_DESKTOP_PROOF;
+delete process.env.KERN_TOKEN; // do not propagate owner credentials to child terminals
 const PORT = Number(process.env.KERN_PORT ?? 7777);
 const manager = new PtyManager();
 const agents = new AgentManager(manager);
@@ -69,6 +73,12 @@ const handleRequest: http.RequestListener = async (req, res) => {
     audit("origin.blocked", { path: url.pathname, origin: String(req.headers.origin ?? ""), host: String(req.headers.host ?? "") }, ip);
     res.writeHead(403, { "content-type": "text/plain; charset=utf-8" });
     return void res.end("Celyn: petición de otro origen rechazada.");
+  }
+  if (req.method === "GET" && url.pathname === "/api/desktop-proof") {
+    const nonce = url.searchParams.get("nonce") ?? "";
+    if (!desktopProof || !/^[0-9a-f]{64}$/.test(nonce)) return send(404, { error: "not found" });
+    res.writeHead(200, { "content-type": "text/plain" });
+    return void res.end(crypto.createHmac("sha256", desktopProof).update(nonce).digest("hex"));
   }
   try {
     // enlaces de solo lectura: la página y sus recursos estáticos son públicos; lo sensible (el ws) exige el token del enlace

@@ -1730,3 +1730,30 @@ test("licencia: sin clave pública configurada la app no pide nada y no deja act
     assert.equal(r.status, 400);
   } finally { s.stop(); }
 });
+
+test("AT-03: plugins privilegiados requieren consentimiento explícito", async () => {
+  for (const enabled of ["0", "1"]) {
+    const s = await startDaemon({ port: enabled === "1" ? 7901 : 7900, env: { KERN_ENABLE_TRUSTED_PLUGINS: enabled } });
+    try {
+      const dir = path.join(s.home, "plugins");
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, "fixture.js"), "export default () => {};");
+      const listed = await (await fetch(s.url + "/api/plugins")).json();
+      assert.deepEqual(listed.plugins, enabled === "1" ? ["fixture.js"] : []);
+      assert.equal((await fetch(s.url + "/plugins/fixture.js")).status, enabled === "1" ? 200 : 404);
+      assert.equal((await fetch(s.url + "/api/desktop-proof?nonce=" + "a".repeat(64))).status, 404);
+    } finally { s.stop(); }
+  }
+});
+
+test("AT-03: iframe de navegador no comparte origen ni almacenamiento", async () => {
+  await withApp(async ({ page }) => {
+    await page.evaluate(() => window.kern.newPanel("browser", {}, "aislado"));
+    const frame = page.locator('iframe[title="Página web"]');
+    assert.equal(await frame.getAttribute("sandbox"), "allow-scripts allow-forms");
+    const result = await frame.contentFrame().locator("body").evaluate(() => {
+      try { void window.parent.document; return "accessible"; } catch { return "isolated"; }
+    });
+    assert.equal(result, "isolated");
+  });
+});

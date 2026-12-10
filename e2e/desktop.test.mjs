@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { spawn } from "node:child_process";
 import http from "node:http";
 import { createRequire } from "node:module";
 import { _electron as electron } from "playwright";
@@ -12,7 +13,7 @@ import { ROOT, tempRepo } from "./helpers.mjs";
 const require = createRequire(path.join(ROOT, "desktop", "package.json"));
 const PORT = 7830;
 const up = () => new Promise((resolve) => {
-  const r = http.get(`http://127.0.0.1:${PORT}/api/info`, (res) => { res.resume(); resolve(res.statusCode === 200); });
+  const r = http.get(`http://127.0.0.1:${PORT}/favicon.svg`, (res) => { res.resume(); resolve(res.statusCode === 200); });
   r.on("error", () => resolve(false)); r.setTimeout(800, () => { r.destroy(); resolve(false); });
 });
 
@@ -21,7 +22,7 @@ test("escritorio: arranca el daemon, abre la ventana, el puente existe y al cerr
   const app = await electron.launch({
     executablePath: require("electron"),
     args: [path.join(ROOT, "desktop"), ...(process.platform === "linux" ? ["--no-sandbox"] : [])],
-    env: { ...process.env, KERN_PORT: String(PORT), KERN_HOME: home, KERN_NO_UPDATE: "1", KERN_QUICK_KEY: "CommandOrControl+Alt+F9" },
+    env: { ...process.env, KERN_PORT: String(PORT), KERN_HOME: home, KERN_LAN_FILE: path.join(home, "lan.json"), KERN_NO_UPDATE: "1", KERN_QUICK_KEY: "CommandOrControl+Alt+F9" },
   });
   try {
     const page = await app.firstWindow();
@@ -33,6 +34,35 @@ test("escritorio: arranca el daemon, abre la ventana, el puente existe y al cerr
     assert.equal(await page.evaluate(() => window.kernDesktop?.isDesktop), true, "el puente del escritorio existe");
     assert.match(await page.textContent("#greeting"), /Buen|Hola/);
     assert.equal(await up(), true, "el daemon responde");
+    assert.equal(await page.evaluate(async () => (await fetch("/api/info")).status), 200);
+    assert.equal((await fetch(`http://127.0.0.1:${PORT}/api/info`)).status, 401);
+    assert.equal(await page.evaluate(async () => { try { await window.kernDesktop.lan.set("true"); return false; } catch { return true; } }), true);
+    const prefs = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.getLastWebPreferences());
+    assert.equal(prefs.sandbox, true);
+    assert.equal(prefs.nodeIntegration, false);
+    assert.equal(prefs.contextIsolation, true);
+
+    // Guest page has no privileged bridge or Node and cannot load the daemon port.
+    const guestServer = http.createServer((_req, res) => { res.setHeader("content-type", "text/html"); res.end("<title>guest-fixture</title>"); });
+    await new Promise(r => guestServer.listen(0, "127.0.0.1", r));
+    try {
+      const guestUrl = `http://127.0.0.1:${guestServer.address().port}/`;
+      await page.evaluate(url => window.kern.newPanel("browser", { url }, "guest"), guestUrl);
+      await page.waitForFunction(() => document.querySelector("webview")?.getURL?.().includes("127.0.0.1"), null, { timeout: 15000 });
+      const guest = await app.evaluate(async ({ webContents }) => {
+        const g = webContents.getAllWebContents().find(w => w.getType() === "webview");
+        if (!g) throw Error("guest not found");
+        return { bridge: await g.executeJavaScript("typeof window.kernDesktop"), node: await g.executeJavaScript("typeof require"), sandbox: g.getLastWebPreferences().sandbox };
+      });
+      assert.deepEqual(guest, { bridge: "undefined", node: "undefined", sandbox: true });
+      const blocked = await app.evaluate(async ({ webContents }, url) => {
+        const g = webContents.getAllWebContents().find(w => w.getType() === "webview");
+        try { await g.loadURL(url); return false; } catch { return true; }
+      }, `http://127.0.0.1:${PORT}/`);
+      assert.equal(blocked, true);
+      await page.evaluate(() => window.open("file:///etc/passwd", "_blank"));
+      assert.equal(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length), 1);
+    } finally { guestServer.close(); }
 
     // una terminal real dentro de Electron
     await page.evaluate(() => window.kern.newPanel("terminal", { cwd: "~" }, "t"));
@@ -66,7 +96,7 @@ test("escritorio: los diálogos propios funcionan (prompt/confirm nativos no exi
   const app = await electron.launch({
     executablePath: require("electron"),
     args: [path.join(ROOT, "desktop"), ...(process.platform === "linux" ? ["--no-sandbox"] : [])],
-    env: { ...process.env, KERN_PORT: "7832", KERN_HOME: home, KERN_NO_UPDATE: "1", KERN_QUICK_KEY: "CommandOrControl+Alt+F8", KERN_NO_BACKUP: "1" },
+    env: { ...process.env, KERN_PORT: "7832", KERN_HOME: home, KERN_LAN_FILE: path.join(home, "lan.json"), KERN_NO_UPDATE: "1", KERN_QUICK_KEY: "CommandOrControl+Alt+F8", KERN_NO_BACKUP: "1" },
   });
   try {
     const page = await app.firstWindow();
@@ -114,4 +144,27 @@ test("escritorio: configuración LAN antigua sin TLS se desactiva de forma segur
     assert.match(refused.message, /TLS/);
     assert.equal(JSON.parse(fs.readFileSync(lanFile, "utf8")).on, false);
   } finally { await app.close().catch(() => {}); }
+});
+
+test("AT-03: daemon impostor no recibe credenciales ni abre ventana", { timeout: 45000 }, async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "kern-fake-"));
+  const requests = [];
+  const fake = http.createServer((req, res) => {
+    requests.push({ url: req.url, authorization: req.headers.authorization });
+    res.writeHead(200); res.end("fake");
+  });
+  await new Promise(r => fake.listen(0, "127.0.0.1", r));
+  const proc = spawn(require("electron"), [path.join(ROOT, "desktop"), ...(process.platform === "linux" ? ["--no-sandbox"] : [])], {
+    env: { ...process.env, KERN_PORT: String(fake.address().port), KERN_HOME: home, KERN_LAN_FILE: path.join(home, "lan.json"), KERN_NO_UPDATE: "1", KERN_NO_BACKUP: "1" },
+    stdio: "ignore",
+  });
+  try {
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => { proc.kill(); reject(Error("Electron no rechazó daemon falso")); }, 35000);
+      proc.once("exit", () => { clearTimeout(timer); resolve(); });
+      proc.once("error", e => { clearTimeout(timer); reject(e); });
+    });
+    assert.ok(requests.length > 0);
+    assert.ok(requests.every(r => r.url.startsWith("/api/desktop-proof?nonce=") && !r.authorization));
+  } finally { proc.kill(); await new Promise(r => fake.close(r)); fs.rmSync(home, { recursive: true, force: true }); }
 });
