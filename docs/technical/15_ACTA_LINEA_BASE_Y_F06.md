@@ -18,6 +18,6 @@ Reconocer F01–F05 como funcionalmente implementadas; conservar pendientes de s
 | CVE actualizadas | No acreditadas |
 | Acta formal F06 | Pendiente |
 ## Firmas/decisión
-Propietario: pendiente de aprobación. Responsable técnico: pendiente. Fecha de aprobación: pendiente. Revisores: pendiente. No se atribuye firma ni autorización.
+Propietario: CelizD, aprobación explícita de las 18 decisiones y autorización de inicio F06 el 9 de diciembre de 2026 (Tijuana). Responsable técnico: pendiente. Fecha de aprobación del diseño: 09-12-2026. Revisores: pendiente. No se atribuye firma ni autorización.
 ## Cierre futuro
 Adjuntar matriz AT con resultados, commit candidato, PR, URL de runs, hashes, SBOM, riesgos residuales y decisión explícita. No liberar producción con críticos/altos abiertos sin remediación o política de excepción permitida; riesgos críticos no exceptuables.
