@@ -1292,7 +1292,7 @@ test("fondo con imagen: rayos generados, imagen propia con efectos, atenuación,
     assert.match(b.img, /linear-gradient/, "la atenuación por defecto se aplica");
     // punteado: la imagen resultante solo tiene dos colores
     await act("Imagen de fondo, efecto: Punteado");
-    await page.waitForFunction(() => /blob:/.test(document.getElementById("viewport").style.backgroundImage));
+    await page.waitForFunction((previous) => { const current = document.getElementById("viewport").style.backgroundImage; return /blob:/.test(current) && current !== previous; }, b.img);
     const colors = await page.evaluate(async () => {
       const url = /url\("([^"]+)"\)/.exec(document.getElementById("viewport").style.backgroundImage)[1];
       const im = new Image(); im.src = url; await im.decode();
