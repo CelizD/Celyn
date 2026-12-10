@@ -607,9 +607,36 @@ test("compartir terminal en solo lectura: enlace temporal, sin escritura y revoc
     assert.equal((await fetch(s.url + "/s/inventado")).status, 404);
     // un token de enlace no vale para la API ni para el ws normal
     await assert.rejects(() => new Promise((res, rej) => { const w = new WebSocket(s.url.replace("http", "ws") + "/ws?token=" + token); w.on("open", res); w.on("error", rej); }));
-    await fetch(s.url + "/api/share/revoke", { method: "POST", headers: H, body: JSON.stringify({ token }) });
+    const list = await (await fetch(s.url + "/api/share", { headers: H })).json();
+    assert.equal(list.shares[0].shareId, sh.shareId);
+    assert.ok(!JSON.stringify(list).includes(token));
+    assert.equal(page.headers.get("cache-control"), "no-store");
+    assert.equal((await fetch(s.url + "/api/layouts", { headers: { authorization: "Bearer " + token } })).status, 401);
+    assert.equal((await fetch(s.url + "/api/share/revoke", { method: "POST", headers: H, body: JSON.stringify({ token: null }) })).status, 400);
+    const second = new WebSocket(s.url.replace("http", "ws") + "/ws?share=" + token);
+    await new Promise((r, j) => { second.once("open", r); second.once("error", j); });
+    const closed = w => new Promise((r, j) => { const t = setTimeout(() => j(Error("viewer not disconnected")), 3000); w.once("close", (code, reason) => { clearTimeout(t); r([code, reason.toString()]); }); });
+    const both = [closed(viewer), closed(second)];
+    const rev = await (await fetch(s.url + "/api/share/revoke", { method: "POST", headers: H, body: JSON.stringify({ shareId: sh.shareId }) })).json();
+    assert.equal(rev.ok, true);
+    assert.deepEqual(await Promise.all(both), [[1008, "Enlace revocado"], [1008, "Enlace revocado"]]);
     assert.equal((await fetch(s.url + sh.path)).status, 404);
-    viewer.close(); owner.close();
+    await assert.rejects(() => new Promise((res, rej) => { const w = new WebSocket(s.url.replace("http", "ws") + "/ws?share=" + token); w.on("open", res); w.on("error", rej); }));
+    // Revocar todos conserva la sesión del propietario, pero no las de invitados.
+    const mk = async () => (await (await fetch(s.url + "/api/share", { method: "POST", headers: H, body: JSON.stringify({ id: "shr", minutes: 5 }) })).json()).path.split("/").pop();
+    const t1 = await mk(), t2 = await mk();
+    const open = async (t) => { const w = new WebSocket(s.url.replace("http", "ws") + "/ws?share=" + t); await new Promise((r, j) => { w.once("open", r); w.once("error", j); }); return w; };
+    const a = await open(t1), b = await open(t2);
+    const allClosed = [closed(a), closed(b)];
+    await fetch(s.url + "/api/share/revoke", { method: "POST", headers: H, body: "{}" });
+    assert.deepEqual(await Promise.all(allClosed), [[1008, "Enlace revocado"], [1008, "Enlace revocado"]]);
+    assert.equal(owner.readyState, WebSocket.OPEN);
+    const t3 = await mk(), c = await open(t3);
+    const terminalClose = closed(c);
+    owner.send(JSON.stringify({ type: "kill", id: "shr" }));
+    assert.deepEqual(await terminalClose, [1008, "Terminal cerrada"]);
+    assert.equal((await fetch(s.url + "/s/" + t3)).status, 404);
+    owner.close();
   } finally { s.stop(); }
 });
 
@@ -648,11 +675,11 @@ test("inicio de sesión con código de dispositivo (GitHub y GitLab simulados)",
 
 test("secretos: se tachan en el historial y en la terminal compartida; el estado del cifrado se informa", async () => {
   const WebSocket = (await import("ws")).default;
-  const s = await startDaemon({ port: 7815, env: { KERN_NO_KEYCHAIN: "1" } });
-  const J = { "content-type": "application/json" };
+  const s = await startDaemon({ port: 7815, token: "fixture-owner-0123456789", env: { KERN_NO_KEYCHAIN: "1" } });
+  const J = { "content-type": "application/json", authorization: "Bearer fixture-owner-0123456789" };
   const TOKEN = "ghp_abcdefghijklmnopqrstuvwxyz0123456789";
   try {
-    const owner = new WebSocket(s.url.replace("http", "ws") + "/ws");
+    const owner = new WebSocket(s.url.replace("http", "ws") + "/ws", { headers: J });
     await new Promise((r) => owner.on("open", r));
     owner.send(JSON.stringify({ type: "create", id: "sec1", cols: 100, rows: 24, cwd: "/tmp" }));
     await new Promise((r) => setTimeout(r, 900));
@@ -667,13 +694,13 @@ test("secretos: se tachan en el historial y en la terminal compartida; el estado
     assert.ok(txt(raw).includes(TOKEN), "sin ocultar sí lo ve (opción explícita)");
     // historial: ni la búsqueda, ni el archivo en disco ni la exportación lo contienen
     await new Promise((r) => setTimeout(r, 400));
-    assert.deepEqual((await (await fetch(s.url + "/api/history/search?q=" + TOKEN)).json()).hits, []);
-    assert.match(await (await fetch(s.url + "/api/history/export?id=sec1&format=txt")).text(), /TOK=••••••/);
+    assert.deepEqual((await (await fetch(s.url + "/api/history/search?q=" + TOKEN, { headers: J })).json()).hits, []);
+    assert.match(await (await fetch(s.url + "/api/history/export?id=sec1&format=txt", { headers: J })).text(), /TOK=••••••/);
     assert.ok(!fs.readFileSync(`${s.home}/history/sec1.jsonl`, "utf8").includes(TOKEN), "nunca se escribe en disco");
     // política: ajustes y estado del cifrado
     const cfg = await (await fetch(s.url + "/api/settings", { method: "PUT", headers: J, body: JSON.stringify({ historyDays: 7 }) })).json();
     assert.equal(cfg.historyDays, 7); assert.equal(cfg.historyRedact, true);
-    assert.equal((await (await fetch(s.url + "/api/secrets")).json()).protection, "none");
+    assert.equal((await (await fetch(s.url + "/api/secrets", { headers: J })).json()).protection, "none");
     safe.close(); raw.close(); owner.close();
   } finally { s.stop(); }
 });
@@ -1756,4 +1783,9 @@ test("AT-03: iframe de navegador no comparte origen ni almacenamiento", async ()
     });
     assert.equal(result, "isolated");
   });
+});
+
+test("AT-04: daemon sin autenticación no emite enlaces de invitado", async () => {
+  const r = await fetch(d.url + "/api/share", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: "any", minutes: 5 }) });
+  assert.equal(r.status, 403);
 });
