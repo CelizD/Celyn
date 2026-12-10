@@ -139,6 +139,17 @@ test("seguridad: con token todo exige autenticación y los secretos no se devuel
     assert.equal((await fetch(s.url + "/api/layouts?token=mal")).status, 401);
     const h = { authorization: "Bearer tok123", "content-type": "application/json" };
     assert.equal((await fetch(s.url + "/api/layouts", { headers: h })).status, 200);
+    const denied = await fetch(s.url + "/assets/no-existe.js?token=mal", { redirect: "manual" });
+    assert.equal(denied.headers.get("set-cookie"), null);
+    const login = await fetch(s.url + "/?token=tok123", { redirect: "manual" });
+    assert.equal(login.status, 302);
+    assert.equal(login.headers.get("location"), "/");
+    const cookie = login.headers.get("set-cookie");
+    assert.ok(cookie?.includes("HttpOnly") && cookie.includes("Max-Age=28800"));
+    assert.ok(!cookie.includes("tok123"), "la cookie no contiene el token maestro");
+    assert.equal((await fetch(s.url + "/api/layouts", { headers: { cookie: cookie.split(";")[0] } })).status, 200);
+    assert.equal((await fetch(s.url + "/api/layouts", { headers: { cookie: "kern=tok123" } })).status, 401);
+
     await fetch(s.url + "/api/secrets", { method: "PUT", headers: h, body: JSON.stringify({ key: "linear_key", value: "SECRETO" }) });
     const txt = await (await fetch(s.url + "/api/secrets", { headers: h })).text();
     assert.ok(!txt.includes("SECRETO"));
@@ -1281,7 +1292,7 @@ test("fondo con imagen: rayos generados, imagen propia con efectos, atenuación,
     assert.match(b.img, /linear-gradient/, "la atenuación por defecto se aplica");
     // punteado: la imagen resultante solo tiene dos colores
     await act("Imagen de fondo, efecto: Punteado");
-    await page.waitForFunction(() => /blob:/.test(document.getElementById("viewport").style.backgroundImage));
+    await page.waitForFunction((previous) => { const current = document.getElementById("viewport").style.backgroundImage; return /blob:/.test(current) && current !== previous; }, b.img);
     const colors = await page.evaluate(async () => {
       const url = /url\("([^"]+)"\)/.exec(document.getElementById("viewport").style.backgroundImage)[1];
       const im = new Image(); im.src = url; await im.decode();
