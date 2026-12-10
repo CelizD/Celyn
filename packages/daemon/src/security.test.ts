@@ -1,11 +1,31 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import type http from "node:http";
-import { sameOrigin, hostAllowed, blocked, recordFail, resetFails, AUTH_LIMIT } from "./security.js";
+import { sameOrigin, hostAllowed, blocked, recordFail, resetFails, AUTH_LIMIT, assertSafeBind, createSession, sessionValid, clearSessions, SESSION_TTL_MS } from "./security.js";
 
 const req = (headers: Record<string, string>) => ({ headers }) as unknown as http.IncomingMessage;
 
 describe("seguridad web", () => {
-  beforeEach(() => resetFails());
+  beforeEach(() => { resetFails(); clearSessions(); });
+
+  it("rechaza exposición de red sin token fuerte antes de escuchar", () => {
+    for (const host of ["0.0.0.0", "::", "192.168.1.2"]) {
+      expect(() => assertSafeBind(host, "")).toThrow();
+      expect(() => assertSafeBind(host, "corto")).toThrow();
+      expect(() => assertSafeBind(host, "1234567890123456")).not.toThrow();
+    }
+    expect(() => assertSafeBind("127.0.0.1", "")).not.toThrow();
+    expect(() => assertSafeBind("::1", "")).not.toThrow();
+  });
+
+  it("emite sesiones independientes, expira y revoca al reiniciar", () => {
+    const first = createSession(1000), second = createSession(1000);
+    expect(first).not.toBe(second);
+    expect(sessionValid(first, 1000 + SESSION_TTL_MS - 1)).toBe(true);
+    expect(sessionValid(first, 1000 + SESSION_TTL_MS)).toBe(false);
+    expect(sessionValid("inventado", 1001)).toBe(false);
+    clearSessions();
+    expect(sessionValid(second, 1001)).toBe(false);
+  });
 
   it("acepta peticiones sin Origin y del mismo sitio; rechaza otros orígenes", () => {
     expect(sameOrigin(req({ host: "localhost:7777" }))).toBe(true);

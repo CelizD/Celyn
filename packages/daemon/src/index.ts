@@ -28,8 +28,9 @@ import { listSessions, searchHistory, exportSession, clearHistory, purgeHistory 
 import { getSettings, updateSettings } from "./settings.js";
 import { makeStreamRedactor } from "./redact.js";
 import { secretNames, setSecret, secretsProtection, dbConnectionNames, dbConnectionUrl, githubOverview, gitlabOverview, connections, linearIssues, notify } from "./integrations.js";
-import { TOKEN, HOST, authed, setCookie, sameOrigin, hostAllowed, blocked, recordFail, SECURITY_HEADERS, audit, readAudit, AUDIT_FILE, APP_DIST, serveStatic, listPlugins, servePlugin, PLUGINS_DIR } from "./security.js";
+import { TOKEN, HOST, authed, setCookie, validToken, assertSafeBind, cookieToken, sessionValid, sameOrigin, hostAllowed, blocked, recordFail, SECURITY_HEADERS, audit, readAudit, AUDIT_FILE, APP_DIST, serveStatic, listPlugins, servePlugin, PLUGINS_DIR } from "./security.js";
 
+assertSafeBind(HOST, TOKEN); // fail closed before starting agents or listening
 const PORT = Number(process.env.KERN_PORT ?? 7777);
 const manager = new PtyManager();
 const agents = new AgentManager(manager);
@@ -85,7 +86,7 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(401, { "content-type": "text/plain; charset=utf-8" });
       return void res.end("Celyn: token requerido. Abre la URL con ?token=...");
     }
-    if (TOKEN && url.searchParams.get("token")) {
+    if (!publicAsset && req.method === "GET" && !url.pathname.startsWith("/api/") && validToken(url.searchParams.get("token") ?? "")) {
       setCookie(res);
       if (req.method === "GET" && !url.pathname.startsWith("/api/")) {
         url.searchParams.delete("token");
@@ -461,6 +462,12 @@ wss.on("connection", async (ws: WebSocket, req: http.IncomingMessage) => {
     ws.on("message", () => {}); // se ignora todo lo que envíe el visor
     return;
   }
+  // A cookie-authenticated socket must not outlive the server-side session.
+  const session = cookieToken(req);
+  if (TOKEN && sessionValid(session)) {
+    const timer = setInterval(() => { if (!sessionValid(session)) ws.close(1008, "Sesión caducada"); }, 1000);
+    ws.once("close", () => clearInterval(timer));
+  }
   clients.add(ws);
   presence();
   audit("ws.connect", {}, req.socket.remoteAddress ?? "");
@@ -562,7 +569,6 @@ setInterval(() => purgeHistory(getSettings().historyDays).catch(() => {}), 6 * 3
 
 server.listen(PORT, HOST, () => {
   console.log(`kern daemon on ${HOST}:${PORT}${TOKEN ? " (token requerido)" : ""}`);
-  if (HOST !== "127.0.0.1" && HOST !== "localhost" && !TOKEN) console.warn("Aviso: expuesto en la red SIN token: define KERN_TOKEN");
 });
 process.on("SIGINT", () => { stopAllDebug(); process.exit(0); });
 process.on("SIGTERM", () => { stopAllDebug(); process.exit(0); });

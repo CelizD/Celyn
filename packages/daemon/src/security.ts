@@ -13,7 +13,25 @@ const eq = (a: string, b: string) => {
   return x.length === y.length && crypto.timingSafeEqual(x, y);
 };
 
-function cookieToken(req: http.IncomingMessage) {
+export const SESSION_TTL_MS = 8 * 60 * 60_000;
+const sessions = new Map<string, number>();
+const MAX_SESSIONS = 256;
+export function createSession(now = Date.now()): string {
+  for (const [id, expires] of sessions) if (expires <= now) sessions.delete(id);
+  while (sessions.size >= MAX_SESSIONS) sessions.delete(sessions.keys().next().value!);
+  const id = crypto.randomBytes(32).toString("base64url");
+  sessions.set(id, now + SESSION_TTL_MS);
+  return id;
+}
+export function sessionValid(id: string, now = Date.now()): boolean {
+  const expires = sessions.get(id);
+  if (expires === undefined) return false;
+  if (expires <= now) { sessions.delete(id); return false; }
+  return true;
+}
+export function clearSessions() { sessions.clear(); }
+export function validToken(value: string): boolean { return !!TOKEN && !!value && eq(value, TOKEN); }
+export function cookieToken(req: http.IncomingMessage) {
   return /(?:^|;\s*)kern=([^;]+)/.exec(req.headers.cookie ?? "")?.[1] ?? "";
 }
 
@@ -21,11 +39,16 @@ function cookieToken(req: http.IncomingMessage) {
 export function authed(req: http.IncomingMessage, url: URL): boolean {
   if (!TOKEN) return true;
   const bearer = /^Bearer (.+)$/.exec(String(req.headers.authorization ?? ""))?.[1] ?? "";
-  return [bearer, cookieToken(req), url.searchParams.get("token") ?? ""].some((t) => t && eq(t, TOKEN));
+  return validToken(bearer) || sessionValid(cookieToken(req)) || validToken(url.searchParams.get("token") ?? "");
 }
 
 // ---------- defensa contra páginas web ajenas y fuerza bruta ----------
 const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]", "::1"]);
+export function assertSafeBind(host: string, token: string) {
+  if (!LOOPBACK.has(host.toLowerCase()) && (token.trim().length < 16 || /\s/.test(token))) {
+    throw new Error("Celyn: acceso de red requiere KERN_TOKEN de al menos 16 caracteres sin espacios");
+  }
+}
 const extraHosts = new Set((process.env.KERN_ALLOWED_HOSTS ?? "").split(",").map((h) => h.trim().toLowerCase()).filter(Boolean));
 const hostName = (h: string) => h.toLowerCase().replace(/:\d+$/, "");
 
@@ -39,7 +62,8 @@ export function sameOrigin(req: http.IncomingMessage): boolean {
 
 /** Sin token y en local, solo se atiende a localhost (evita el «DNS rebinding»). Con token o abierto a la red manda el token. */
 export function hostAllowed(req: http.IncomingMessage): boolean {
-  if (TOKEN || !LOOPBACK.has(HOST.toLowerCase())) return true;
+  if (!LOOPBACK.has(HOST.toLowerCase())) return !!TOKEN;
+  if (TOKEN) return true;
   const h = hostName(String(req.headers.host ?? ""));
   return LOOPBACK.has(h) || extraHosts.has(h);
 }
@@ -81,7 +105,7 @@ export const SECURITY_HEADERS: Record<string, string> = {
 };
 
 export const setCookie = (res: http.ServerResponse) =>
-  res.setHeader("set-cookie", `kern=${TOKEN}; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000`);
+  res.setHeader("set-cookie", `kern=${createSession()}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${SESSION_TTL_MS / 1000}`);
 
 // ---------- audit log ----------
 const AUDIT = path.join(KERN_HOME, "audit.log");
