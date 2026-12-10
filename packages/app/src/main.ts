@@ -322,7 +322,7 @@ async function actions(q: string): Promise<Action[]> {
       return { label: on ? "Acceso desde el móvil: desactivar (reinicia Celyn)" : "Acceso desde el móvil: activar (reinicia Celyn)", hint: on ? "activo" : "solo este equipo", run: async () => {
         const ask = on ? "Celyn volverá a escuchar solo en este equipo y se reiniciará.\n\n¿Continuar?"
           : "Celyn escuchará en tu red (con una clave secreta) para abrirlo desde el móvil.\n\nQuien tenga esa clave y esté en tu red tendría una shell completa de este equipo: no la compartas. Windows puede pedirte permiso en el firewall: acepta solo para redes privadas.\n\nCelyn se reiniciará. ¿Continuar?";
-        if (await askConfirm(ask)) await window.kernDesktop!.lan!.set(!on);
+        if (await askConfirm(ask)) { const result = await window.kernDesktop!.lan!.set(!on); if (!result.ok) toast(result.message ?? "No se pudo activar el acceso móvil"); }
       } };
     })()] : []),
     { label: "Abrir Celyn en el móvil (código QR)", hint: "misma red wifi", run: showMobileQr },
@@ -639,7 +639,7 @@ async function showMobileQr() {
   back.onclick = (e) => { if (e.target === back) close(); };
   window.addEventListener("keydown", function k(e) { if (e.key === "Escape") { close(); window.removeEventListener("keydown", k); } });
   if (!j.reachable || !j.urls.length) {
-    card.innerHTML = `<h3 style="font-family:var(--serif)">Celyn solo escucha en este equipo</h3>${window.kernDesktop?.lan ? `<p style="color:var(--dim)">Abre la paleta (Ctrl+K) y elige <b>Acceso desde el móvil: activar</b>. Celyn se reiniciará con acceso desde la red.</p>` : `<p style="color:var(--dim)">Para abrirlo desde el móvil, reinicia Celyn con acceso a la red y un token:</p><pre style="text-align:left;background:var(--code-bg);padding:10px;border-radius:10px;overflow:auto">KERN_HOST=0.0.0.0 KERN_TOKEN=elige-una-clave kern</pre><p style="color:var(--dim)">Luego vuelve a abrir esta opción.</p>`}<button>Cerrar</button>`;
+    card.innerHTML = `<h3 style="font-family:var(--serif)">Celyn solo escucha en este equipo</h3>${window.kernDesktop?.lan ? `<p style="color:var(--dim)">Abre la paleta (Ctrl+K) y elige <b>Acceso desde el móvil: activar</b>. Celyn se reiniciará con acceso desde la red.</p>` : `<p style="color:var(--dim)">Para abrirlo desde el móvil, reinicia Celyn con acceso a la red y un token:</p><pre style="text-align:left;background:var(--code-bg);padding:10px;border-radius:10px;overflow:auto">KERN_TLS_CERT, KERN_TLS_KEY, KERN_TLS_HOST y KERN_TOKEN; kern serve --host 0.0.0.0</pre><p style="color:var(--dim)">Luego vuelve a abrir esta opción.</p>`}<button>Cerrar</button>`;
   } else {
     const qr = qrcode(0, "M"); qr.addData(j.urls[0]); qr.make();
     card.innerHTML = `<h3 style="font-family:var(--serif);margin-top:0">Escanea con el móvil</h3><div class="qr" style="background:#fff;padding:10px;border-radius:12px;display:inline-block">${qr.createSvgTag({ cellSize: 5, margin: 0, scalable: true })}</div><p style="word-break:break-all;font:12px ui-monospace,monospace">${j.urls.map((u: string) => u.replace(/invite=[^&]+/, "invite=••••")).join("<br>")}</p><p style="color:var(--dim);font-size:12.5px">El móvil debe estar en la misma red. ${j.auth ? "La invitación caduca en 5 minutos y es de un solo uso. No la compartas. Usa una red de confianza o un túnel cifrado." : "Aviso: sin token, cualquiera en tu red podría entrar. Define KERN_TOKEN."}</p><button>Cerrar</button>`;

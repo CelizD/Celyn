@@ -1,13 +1,15 @@
 const { app, BrowserWindow, globalShortcut, Menu, shell, nativeTheme, dialog, ipcMain } = require("electron");
 const { spawn } = require("node:child_process");
 const http = require("node:http");
+const https = require("node:https");
 const fs = require("node:fs");
 const path = require("node:path");
 
 const ROOT = path.resolve(__dirname, "..");
 const DEFAULT_HOME = process.env.KERN_HOME;
 const PORT = Number(process.env.KERN_PORT ?? 7777);
-const BASE = `http://127.0.0.1:${PORT}`;
+const tlsReady = () => !!process.env.KERN_TLS_CERT && !!process.env.KERN_TLS_KEY && /^(?:[a-zA-Z0-9.-]+|\[[0-9a-fA-F:]+\])$/.test(process.env.KERN_TLS_HOST ?? "");
+const base = () => readLan().on ? `https://${process.env.KERN_TLS_HOST}:${PORT}` : `http://127.0.0.1:${PORT}`;
 
 // Acceso desde otros dispositivos (el móvil): se activa desde la paleta, se guarda aquí y reinicia Celyn.
 // Con él activo el daemon escucha en la red, siempre con un token que se genera una vez.
@@ -22,7 +24,7 @@ function writeLan(on) {
   fs.mkdirSync(path.dirname(LAN_FILE()), { recursive: true });
   fs.writeFileSync(LAN_FILE(), JSON.stringify({ on, token }), { mode: 0o600 });
 }
-const tokenQuery = () => { const l = readLan(); return l.on ? `?token=${encodeURIComponent(l.token)}` : ""; };
+const authHeaders = () => { const l = readLan(); const token = l.on ? l.token : process.env.KERN_TOKEN; return token ? { Authorization: `Bearer ${token}` } : {}; };
 const QUICK_KEY = process.env.KERN_QUICK_KEY ?? "CommandOrControl+Alt+Space";
 
 let daemon = null;
@@ -30,7 +32,7 @@ let win = null;
 
 const ping = () =>
   new Promise((resolve) => {
-    const r = http.get(`${BASE}/api/info${tokenQuery()}`, (res) => { res.resume(); resolve(res.statusCode === 200); });
+    const r = (readLan().on ? https : http).get(`${base()}/api/info`, { headers: authHeaders() }, (res) => { res.resume(); resolve(res.statusCode === 200); });
     r.on("error", () => resolve(false));
     r.setTimeout(800, () => { r.destroy(); resolve(false); });
   });
@@ -39,9 +41,11 @@ const PACKAGED = app.isPackaged;
 const APP_DIST = PACKAGED ? path.join(process.resourcesPath, "app-dist") : path.join(ROOT, "packages/app/dist");
 
 async function ensureDaemon() {
+  if (readLan().on && !tlsReady()) writeLan(false);
   if (await ping()) return; // ya hay un daemon corriendo: lo reutilizamos
   const lan = readLan();
   const env = { ...process.env, KERN_PORT: String(PORT), KERN_HOST: lan.on ? "0.0.0.0" : "127.0.0.1", KERN_APP_DIST: APP_DIST, ...(lan.on ? { KERN_TOKEN: lan.token } : {}) };
+  if (!lan.on) { delete env.KERN_TLS_CERT; delete env.KERN_TLS_KEY; delete env.KERN_TLS_HOST; }
   if (PACKAGED) {
     // instalada: el daemon va empaquetado y corre con el propio runtime de Electron (sin necesitar Node)
     daemon = spawn(process.execPath, [path.join(__dirname, "daemon", "index.mjs")], {
@@ -53,7 +57,8 @@ async function ensureDaemon() {
   }
   daemon.on("exit", (code) => { daemon = null; if (code && win) console.error("[kern] el daemon terminó con código", code); });
   for (let i = 0; i < 60; i++) {
-    if (await ping()) return;
+    if (readLan().on && !tlsReady()) writeLan(false);
+  if (await ping()) return;
     await new Promise((r) => setTimeout(r, 250));
   }
   throw new Error("El daemon no arrancó. ¿Está instalado Node y hecho `npm install`?");
@@ -65,7 +70,7 @@ function createWindow() {
     webPreferences: { preload: path.join(__dirname, "preload.cjs"), webviewTag: true, contextIsolation: true, sandbox: false },
   });
   Menu.setApplicationMenu(null);
-  win.loadURL(BASE + "/" + tokenQuery()); // con acceso desde el móvil el daemon pide el token (queda en una cookie)
+  win.loadURL(base() + "/", { extraHeaders: Object.entries(authHeaders()).map(([k,v]) => `${k}: ${v}\r\n`).join("") }); // con acceso desde el móvil el daemon pide el token (queda en una cookie)
   // enlaces externos al navegador del sistema
   win.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: "deny" }; });
   win.on("closed", () => (win = null));
@@ -101,6 +106,7 @@ ipcMain.handle("kern:check-updates", async () => {
 
 ipcMain.handle("kern:lan-get", () => ({ on: readLan().on }));
 ipcMain.handle("kern:lan-set", (_e, on) => {
+  if (on && !tlsReady()) return { ok: false, message: "Configura KERN_TLS_CERT, KERN_TLS_KEY y KERN_TLS_HOST antes de activar acceso móvil." };
   writeLan(!!on);
   if (!process.env.KERN_NO_RELAUNCH) app.relaunch();
   setTimeout(() => app.quit(), 200);

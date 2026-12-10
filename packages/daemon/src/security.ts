@@ -1,12 +1,18 @@
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import http from "node:http";
+import type { TLSSocket } from "node:tls";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { KERN_HOME } from "./layouts.js";
 
 export const TOKEN = process.env.KERN_TOKEN ?? "";
 export const HOST = process.env.KERN_HOST ?? "127.0.0.1";
+export const TLS_CERT = process.env.KERN_TLS_CERT ?? "";
+export const TLS_KEY = process.env.KERN_TLS_KEY ?? "";
+export const TLS_HOST = process.env.KERN_TLS_HOST ?? "";
+export const TLS_ENABLED = !!TLS_CERT && !!TLS_KEY;
+export const isSecureRequest = (req: http.IncomingMessage) => (req.socket as TLSSocket | undefined)?.encrypted === true;
 
 const eq = (a: string, b: string) => {
   const x = Buffer.from(a), y = Buffer.from(b);
@@ -59,14 +65,23 @@ export function cookieToken(req: http.IncomingMessage) {
 export function authed(req: http.IncomingMessage, url: URL): boolean {
   if (!TOKEN) return true;
   const bearer = /^Bearer (.+)$/.exec(String(req.headers.authorization ?? ""))?.[1] ?? "";
-  return validToken(bearer) || touchSession(cookieToken(req)) || validToken(url.searchParams.get("token") ?? "");
+  return validToken(bearer) || touchSession(cookieToken(req)) || validLocalQueryToken(req, url);
 }
 
 // ---------- defensa contra páginas web ajenas y fuerza bruta ----------
 const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]", "::1"]);
-export function assertSafeBind(host: string, token: string) {
+export function validLocalQueryToken(req: http.IncomingMessage, url: URL): boolean {
+  return isLoopbackIp(req.socket?.remoteAddress ?? "") && validToken(url.searchParams.get("token") ?? "");
+}
+export function assertSafeBind(host: string, token: string, cert = "", key = "", publicHost = "") {
+  if (!!cert !== !!key) throw new Error("Celyn: configura KERN_TLS_CERT y KERN_TLS_KEY juntos");
   if (!LOOPBACK.has(host.toLowerCase()) && (token.trim().length < 16 || /\s/.test(token))) {
     throw new Error("Celyn: acceso de red requiere KERN_TOKEN de al menos 16 caracteres sin espacios");
+  }
+  if (!LOOPBACK.has(host.toLowerCase())) {
+    if (!cert || !key || !publicHost) throw new Error("Celyn: acceso remoto exige TLS y KERN_TLS_HOST");
+    if (!/^(?:[a-zA-Z0-9.-]+|\[[0-9a-fA-F:]+\])$/.test(publicHost)) throw new Error("Celyn: KERN_TLS_HOST inválido");
+    if (LOOPBACK.has(publicHost.toLowerCase())) throw new Error("Celyn: KERN_TLS_HOST debe identificar este equipo en la red");
   }
 }
 const extraHosts = new Set((process.env.KERN_ALLOWED_HOSTS ?? "").split(",").map((h) => h.trim().toLowerCase()).filter(Boolean));
@@ -76,15 +91,20 @@ const hostName = (h: string) => h.toLowerCase().replace(/:\d+$/, "");
  *  Impide que cualquier página que visites use el daemon de tu máquina. */
 export function sameOrigin(req: http.IncomingMessage): boolean {
   const origin = req.headers.origin;
-  if (!origin) return true;
-  try { return new URL(String(origin)).host.toLowerCase() === String(req.headers.host ?? "").toLowerCase(); } catch { return false; }
+  const unsafe = !["GET", "HEAD", "OPTIONS"].includes(req.method ?? "GET") || !!req.headers.upgrade;
+  if (unsafe && req.headers["sec-fetch-site"] === "cross-site") return false;
+  if (!origin) return !(unsafe && !!cookieToken(req));
+  try {
+    const expected = new URL(`${isSecureRequest(req) ? "https" : "http"}://${req.headers.host ?? ""}`);
+    const supplied = new URL(String(origin));
+    return supplied.origin === expected.origin && supplied.href === supplied.origin + "/";
+  } catch { return false; }
 }
 
 /** Sin token y en local, solo se atiende a localhost (evita el «DNS rebinding»). Con token o abierto a la red manda el token. */
 export function hostAllowed(req: http.IncomingMessage): boolean {
-  if (!LOOPBACK.has(HOST.toLowerCase())) return !!TOKEN;
-  if (TOKEN) return true;
   const h = hostName(String(req.headers.host ?? ""));
+  if (!LOOPBACK.has(HOST.toLowerCase())) return !!TOKEN && TLS_ENABLED && h === TLS_HOST.toLowerCase();
   return LOOPBACK.has(h) || extraHosts.has(h);
 }
 
@@ -125,7 +145,7 @@ export const SECURITY_HEADERS: Record<string, string> = {
 };
 
 export const setCookie = (res: http.ServerResponse) =>
-  res.setHeader("set-cookie", `kern=${createSession()}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${SESSION_TTL_MS / 1000}`);
+  res.setHeader("set-cookie", `kern=${createSession()}; Secure; HttpOnly; SameSite=Strict; Path=/; Max-Age=${SESSION_TTL_MS / 1000}`);
 
 // ---------- audit log ----------
 const AUDIT = path.join(KERN_HOME, "audit.log");

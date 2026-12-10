@@ -33,7 +33,7 @@ const help = `kern — CLI de Celyn
   kern layout <nombre>                     carga un layout guardado
   kern layout apply <archivo.yaml|json>    crea y carga un layout desde código
   kern open [--layout nombre] [--project dir]
-  kern serve [--port 7777] [--host 0.0.0.0] [--token xxx]   modo headless: sirve la app y exige token
+  kern serve [--port 7777] [--host 127.0.0.1] [--token xxx]   modo headless: sirve la app y exige token
   kern audit [--n 50]                      últimos eventos del registro de auditoría
   kern hooks                               muestra la ruta del archivo de hooks`;
 
@@ -54,9 +54,15 @@ switch (cmd) {
     const { randomBytes } = await import("node:crypto");
     const token = String(opts.token ?? process.env.KERN_TOKEN ?? randomBytes(16).toString("hex"));
     const port = String(opts.port ?? process.env.KERN_PORT ?? 7777);
-    const host = String(opts.host ?? "0.0.0.0");
-    console.log(`\nKern headless → http://localhost:${port}/?token=${token}`);
-    console.log("Desde otro dispositivo usa la IP de esta máquina en lugar de localhost.\n");
+    const host = String(opts.host ?? process.env.KERN_HOST ?? "127.0.0.1");
+    const remote = !["127.0.0.1", "localhost", "::1"].includes(host);
+    if (remote && (!process.env.KERN_TLS_CERT || !process.env.KERN_TLS_KEY || !process.env.KERN_TLS_HOST)) {
+      console.error("Acceso remoto requiere KERN_TLS_CERT, KERN_TLS_KEY y KERN_TLS_HOST."); process.exit(1);
+    }
+    const tls = !!process.env.KERN_TLS_CERT && !!process.env.KERN_TLS_KEY;
+    console.log(`Celyn → ${tls ? "https" : "http"}://${process.env.KERN_TLS_HOST || "localhost"}:${port}/`);
+    console.log("Token de administración (privado, no incluir en enlaces remotos): " + token);
+    console.log("Para acceso remoto usa una invitación emitida por POST /api/lan autenticado.");
     spawn(npm, ["run", "start", "-w", "@kern/daemon"], { cwd: root, stdio: "inherit", shell: sh, env: { ...process.env, KERN_TOKEN: token, KERN_PORT: port, KERN_HOST: host } });
     break;
   }

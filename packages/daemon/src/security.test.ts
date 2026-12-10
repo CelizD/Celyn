@@ -11,7 +11,8 @@ describe("seguridad web", () => {
     for (const host of ["0.0.0.0", "::", "192.168.1.2"]) {
       expect(() => assertSafeBind(host, "")).toThrow();
       expect(() => assertSafeBind(host, "corto")).toThrow();
-      expect(() => assertSafeBind(host, "1234567890123456")).not.toThrow();
+      expect(() => assertSafeBind(host, "1234567890123456")).toThrow();
+      expect(() => assertSafeBind(host, "1234567890123456", "cert", "key", "celyn.test")).not.toThrow();
     }
     expect(() => assertSafeBind("127.0.0.1", "")).not.toThrow();
     expect(() => assertSafeBind("::1", "")).not.toThrow();
@@ -45,6 +46,9 @@ describe("seguridad web", () => {
     expect(sameOrigin(req({ host: "localhost:7777" }))).toBe(true);
     expect(sameOrigin(req({ host: "localhost:7777", origin: "http://localhost:7777" }))).toBe(true);
     expect(sameOrigin(req({ host: "localhost:7777", origin: "https://evil.example" }))).toBe(false);
+    expect(sameOrigin(req({ host: "localhost:7777", origin: "https://localhost:7777" }))).toBe(false);
+    expect(sameOrigin(req({ host: "localhost:7777", origin: "http://localhost:7777/path" }))).toBe(false);
+    expect(sameOrigin({ ...req({ host: "localhost:7777", cookie: "kern=x" }), method: "POST" } as http.IncomingMessage)).toBe(false);
     expect(sameOrigin(req({ host: "localhost:7777", origin: "http://localhost:8888" }))).toBe(false);
     expect(sameOrigin(req({ host: "localhost:7777", origin: "null" }))).toBe(false);
   });
