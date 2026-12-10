@@ -111,9 +111,14 @@ test("escritorio: el acceso desde el móvil escucha en la red con token y se pue
     await page.waitForFunction(() => window.kern, null, { timeout: 30000 });
     assert.ok([401, 403].includes(await status("")), "sin token no entra nadie");
     assert.equal(await status(`?token=${token}`), 200);
-    const lan = await page.evaluate(async () => (await fetch("/api/lan")).json());
+    const lan = await page.evaluate(async () => (await fetch("/api/lan", { method: "POST" })).json());
     assert.equal(lan.reachable, true); assert.equal(lan.auth, true);
-    assert.ok(lan.urls.every((u) => u.includes("token=")), "las URL para el móvil llevan el token");
+    assert.ok(lan.urls.length > 0 && lan.urls.every((u) => u.includes("invite=") && !u.includes(token)), "las URL usan invitaciones, no el token maestro");
+    const invite = new URL(lan.urls[0]).search;
+    const first = await fetch(`http://127.0.0.1:${PORT3}/${invite}`, { redirect: "manual" });
+    assert.equal(first.status, 302);
+    assert.ok(first.headers.get("set-cookie"));
+    assert.equal((await fetch(`http://127.0.0.1:${PORT3}/${invite}`, { redirect: "manual" })).status, 401);
     // apagarlo desde la paleta
     await page.keyboard.press("Control+k");
     await page.fill("#palette-input", "Acceso desde el móvil");
@@ -122,7 +127,7 @@ test("escritorio: el acceso desde el móvil escucha en la red con token y se pue
     await page.click(".kdlg .kdlg-ok");
     for (let i = 0; i < 30 && JSON.parse(fs.readFileSync(lanFile, "utf8")).on; i++) await new Promise((r) => setTimeout(r, 100));
     assert.equal(JSON.parse(fs.readFileSync(lanFile, "utf8")).on, false);
-    assert.equal(JSON.parse(fs.readFileSync(lanFile, "utf8")).token, token, "conserva el token para la próxima vez");
+    assert.equal(JSON.parse(fs.readFileSync(lanFile, "utf8")).token, "", "revoca el token al desactivar el acceso");
   } finally {
     await app.close().catch(() => {});
   }

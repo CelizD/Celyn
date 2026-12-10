@@ -28,7 +28,7 @@ import { listSessions, searchHistory, exportSession, clearHistory, purgeHistory 
 import { getSettings, updateSettings } from "./settings.js";
 import { makeStreamRedactor } from "./redact.js";
 import { secretNames, setSecret, secretsProtection, dbConnectionNames, dbConnectionUrl, githubOverview, gitlabOverview, connections, linearIssues, notify } from "./integrations.js";
-import { TOKEN, HOST, authed, setCookie, validToken, assertSafeBind, cookieToken, sessionValid, sameOrigin, hostAllowed, blocked, recordFail, SECURITY_HEADERS, audit, readAudit, AUDIT_FILE, APP_DIST, serveStatic, listPlugins, servePlugin, PLUGINS_DIR } from "./security.js";
+import { TOKEN, HOST, authed, setCookie, validToken, assertSafeBind, cookieToken, sessionValid, touchSession, createInvite, consumeInvite, sameOrigin, hostAllowed, blocked, recordFail, SECURITY_HEADERS, audit, readAudit, AUDIT_FILE, APP_DIST, serveStatic, listPlugins, servePlugin, PLUGINS_DIR } from "./security.js";
 
 assertSafeBind(HOST, TOKEN); // fail closed before starting agents or listening
 const PORT = Number(process.env.KERN_PORT ?? 7777);
@@ -80,6 +80,16 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(429, { "content-type": "text/plain; charset=utf-8", "retry-after": "300" });
       return void res.end("Celyn: demasiados intentos fallidos. Espera unos minutos.");
     }
+    // Only the root navigation can exchange an invitation for a session.
+    if (TOKEN && req.method === "GET" && url.pathname === "/" && url.searchParams.has("invite")) {
+      if (!consumeInvite(url.searchParams.get("invite") ?? "")) {
+        recordFail(ip); audit("auth.invite.denied", {}, ip);
+        return send(401, { error: "Invitación inválida o caducada" });
+      }
+      setCookie(res);
+      res.writeHead(302, { location: "/", "cache-control": "no-store" });
+      return void res.end();
+    }
     if (!publicAsset && !authed(req, url)) {
       recordFail(ip);
       audit("auth.fail", { path: url.pathname }, ip);
@@ -98,10 +108,10 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === "/api/audit") return send(200, { file: AUDIT_FILE, events: await readAudit(Number(url.searchParams.get("n") ?? 200)) });
     if (url.pathname === "/api/plugins") return send(200, { plugins: await listPlugins(), dir: PLUGINS_DIR });
     if (url.pathname.startsWith("/plugins/")) { if (await servePlugin(url.pathname.slice(9), res)) return; return send(404, { error: "not found" }); }
-    if (url.pathname === "/api/lan") {
+    if (url.pathname === "/api/lan" && (req.method === "GET" || req.method === "POST")) {
       const ips = Object.values(os.networkInterfaces()).flat().filter((n): n is os.NetworkInterfaceInfo => !!n && n.family === "IPv4" && !n.internal).map((n) => n.address);
       const open = HOST !== "127.0.0.1" && HOST !== "localhost";
-      const q = TOKEN ? `/?token=${encodeURIComponent(TOKEN)}` : "/";
+      const q = TOKEN && open && req.method === "POST" ? `/?invite=${encodeURIComponent(createInvite())}` : "/";
       return send(200, { reachable: open, host: HOST, auth: !!TOKEN, urls: open ? (HOST === "0.0.0.0" ? ips : [HOST]).map((a) => `http://${a}:${PORT}${q}`) : [] });
     }
     if (url.pathname === "/api/share" && req.method === "POST") {
@@ -464,7 +474,8 @@ wss.on("connection", async (ws: WebSocket, req: http.IncomingMessage) => {
   }
   // A cookie-authenticated socket must not outlive the server-side session.
   const session = cookieToken(req);
-  if (TOKEN && sessionValid(session)) {
+  const sessionBound = !!TOKEN && sessionValid(session);
+  if (sessionBound) {
     const timer = setInterval(() => { if (!sessionValid(session)) ws.close(1008, "Sesión caducada"); }, 1000);
     ws.once("close", () => clearInterval(timer));
   }
@@ -483,6 +494,7 @@ wss.on("connection", async (ws: WebSocket, req: http.IncomingMessage) => {
   };
 
   ws.on("message", async (raw) => {
+    if (sessionBound && !touchSession(session)) { ws.close(1008, "Sesión caducada"); return; }
     let msg: any;
     try {
       msg = JSON.parse(raw.toString());

@@ -14,22 +14,42 @@ const eq = (a: string, b: string) => {
 };
 
 export const SESSION_TTL_MS = 8 * 60 * 60_000;
-const sessions = new Map<string, number>();
+export const SESSION_IDLE_MS = 30 * 60_000;
+const sessions = new Map<string, { expires: number; idle: number }>();
 const MAX_SESSIONS = 256;
 export function createSession(now = Date.now()): string {
-  for (const [id, expires] of sessions) if (expires <= now) sessions.delete(id);
+  for (const [id, session] of sessions) if (session.expires <= now || session.idle <= now) sessions.delete(id);
   while (sessions.size >= MAX_SESSIONS) sessions.delete(sessions.keys().next().value!);
   const id = crypto.randomBytes(32).toString("base64url");
-  sessions.set(id, now + SESSION_TTL_MS);
+  sessions.set(id, { expires: now + SESSION_TTL_MS, idle: now + SESSION_IDLE_MS });
   return id;
 }
 export function sessionValid(id: string, now = Date.now()): boolean {
-  const expires = sessions.get(id);
-  if (expires === undefined) return false;
-  if (expires <= now) { sessions.delete(id); return false; }
+  const session = sessions.get(id);
+  if (!session) return false;
+  if (session.expires <= now || session.idle <= now) { sessions.delete(id); return false; }
+  return true;
+}
+export function touchSession(id: string, now = Date.now()): boolean {
+  if (!sessionValid(id, now)) return false;
+  sessions.get(id)!.idle = now + SESSION_IDLE_MS;
   return true;
 }
 export function clearSessions() { sessions.clear(); }
+export const INVITE_TTL_MS = 5 * 60_000;
+const invites = new Map<string, number>();
+export function createInvite(now = Date.now()): string {
+  for (const [id, expires] of invites) if (expires <= now) invites.delete(id);
+  while (invites.size >= 64) invites.delete(invites.keys().next().value!);
+  const id = crypto.randomBytes(32).toString("base64url");
+  invites.set(id, now + INVITE_TTL_MS);
+  return id;
+}
+export function consumeInvite(id: string, now = Date.now()): boolean {
+  const expires = invites.get(id);
+  invites.delete(id);
+  return expires !== undefined && expires > now;
+}
 export function validToken(value: string): boolean { return !!TOKEN && !!value && eq(value, TOKEN); }
 export function cookieToken(req: http.IncomingMessage) {
   return /(?:^|;\s*)kern=([^;]+)/.exec(req.headers.cookie ?? "")?.[1] ?? "";
@@ -39,7 +59,7 @@ export function cookieToken(req: http.IncomingMessage) {
 export function authed(req: http.IncomingMessage, url: URL): boolean {
   if (!TOKEN) return true;
   const bearer = /^Bearer (.+)$/.exec(String(req.headers.authorization ?? ""))?.[1] ?? "";
-  return validToken(bearer) || sessionValid(cookieToken(req)) || validToken(url.searchParams.get("token") ?? "");
+  return validToken(bearer) || touchSession(cookieToken(req)) || validToken(url.searchParams.get("token") ?? "");
 }
 
 // ---------- defensa contra páginas web ajenas y fuerza bruta ----------

@@ -132,6 +132,28 @@ test("HTTP, SQL y layouts como código vía CLI", async () => {
   assert.equal((await (await fetch(d.url + "/api/layout/code")).json()).panels.length, 2);
 });
 
+test("seguridad: invitación LAN autenticada, opaca y de un solo uso", async () => {
+  const token = "token-regresion-0123456789";
+  const s = await startDaemon({ port: 7898, token, env: { KERN_HOST: "0.0.0.0" } });
+  try {
+    const headers = { authorization: "Bearer " + token };
+    const meta = await (await fetch(s.url + "/api/lan", { headers })).json();
+    assert.ok(meta.urls.every((u) => !u.includes("invite=") && !u.includes(token)));
+    assert.equal((await fetch(s.url + "/api/lan", { method: "POST" })).status, 401);
+    const issued = await (await fetch(s.url + "/api/lan", { method: "POST", headers })).json();
+    assert.ok(issued.urls.length > 0);
+    assert.ok(issued.urls.every((u) => u.includes("invite=") && !u.includes(token)));
+    const path = new URL(issued.urls[0]).search;
+    const first = await fetch(s.url + "/" + path, { redirect: "manual" });
+    assert.equal(first.status, 302);
+    assert.equal(first.headers.get("location"), "/");
+    const cookie = first.headers.get("set-cookie");
+    assert.ok(cookie && !cookie.includes(token));
+    assert.equal((await fetch(s.url + "/api/info", { headers: { cookie: cookie.split(";")[0] } })).status, 200);
+    assert.equal((await fetch(s.url + "/" + path, { redirect: "manual" })).status, 401);
+  } finally { s.stop(); }
+});
+
 test("seguridad: con token todo exige autenticación y los secretos no se devuelven", async () => {
   const s = await startDaemon({ port: 7811, token: "tok123" });
   try {

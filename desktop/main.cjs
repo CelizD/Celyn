@@ -18,7 +18,7 @@ function readLan() {
 }
 function writeLan(on) {
   const cur = readLan();
-  const token = cur.token && cur.token.length >= 16 ? cur.token : require("node:crypto").randomBytes(18).toString("base64url");
+  const token = on ? (cur.on && cur.token.length >= 16 ? cur.token : require("node:crypto").randomBytes(32).toString("base64url")) : "";
   fs.mkdirSync(path.dirname(LAN_FILE()), { recursive: true });
   fs.writeFileSync(LAN_FILE(), JSON.stringify({ on, token }), { mode: 0o600 });
 }
