@@ -137,7 +137,7 @@ export const SECURITY_HEADERS: Record<string, string> = {
     "font-src 'self' data:",
     "connect-src 'self' ws: wss:",
     "worker-src 'self' blob:",
-    "frame-src *",
+    "frame-src http: https:",
     "object-src 'none'",
     "base-uri 'none'",
     "frame-ancestors 'none'",
@@ -191,11 +191,12 @@ export async function serveStatic(pathname: string, res: http.ServerResponse): P
 // ---------- plugins ----------
 export const PLUGINS_DIR = path.join(KERN_HOME, "plugins");
 export async function listPlugins(): Promise<string[]> {
+  if (process.env.KERN_ENABLE_TRUSTED_PLUGINS !== "1") return [];
   try { return (await fs.readdir(PLUGINS_DIR)).filter((f) => f.endsWith(".js") || f.endsWith(".mjs")); }
   catch { return []; }
 }
 export async function servePlugin(name: string, res: http.ServerResponse): Promise<boolean> {
-  if (!/^[\w.-]+\.m?js$/.test(name)) return false;
+  if (process.env.KERN_ENABLE_TRUSTED_PLUGINS !== "1" || !/^[\w.-]+\.m?js$/.test(name)) return false;
   try {
     const data = await fs.readFile(path.join(PLUGINS_DIR, name));
     res.writeHead(200, { "content-type": "text/javascript" });

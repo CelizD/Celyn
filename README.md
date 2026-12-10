@@ -82,7 +82,7 @@ kern open --layout debug --project ~/mi-app
 - **Administración headless remota**: usa Authorization: Bearer con el token de administración sobre HTTPS para emitir una invitación con POST /api/lan; no pongas el token maestro en URLs remotas. Las cookies tienen Secure, HttpOnly y SameSite=Strict.
 - **Colaboración en vivo**: varios navegadores sobre el mismo layout ven al instante paneles creados, movidos, borrados y el texto de las notas (gana la última edición); las terminales se comparten de verdad (misma PTY). El HUD muestra con el número de conectados.
 - **Auditoría**: `~/.kern/audit.log` (JSON por línea): conexiones, intentos fallidos de autenticación, creación/cierre de terminales, escrituras de la API (agentes, hunks, commits, layouts, archivos) y hooks ejecutados. `kern audit` o paleta → "Ver registro de auditoría".
-- **Plugins**: módulos JS en `~/.kern/plugins/*.js` con `export default (kern) => { … }`. API: `registerAction(label, fn)`, `registerPanel(type, (props, ctx) => ({ el, dispose, searchText }))`, `newPanel`, `toast`. Ejemplo: `examples/plugins/clock.js`. Los plugins se ejecutan con todos los permisos de la página: instala solo los que confíes.
+- **Plugins**: módulos JS en `~/.kern/plugins/*.js` con `export default (kern) => { … }`. API: `registerAction(label, fn)`, `registerPanel(type, (props, ctx) => ({ el, dispose, searchText }))`, `newPanel`, `toast`. Ejemplo: `examples/plugins/clock.js`. Los plugins se ejecutan con todos los permisos de la página y no están aislados: están deshabilitados por defecto. Activa explícitamente `KERN_ENABLE_TRUSTED_PLUGINS=1` solo si revisaste y confías en todos los módulos instalados.
 
 ## App de escritorio (Electron)
 ```bash
