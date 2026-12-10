@@ -1,0 +1,18 @@
+# Historial de cambios
+
+**CELYN · documentación técnica v1.0 | 09-12-2026 (Tijuana)**
+
+**Estado:** propuesta para revisión y aprobación; no acredita implementación nueva. Base: [v0.1.1](https://github.com/CelizD/Celyn/tree/v0.1.1), commit `72964751b96d12e116e1a40e5975bafc00c4f57faf2f7dbf84076e11010dc9a3`.
+
+## v0.1.1 — 09-12-2026, referencia auditada
+- Cambio de marca a Celyn.
+- Web estática, documentación Cloudflare Pages y cabeceras.
+- Licencias comerciales firmadas Ed25519, clave pública pendiente de configurar.
+- Acceso móvil con token.
+- Endurecimiento de rutas estáticas y origen del visor.
+- CI e instaladores verdes según GitHub Actions.
+## v0.1.0
+- Instaladores, mejoras de escritorio y permisos de publicación (tag 61cc02d).
+## Próxima versión propuesta (sin publicar)
+- Seguridad, revocación, Electron, CI bloqueante, persistencia y migración de marca.
+Notas reconstruidas de commits; no constituyen inventario completo de releases históricas.

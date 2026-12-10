@@ -1274,7 +1274,7 @@ test("fondo con imagen: rayos generados, imagen propia con efectos, atenuación,
     assert.equal(await page.locator("#palette-list li", { hasText: "Imagen de fondo, efecto" }).count(), 0);
     await page.keyboard.press("Escape");
     // imagen propia
-    const [fc] = await Promise.all([page.waitForEvent("filechooser"), (async () => { await page.keyboard.press("Control+k"); await page.fill("#palette-input", "imagen propia (elegir"); await page.locator("#palette-list li").first().click(); })()]);
+    const [fc] = await Promise.all([page.waitForEvent("filechooser"), (async () => { await page.keyboard.press("Control+k"); await page.fill("#palette-input", "imagen propia (elegir"); await page.locator("#palette-list li", { hasText: "Fondo del lienzo: imagen propia (elegir archivo…)" }).click(); })()]);
     await fc.setFiles(img);
     await page.waitForFunction(() => document.getElementById("viewport").dataset.backdrop === "imagen" && /blob:/.test(document.getElementById("viewport").style.backgroundImage), null, { timeout: 15000 });
     let b = await vp();
