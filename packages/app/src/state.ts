@@ -53,7 +53,9 @@ export async function saveLayout(name: string, l: Layout) {
 }
 export async function loadLayout(name: string): Promise<Layout | null> {
   const r = await fetch(`/api/layout/${encodeURIComponent(name)}`);
-  return r.ok ? migrateLayout(await r.json()) : null;
+  if (r.status === 404) return null;
+  if (!r.ok) throw new Error("No se pudo abrir el layout; comprueba el vault y los datos originales");
+  return migrateLayout(await r.json());
 }
 export async function listLayouts(): Promise<string[]> {
   return (await fetch("/api/layouts")).json();

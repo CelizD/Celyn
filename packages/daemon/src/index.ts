@@ -29,7 +29,7 @@ import { createShare, getShare, revokeShare, listShares, subscribeShare, endTerm
 import { listSessions, searchHistory, exportSession, clearHistory, purgeHistory } from "./history.js";
 import { getSettings, updateSettings } from "./settings.js";
 import { makeStreamRedactor, redact as redactText } from "./redact.js";
-import { secretNames, setSecret, secretsProtection, dbConnectionNames, dbConnectionUrl, githubOverview, gitlabOverview, connections, linearIssues, notify } from "./integrations.js";
+import { vaultStatus, setSecret, dbConnectionNames, dbConnectionUrl, githubOverview, gitlabOverview, connections, linearIssues, notify } from "./integrations.js";
 import { TOKEN, HOST, TLS_CERT, TLS_KEY, TLS_HOST, TLS_ENABLED, isSecureRequest, authed, setCookie, validToken, validLocalQueryToken, assertSafeBind, cookieToken, sessionValid, touchSession, createInvite, consumeInvite, sameOrigin, hostAllowed, blocked, recordFail, SECURITY_HEADERS, audit, readAudit, AUDIT_FILE, APP_DIST, serveStatic, listPlugins, servePlugin, PLUGINS_DIR } from "./security.js";
 
 assertSafeBind(HOST, TOKEN, TLS_CERT, TLS_KEY, TLS_HOST);
@@ -206,8 +206,8 @@ const handleRequest: http.RequestListener = async (req, res) => {
       catch (e) { return send(200, { status: "error", message: String((e as Error).message) }); }
     }
     if (url.pathname === "/api/secrets") {
-      if (req.method === "PUT") { const b = await body(req); try { await setSecret(b.key, String(b.value ?? "")); audit("secret.set", { key: b.key, cleared: !b.value }, ip); return send(200, { ok: true }); } catch (e) { return send(400, { error: String((e as Error).message) }); } }
-      return send(200, { configured: await secretNames(), protection: await secretsProtection() }); // nunca se devuelven los valores
+      if (req.method === "PUT") { const b = await body(req); try { if (!b || typeof b.key !== "string" || typeof b.value !== "string") return send(400, { error: "Solicitud inválida" }); await setSecret(b.key, b.value); audit("secret.set", { key: b.key, cleared: !b.value }, ip); return send(200, { ok: true }); } catch (e) { return send(400, { error: String((e as Error).message) }); } }
+      return send(200, await vaultStatus()); // nunca se devuelven los valores
     }
     if (url.pathname === "/api/github") {
       try { return send(200, await githubOverview({ repo: url.searchParams.get("repo") ?? "", cwd: url.searchParams.get("cwd") ?? "" })); } catch (e) { return send(400, { error: String((e as Error).message) }); }

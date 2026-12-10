@@ -4,52 +4,93 @@ import os from "node:os";
 import path from "node:path";
 import { KERN_HOME } from "./layouts.js";
 import { masterKey, encrypt, decrypt, isEncrypted } from "./vault.js";
+import { atomicPrivateWrite } from "./atomic.js";
+import crypto from "node:crypto";
 
 // ---------- secretos (solo escritura desde la UI) ----------
 export const SECRET_KEYS = ["github_token", "gitlab_token", "gitlab_url", "github_client_id", "gitlab_client_id", "linear_key", "slack_webhook", "discord_webhook"] as const;
 const FILE = path.join(KERN_HOME, "secrets.json");
 
-async function readSecrets(): Promise<Record<string, string>> {
-  let raw: Record<string, string>;
-  try { raw = JSON.parse(await fs.readFile(FILE, "utf8")); } catch { return {}; }
-  const { key } = await masterKey();
-  const out: Record<string, string> = {};
-  let legacy = false;
-  for (const [k, v] of Object.entries(raw)) {
-    if (!isEncrypted(v)) { out[k] = v; legacy = true; continue; }
-    if (!key) continue;                       // cifrado pero sin clave disponible: no se puede leer
-    try { out[k] = decrypt(v, key); } catch {}
-  }
-  if (legacy && key) writeSecrets(out).catch(() => {}); // migra los secretos antiguos en texto plano
+export const DB_KEY = /^db:[\w .-]{1,40}$/;
+const unavailable = () => new Error("Vault bloqueado o dañado; desbloquea la clave original. No se modificaron las credenciales.");
+let queue: Promise<unknown> = Promise.resolve();
+function serialized<T>(op: () => Promise<T>): Promise<T> {
+  const result = queue.then(op, op);
+  queue = result.catch(() => {});
+  return result;
+}
+async function readRaw(): Promise<Record<string, string>> {
+  try {
+    const raw = JSON.parse(await fs.readFile(FILE, "utf8"));
+    if (!raw || typeof raw !== "object" || Array.isArray(raw) || Object.values(raw).some(v => typeof v !== "string")) throw unavailable();
+    return raw;
+  } catch (e: any) { if (e?.code === "ENOENT") return {}; throw unavailable(); }
+}
+async function writeSecrets(s: Record<string, string>, key: Buffer) {
+  const stored = Object.fromEntries(Object.entries(s).map(([k, v]) => [k, encrypt(v, key, k)]));
+  await atomicPrivateWrite(FILE, JSON.stringify(stored, null, 2));
+}
+async function unlocked(key: Buffer): Promise<Record<string, string>> {
+  const raw = await readRaw();
+  const out: Record<string, string> = Object.create(null);
+  try {
+    for (const [k, v] of Object.entries(raw)) out[k] = isEncrypted(v) ? decrypt(v, key, k) : v;
+  } catch { throw unavailable(); }
+  if (Object.values(raw).some(v => !v.startsWith("enc2:"))) await writeSecrets(out, key);
   return out;
 }
-async function writeSecrets(s: Record<string, string>) {
-  const { key } = await masterKey();
-  const stored = Object.fromEntries(Object.entries(s).map(([k, v]) => [k, key ? encrypt(v, key) : v]));
-  await fs.mkdir(KERN_HOME, { recursive: true });
-  await fs.writeFile(FILE, JSON.stringify(stored, null, 2), { mode: 0o600 });
+async function readSecrets(): Promise<Record<string, string>> {
+  return serialized(async () => {
+    const { key } = await masterKey();
+    if (!key) return Object.create(null);
+    try { return await unlocked(key); } catch { return Object.create(null); }
+  });
 }
 export async function secretsProtection() { return (await masterKey()).how; }
-export async function secretNames() {
-  const s = await readSecrets();
-  return SECRET_KEYS.filter((k) => s[k]);
+export async function vaultStatus() {
+  return serialized(async () => {
+    const { key, how } = await masterKey();
+    if (!key) return { configured: [], protection: how, locked: true };
+    try { const s = await unlocked(key); return { configured: SECRET_KEYS.filter(k => s[k]), protection: how, locked: false }; }
+    catch { return { configured: [], protection: how, locked: true }; }
+  });
 }
-export const DB_KEY = /^db:[\w .-]{1,40}$/;
-/** Nombres (nunca las URL) de las conexiones SQL guardadas */
+export async function secretNames() { return (await vaultStatus()).configured; }
 export async function dbConnectionNames() {
   return Object.keys(await readSecrets()).filter((k) => DB_KEY.test(k)).map((k) => k.slice(3)).sort();
 }
 export async function dbConnectionUrl(name: string) {
   const u = (await readSecrets())["db:" + name];
-  if (!u) throw new Error(`No existe la conexión «${name}»`);
+  if (!u) throw new Error("Conexión no disponible; comprueba el nombre y desbloquea el vault");
   return u;
 }
 export async function setSecret(key: string, value: string) {
-  if (!(SECRET_KEYS as readonly string[]).includes(key) && !DB_KEY.test(key)) throw new Error("clave no permitida");
+  if (typeof key !== "string" || (!(SECRET_KEYS as readonly string[]).includes(key) && !DB_KEY.test(key))) throw new Error("clave no permitida");
   if (DB_KEY.test(key) && value && !/^(postgres(ql)?|mysql|mariadb):\/\//i.test(value)) throw new Error("La conexión debe ser una URL postgres:// o mysql://");
-  const s = await readSecrets();
-  if (value) s[key] = value; else delete s[key];
-  await writeSecrets(s);
+  return serialized(async () => {
+    const { key: master } = await masterKey();
+    if (!master) throw unavailable();
+    const s = await unlocked(master);
+    if (value) s[key] = value; else delete s[key];
+    await writeSecrets(s, master);
+  });
+}
+/** Encrypt all migrated SQL URLs in one transaction before replacing the layout. */
+export async function migrateSqlUrls(urls: string[]): Promise<string[]> {
+  return serialized(async () => {
+    const { key } = await masterKey();
+    if (!key) throw unavailable();
+    const s = await unlocked(key);
+    const aliases = urls.map(url => {
+      const existing = Object.keys(s).find(k => DB_KEY.test(k) && s[k] === url);
+      if (existing) return "@" + existing.slice(3);
+      const name = "migrated-" + crypto.randomBytes(12).toString("hex");
+      s["db:" + name] = url;
+      return "@" + name;
+    });
+    await writeSecrets(s, key);
+    return aliases;
+  });
 }
 export const secret = async (k: string) => (await readSecrets())[k] ?? "";
 

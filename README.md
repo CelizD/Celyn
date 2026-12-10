@@ -121,7 +121,7 @@ Desde la paleta (`Ctrl+K`):
   ```json
   [{ "event": "agent.done", "notify": "{name} terminó en {branch}" }]
   ```
-- Los tokens se guardan en `~/.kern/secrets.json` (permiso 600 en Linux/Mac) y **nunca se devuelven a la interfaz**; solo se puede sobrescribirlos o borrarlos. En Windows el archivo queda con los permisos de tu carpeta de usuario. Al escribir un token en el diálogo se ve en pantalla.
+- Los tokens se guardan cifrados con AES-256-GCM en `~/.kern/secrets.json` (permiso 600 en Linux/Mac) y **nunca se devuelven a la interfaz**; solo se puede sobrescribirlos o borrarlos. En Windows el archivo queda con los permisos de tu carpeta de usuario. Si falla el llavero, Celyn bloquea las escrituras y preserva el archivo original. En un entorno sin llavero puede inyectarse una clave externa de 32 bytes codificada en Base64 mediante un gestor de secretos (variable `KERN_VAULT_KEY`); conserva exactamente esa clave fuera de Celyn para recuperar los datos. No la guardes en el repositorio ni en scripts. Al escribir un token en el diálogo se ve en pantalla.
 - Variables para GitHub Enterprise o pruebas: `KERN_GITHUB_API`, `KERN_LINEAR_API`.
 - Sin hacer: Notion.
 
@@ -160,7 +160,7 @@ Tres paneles nuevos (menú lateral → Crear, o `Ctrl+K`):
 
 - **Enlaces visuales**: `Ctrl+K` → «enlazar» une el panel activo con otro mediante una línea punteada que los sigue al moverlos. Se guarda en el layout; doble clic sobre la línea la quita.
 - **Notas en Markdown**: barra de formato (negrita, cursiva, título, listas, tareas, código, enlace), `Ctrl+I` cursiva y `Ctrl+Shift+P` para alternar la vista previa. Las casillas `- [ ]` se marcan desde la vista previa. El HTML se escapa siempre.
-- **SQL**: además de archivos SQLite, el panel acepta URLs `postgres://usuario:clave@host:5432/base` y `mysql://…` (también MariaDB). Devuelve hasta 1000 filas, con 30 s de límite, y la contraseña se oculta en los errores. Pulsa Guardar para guardar la URL con un nombre (`@mi-base`): se guarda en `~/.kern/secrets.json` (permisos 600, solo escritura desde la interfaz) y la contraseña ya no queda en el layout. Si dejas la URL en el panel, sí se guarda en el layout; usa entonces un usuario de solo lectura.
+- **SQL**: además de archivos SQLite, el panel acepta URLs `postgres://usuario:clave@host:5432/base` y `mysql://…` (también MariaDB). Devuelve hasta 1000 filas, con 30 s de límite, y la contraseña se oculta en los errores. Pulsa Guardar para guardar la URL con un nombre (`@mi-base`): se guarda en `~/.kern/secrets.json` (permisos 600, solo escritura desde la interfaz) y la contraseña ya no queda en el layout. Las URL directas nuevas no se guardan en el layout; usa Guardar para persistir la referencia cifrada. Las URL antiguas se migran a alias al abrir el layout; si el vault está bloqueado, se conserva el archivo y se rechaza la apertura o sobrescritura.
 - **Actualizaciones automáticas** (app instalada): Celyn comprueba GitHub Releases al arrancar y cada 6 h, descarga la nueva versión y te avisa para reiniciar (o se instala al cerrar). «Buscar actualizaciones de Celyn» en `Ctrl+K` lo fuerza. Para publicar una versión: `git tag v0.1.0 && git push origin v0.1.0`; el workflow *Instalador* sube el `.exe`, su `.blockmap` y `latest.yml`. Sin certificado de firma, Windows mostrará el aviso de SmartScreen en la primera instalación.
 - **Teclado del editor**: `Ctrl+K` → «Teclado del editor: Vim / Emacs / normal». Se recuerda y se aplica a todos los editores abiertos.
 

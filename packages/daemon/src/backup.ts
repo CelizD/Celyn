@@ -3,7 +3,7 @@
 import fs from "node:fs/promises";
 import crypto from "node:crypto";
 import path from "node:path";
-import { KERN_HOME } from "./layouts.js";
+import { KERN_HOME, loadLayout, protectSqlLayout } from "./layouts.js";
 
 const FILES = ["settings.json", "macros.json", "hooks.json", "chains.json", "tasks.json", "time.json"];
 const dirBackups = () => path.join(KERN_HOME, "backups");
@@ -12,7 +12,13 @@ export const stamp = (d = new Date()) => `${d.getFullYear()}${String(d.getMonth(
 async function collect(): Promise<Map<string, Buffer>> {
   const out = new Map<string, Buffer>();
   for (const f of FILES) { try { out.set(f, await fs.readFile(path.join(KERN_HOME, f))); } catch {} }
-  try { for (const f of await fs.readdir(path.join(KERN_HOME, "layouts"))) if (f.endsWith(".json")) out.set("layouts/" + f, await fs.readFile(path.join(KERN_HOME, "layouts", f))); } catch {}
+  const layouts = await fs.readdir(path.join(KERN_HOME, "layouts")).catch((e: any) => { if (e?.code === "ENOENT") return []; throw e; });
+  for (const f of layouts) if (f.endsWith(".json")) {
+    // An invalid legacy file is not safe to copy; leave it untouched. A locked valid layout aborts the backup.
+    const raw = await fs.readFile(path.join(KERN_HOME, "layouts", f), "utf8");
+    try { JSON.parse(raw); } catch { continue; }
+    const layout = await loadLayout(f.slice(0, -5)); if (layout !== null) out.set("layouts/" + f, Buffer.from(JSON.stringify(layout, null, 2)));
+  }
   return out;
 }
 const digest = (m: Map<string, Buffer>) => { const h = crypto.createHash("sha256"); for (const k of [...m.keys()].sort()) { h.update(k); h.update(m.get(k)!); } return h.digest("hex"); };
@@ -51,6 +57,7 @@ export async function restoreBackup(name: string): Promise<{ restored: number; s
   const src = path.join(dirBackups(), name);
   const files = await collectFrom(src);
   if (!files.size) throw new Error("La copia está vacía o no existe");
+  for (const [rel, buf] of files) if (rel.startsWith("layouts/")) { const result = await protectSqlLayout(JSON.parse(buf.toString())); files.set(rel, Buffer.from(JSON.stringify(result.data, null, 2))); }
   const saved = (await makeBackup({ force: true, label: "previa" })).name;
   for (const [rel, buf] of files) { await fs.mkdir(path.dirname(path.join(KERN_HOME, rel)), { recursive: true }); await fs.writeFile(path.join(KERN_HOME, rel), buf); }
   return { restored: files.size, saved };

@@ -1789,3 +1789,43 @@ test("AT-04: daemon sin autenticación no emite enlaces de invitado", async () =
   const r = await fetch(d.url + "/api/share", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: "any", minutes: 5 }) });
   assert.equal(r.status, 403);
 });
+
+test("AT-05: vault bloqueado preserva archivo y layout antiguos; no escribe ni borra", async () => {
+  const s = await startDaemon({ port: 7902, env: { KERN_NO_KEYCHAIN: "1" } });
+  try {
+    const file = path.join(s.home, "secrets.json");
+    const old = JSON.stringify({ github_token: "legacy-fixture-value" });
+    fs.writeFileSync(file, old);
+    const status = await (await fetch(s.url + "/api/secrets")).json();
+    assert.equal(status.locked, true); assert.deepEqual(status.configured, []);
+    const put = (value) => fetch(s.url + "/api/secrets", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ key: "github_token", value }) });
+    assert.equal((await put("replacement")).status, 400);
+    assert.equal((await put("")).status, 400);
+    assert.equal(fs.readFileSync(file, "utf8"), old);
+    const dir = path.join(s.home, "layouts"); fs.mkdirSync(dir, { recursive: true });
+    const layout = JSON.stringify({ panels: [{ type: "sql", props: { db: "postgres://user:legacy-fixture-password@localhost/db" } }] });
+    const lf = path.join(dir, "legacy.json"); fs.writeFileSync(lf, layout);
+    const r = await fetch(s.url + "/api/layout/legacy");
+    assert.equal(r.ok, false); assert.ok(!(await r.text()).includes("legacy-fixture-password"));
+    assert.equal((await fetch(s.url + "/api/layout/legacy", { method: "PUT", headers: { "content-type": "application/json" }, body: "{}" })).ok, false);
+    assert.equal(fs.readFileSync(lf, "utf8"), layout);
+  } finally { s.stop(); }
+});
+
+test("AT-05: migra URL SQL y secreto legado antes de entregar layout", async () => {
+  const s = await startDaemon({ port: 7903 });
+  try {
+    const file = path.join(s.home, "secrets.json");
+    fs.writeFileSync(file, JSON.stringify({ github_token: "synthetic-legacy-value" }));
+    const dir = path.join(s.home, "layouts"); fs.mkdirSync(dir, { recursive: true });
+    const lf = path.join(dir, "legacy.json");
+    fs.writeFileSync(lf, JSON.stringify({ panels: [{ type: "sql", props: { db: "postgres://user:synthetic-sql-password@localhost/db" } }] }));
+    const r = await fetch(s.url + "/api/layout/legacy"); assert.equal(r.status, 200);
+    const layout = await r.json(); assert.match(layout.panels[0].props.db, /^@migrated-/);
+    assert.ok(!fs.readFileSync(lf, "utf8").includes("synthetic-sql-password"));
+    const stored = JSON.parse(fs.readFileSync(file, "utf8"));
+    assert.ok(Object.values(stored).every(v => v.startsWith("enc2:")));
+    assert.ok(!JSON.stringify(stored).includes("synthetic-"));
+    assert.deepEqual((await (await fetch(s.url + "/api/sql/connections")).json()).names, [layout.panels[0].props.db.slice(1)]);
+  } finally { s.stop(); }
+});
