@@ -1745,3 +1745,15 @@ test("AT-03: plugins privilegiados requieren consentimiento explícito", async (
     } finally { s.stop(); }
   }
 });
+
+test("AT-03: iframe de navegador no comparte origen ni almacenamiento", async () => {
+  await withApp(async ({ page }) => {
+    await page.evaluate(() => window.kern.newPanel("browser", {}, "aislado"));
+    const frame = page.locator('iframe[title="Página web"]');
+    assert.equal(await frame.getAttribute("sandbox"), "allow-scripts allow-forms");
+    const result = await frame.contentFrame().locator("body").evaluate(() => {
+      try { void window.parent.document; return "accessible"; } catch { return "isolated"; }
+    });
+    assert.equal(result, "isolated");
+  });
+});
