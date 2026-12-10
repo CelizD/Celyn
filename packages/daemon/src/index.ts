@@ -1,5 +1,6 @@
 import { collectImports } from "./imports.js";
 import http from "node:http";
+import https from "node:https";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -28,9 +29,10 @@ import { listSessions, searchHistory, exportSession, clearHistory, purgeHistory 
 import { getSettings, updateSettings } from "./settings.js";
 import { makeStreamRedactor } from "./redact.js";
 import { secretNames, setSecret, secretsProtection, dbConnectionNames, dbConnectionUrl, githubOverview, gitlabOverview, connections, linearIssues, notify } from "./integrations.js";
-import { TOKEN, HOST, authed, setCookie, validToken, assertSafeBind, cookieToken, sessionValid, sameOrigin, hostAllowed, blocked, recordFail, SECURITY_HEADERS, audit, readAudit, AUDIT_FILE, APP_DIST, serveStatic, listPlugins, servePlugin, PLUGINS_DIR } from "./security.js";
+import { TOKEN, HOST, TLS_CERT, TLS_KEY, TLS_HOST, TLS_ENABLED, isSecureRequest, authed, setCookie, validToken, validLocalQueryToken, assertSafeBind, cookieToken, sessionValid, touchSession, createInvite, consumeInvite, sameOrigin, hostAllowed, blocked, recordFail, SECURITY_HEADERS, audit, readAudit, AUDIT_FILE, APP_DIST, serveStatic, listPlugins, servePlugin, PLUGINS_DIR } from "./security.js";
 
-assertSafeBind(HOST, TOKEN); // fail closed before starting agents or listening
+assertSafeBind(HOST, TOKEN, TLS_CERT, TLS_KEY, TLS_HOST);
+const tlsOptions = TLS_ENABLED ? { cert: await fs.readFile(TLS_CERT), key: await fs.readFile(TLS_KEY), minVersion: "TLSv1.2" as const } : null; // fail closed before starting agents or listening
 const PORT = Number(process.env.KERN_PORT ?? 7777);
 const manager = new PtyManager();
 const agents = new AgentManager(manager);
@@ -53,7 +55,7 @@ const broadcast = (o: unknown) => clients.forEach((c) => c.readyState === c.OPEN
 
 const resolveFile = (p: string) => path.resolve(p.startsWith("~") ? path.join(os.homedir(), p.slice(1)) : p);
 
-const server = http.createServer(async (req, res) => {
+const handleRequest: http.RequestListener = async (req, res) => {
   const url = new URL(req.url ?? "/", "http://x");
   const send = (code: number, data: unknown) => {
     res.writeHead(code, { "content-type": "application/json" });
@@ -61,7 +63,8 @@ const server = http.createServer(async (req, res) => {
   };
   const ip = req.socket.remoteAddress ?? "";
   for (const [k, v] of Object.entries(SECURITY_HEADERS)) res.setHeader(k, v);
-  if (url.pathname.startsWith("/api/")) res.setHeader("cache-control", "no-store");
+  if (url.pathname.startsWith("/api/") || url.searchParams.has("token") || url.searchParams.has("invite")) res.setHeader("cache-control", "no-store");
+  if (isSecureRequest(req)) res.setHeader("strict-transport-security", "max-age=31536000");
   if (!hostAllowed(req) || !sameOrigin(req)) {
     audit("origin.blocked", { path: url.pathname, origin: String(req.headers.origin ?? ""), host: String(req.headers.host ?? "") }, ip);
     res.writeHead(403, { "content-type": "text/plain; charset=utf-8" });
@@ -80,13 +83,23 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(429, { "content-type": "text/plain; charset=utf-8", "retry-after": "300" });
       return void res.end("Celyn: demasiados intentos fallidos. Espera unos minutos.");
     }
+    // Only the root navigation can exchange an invitation for a session.
+    if (TOKEN && req.method === "GET" && url.pathname === "/" && url.searchParams.has("invite")) {
+      if (!consumeInvite(url.searchParams.get("invite") ?? "")) {
+        recordFail(ip); audit("auth.invite.denied", {}, ip);
+        return send(401, { error: "Invitación inválida o caducada" });
+      }
+      setCookie(res);
+      res.writeHead(302, { location: "/", "cache-control": "no-store" });
+      return void res.end();
+    }
     if (!publicAsset && !authed(req, url)) {
       recordFail(ip);
       audit("auth.fail", { path: url.pathname }, ip);
       res.writeHead(401, { "content-type": "text/plain; charset=utf-8" });
-      return void res.end("Celyn: token requerido. Abre la URL con ?token=...");
+      return void res.end("Celyn: autenticación requerida. Usa una invitación HTTPS, Bearer o el acceso local.");
     }
-    if (!publicAsset && req.method === "GET" && !url.pathname.startsWith("/api/") && validToken(url.searchParams.get("token") ?? "")) {
+    if (!publicAsset && req.method === "GET" && !url.pathname.startsWith("/api/") && (validLocalQueryToken(req, url) || (url.pathname === "/" && !sessionValid(cookieToken(req)) && validToken(String(req.headers.authorization ?? "").replace(/^Bearer /, ""))))) {
       setCookie(res);
       if (req.method === "GET" && !url.pathname.startsWith("/api/")) {
         url.searchParams.delete("token");
@@ -98,11 +111,10 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === "/api/audit") return send(200, { file: AUDIT_FILE, events: await readAudit(Number(url.searchParams.get("n") ?? 200)) });
     if (url.pathname === "/api/plugins") return send(200, { plugins: await listPlugins(), dir: PLUGINS_DIR });
     if (url.pathname.startsWith("/plugins/")) { if (await servePlugin(url.pathname.slice(9), res)) return; return send(404, { error: "not found" }); }
-    if (url.pathname === "/api/lan") {
-      const ips = Object.values(os.networkInterfaces()).flat().filter((n): n is os.NetworkInterfaceInfo => !!n && n.family === "IPv4" && !n.internal).map((n) => n.address);
-      const open = HOST !== "127.0.0.1" && HOST !== "localhost";
-      const q = TOKEN ? `/?token=${encodeURIComponent(TOKEN)}` : "/";
-      return send(200, { reachable: open, host: HOST, auth: !!TOKEN, urls: open ? (HOST === "0.0.0.0" ? ips : [HOST]).map((a) => `http://${a}:${PORT}${q}`) : [] });
+    if (url.pathname === "/api/lan" && (req.method === "GET" || req.method === "POST")) {
+      const open = TLS_ENABLED && !!TLS_HOST && !["127.0.0.1", "localhost", "::1", "[::1]"].includes(HOST);
+      const q = TOKEN && open && req.method === "POST" ? `/?invite=${encodeURIComponent(createInvite())}` : "/";
+      return send(200, { reachable: open, host: HOST, auth: !!TOKEN, urls: open ? [`https://${TLS_HOST}:${PORT}${q}`] : [] });
     }
     if (url.pathname === "/api/share" && req.method === "POST") {
       const b = await body(req);
@@ -423,7 +435,8 @@ const server = http.createServer(async (req, res) => {
   } catch (e) {
     send(500, { error: String(e) });
   }
-});
+};
+const server = tlsOptions ? https.createServer(tlsOptions, handleRequest) : http.createServer(handleRequest);
 
 const wss = new WebSocketServer({
   server,
@@ -431,7 +444,7 @@ const wss = new WebSocketServer({
   verifyClient: (info: { req: http.IncomingMessage }) => {
     const u = new URL(info.req.url ?? "/", "http://x");
     const ip = info.req.socket.remoteAddress ?? "";
-    if (u.searchParams.get("share")) return sameOrigin(info.req) && !!getShare(u.searchParams.get("share")!);
+    if (u.searchParams.get("share")) return hostAllowed(info.req) && sameOrigin(info.req) && !!getShare(u.searchParams.get("share")!);
     if (!hostAllowed(info.req) || !sameOrigin(info.req)) { audit("origin.blocked", { path: "/ws", origin: String(info.req.headers.origin ?? "") }, ip); return false; }
     if (blocked(ip)) return false;
     const ok = authed(info.req, u);
@@ -464,7 +477,8 @@ wss.on("connection", async (ws: WebSocket, req: http.IncomingMessage) => {
   }
   // A cookie-authenticated socket must not outlive the server-side session.
   const session = cookieToken(req);
-  if (TOKEN && sessionValid(session)) {
+  const sessionBound = !!TOKEN && sessionValid(session);
+  if (sessionBound) {
     const timer = setInterval(() => { if (!sessionValid(session)) ws.close(1008, "Sesión caducada"); }, 1000);
     ws.once("close", () => clearInterval(timer));
   }
@@ -483,6 +497,7 @@ wss.on("connection", async (ws: WebSocket, req: http.IncomingMessage) => {
   };
 
   ws.on("message", async (raw) => {
+    if (sessionBound && !touchSession(session)) { ws.close(1008, "Sesión caducada"); return; }
     let msg: any;
     try {
       msg = JSON.parse(raw.toString());

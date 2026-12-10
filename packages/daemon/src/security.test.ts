@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import type http from "node:http";
-import { sameOrigin, hostAllowed, blocked, recordFail, resetFails, AUTH_LIMIT, assertSafeBind, createSession, sessionValid, clearSessions, SESSION_TTL_MS } from "./security.js";
+import { sameOrigin, hostAllowed, blocked, recordFail, resetFails, AUTH_LIMIT, assertSafeBind, createSession, sessionValid, clearSessions, SESSION_TTL_MS, SESSION_IDLE_MS, touchSession, createInvite, consumeInvite, INVITE_TTL_MS } from "./security.js";
 
 const req = (headers: Record<string, string>) => ({ headers }) as unknown as http.IncomingMessage;
 
@@ -11,7 +11,8 @@ describe("seguridad web", () => {
     for (const host of ["0.0.0.0", "::", "192.168.1.2"]) {
       expect(() => assertSafeBind(host, "")).toThrow();
       expect(() => assertSafeBind(host, "corto")).toThrow();
-      expect(() => assertSafeBind(host, "1234567890123456")).not.toThrow();
+      expect(() => assertSafeBind(host, "1234567890123456")).toThrow();
+      expect(() => assertSafeBind(host, "1234567890123456", "cert", "key", "celyn.test")).not.toThrow();
     }
     expect(() => assertSafeBind("127.0.0.1", "")).not.toThrow();
     expect(() => assertSafeBind("::1", "")).not.toThrow();
@@ -20,6 +21,7 @@ describe("seguridad web", () => {
   it("emite sesiones independientes, expira y revoca al reiniciar", () => {
     const first = createSession(1000), second = createSession(1000);
     expect(first).not.toBe(second);
+    for (let t = 1000; t < 1000 + SESSION_TTL_MS; t += SESSION_IDLE_MS / 2) expect(touchSession(first, t)).toBe(true);
     expect(sessionValid(first, 1000 + SESSION_TTL_MS - 1)).toBe(true);
     expect(sessionValid(first, 1000 + SESSION_TTL_MS)).toBe(false);
     expect(sessionValid("inventado", 1001)).toBe(false);
@@ -27,10 +29,26 @@ describe("seguridad web", () => {
     expect(sessionValid(second, 1001)).toBe(false);
   });
 
+  it("vence por inactividad y no recupera una sesión caducada", () => {
+    const id = createSession(1000);
+    expect(touchSession(id, 1000 + SESSION_IDLE_MS - 1)).toBe(true);
+    expect(sessionValid(id, 1000 + SESSION_IDLE_MS)).toBe(true);
+    expect(touchSession(id, 1000 + 2 * SESSION_IDLE_MS)).toBe(false);
+  });
+  it("las invitaciones son opacas, de un solo uso y caducan", () => {
+    const id = createInvite(1000), second = createInvite(1000);
+    expect(id).not.toBe(second);
+    expect(consumeInvite(id, 1001)).toBe(true);
+    expect(consumeInvite(id, 1002)).toBe(false);
+    expect(consumeInvite(second, 1000 + INVITE_TTL_MS)).toBe(false);
+  });
   it("acepta peticiones sin Origin y del mismo sitio; rechaza otros orígenes", () => {
     expect(sameOrigin(req({ host: "localhost:7777" }))).toBe(true);
     expect(sameOrigin(req({ host: "localhost:7777", origin: "http://localhost:7777" }))).toBe(true);
     expect(sameOrigin(req({ host: "localhost:7777", origin: "https://evil.example" }))).toBe(false);
+    expect(sameOrigin(req({ host: "localhost:7777", origin: "https://localhost:7777" }))).toBe(false);
+    expect(sameOrigin(req({ host: "localhost:7777", origin: "http://localhost:7777/path" }))).toBe(false);
+    expect(sameOrigin({ ...req({ host: "localhost:7777", cookie: "kern=x" }), method: "POST" } as http.IncomingMessage)).toBe(false);
     expect(sameOrigin(req({ host: "localhost:7777", origin: "http://localhost:8888" }))).toBe(false);
     expect(sameOrigin(req({ host: "localhost:7777", origin: "null" }))).toBe(false);
   });

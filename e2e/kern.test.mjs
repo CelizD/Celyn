@@ -1,12 +1,14 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { execSync } from "node:child_process";
+import { execSync, execFileSync, spawn } from "node:child_process";
+import https from "node:https";
+import path from "node:path";
 import zlib from "node:zlib";
 import os from "node:os";
 import http from "node:http";
 import { createRequire } from "node:module";
-import { startDaemon, openApp, tempRepo, waitTerm, termText } from "./helpers.mjs";
+import { ROOT, startDaemon, openApp, tempRepo, waitTerm, termText } from "./helpers.mjs";
 
 let d;
 before(async () => { d = await startDaemon({ port: 7810 }); });
@@ -130,6 +132,60 @@ test("HTTP, SQL y layouts como código vía CLI", async () => {
   const r = await j("/api/layout-code", { name: "code", format: "yaml", text: "panels:\n  - { type: notes, title: n }\n  - { type: http, title: h }\n" });
   assert.equal(r.panels, 2);
   assert.equal((await (await fetch(d.url + "/api/layout/code")).json()).panels.length, 2);
+});
+
+test("seguridad: TLS obligatorio, invitación LAN y origen exacto", async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "kern-tls-"));
+  const cert = path.join(home, "cert.pem"), key = path.join(home, "key.pem");
+  const token = "token-regresion-0123456789", port = 7898;
+  const env = { ...process.env, KERN_HOME: home, KERN_HOST: "0.0.0.0", KERN_PORT: String(port), KERN_TOKEN: token, KERN_TLS_HOST: "celyn.test", KERN_TLS_CERT: "", KERN_TLS_KEY: "" };
+  const args = [path.join(ROOT, "node_modules/tsx/dist/cli.mjs"), path.join(ROOT, "packages/daemon/src/index.ts")];
+  let child;
+  try {
+    const denied = spawn(process.execPath, args, { cwd: ROOT, env, stdio: "ignore" });
+    await new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => { denied.kill(); reject(new Error("daemon sin TLS no terminó")); }, 8000);
+      denied.once("exit", code => { clearTimeout(timeout); try { assert.ok(typeof code === "number" && code !== 0); resolve(); } catch (e) { reject(e); } });
+    });
+    execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1", "-subj", "/CN=celyn.test", "-addext", "subjectAltName=DNS:celyn.test", "-keyout", key, "-out", cert], { stdio: "ignore" });
+    child = spawn(process.execPath, args, { cwd: ROOT, env: { ...env, KERN_TLS_CERT: cert, KERN_TLS_KEY: key }, stdio: "ignore" });
+    const request = (pathname, method = "GET", headers = {}) => new Promise((resolve, reject) => {
+      const r = https.request({ host: "127.0.0.1", port, servername: "celyn.test", ca: fs.readFileSync(cert), path: pathname, method, headers: { host: "celyn.test:" + port, ...headers } }, res => {
+        const body = []; res.on("data", c => body.push(c)); res.on("end", () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(body).toString() }));
+      });
+      r.on("error", reject); r.setTimeout(5000, () => r.destroy()); r.end();
+    });
+    const headers = { authorization: "Bearer " + token };
+    let ready = false;
+    for (let i = 0; i < 80; i++) { try { ready = (await request("/api/info", "GET", headers)).status === 200; if (ready) break; } catch {} await new Promise(r => setTimeout(r, 250)); }
+    assert.ok(ready, "daemon HTTPS con certificado validado");
+    assert.equal((await request("/api/info", "GET", { ...headers, host: "evil.test:" + port })).status, 403);
+    assert.equal((await request("/api/lan", "POST", { ...headers, origin: "http://celyn.test:" + port })).status, 403);
+    assert.equal((await request("/api/lan", "POST", { ...headers, origin: "https://evil.test:" + port })).status, 403);
+    assert.equal((await request("/api/lan", "POST")).status, 401);
+    const meta = JSON.parse((await request("/api/lan", "GET", headers)).body);
+    assert.deepEqual(meta.urls, ["https://celyn.test:" + port + "/"]);
+    const issued = JSON.parse((await request("/api/lan", "POST", headers)).body);
+    assert.ok(issued.urls[0].startsWith("https://") && issued.urls[0].includes("invite=") && !issued.urls[0].includes(token));
+    const invite = new URL(issued.urls[0]).search;
+    const first = await request("/" + invite);
+    assert.equal(first.status, 302);
+    assert.equal(first.headers.location, "/");
+    const cookie = first.headers["set-cookie"][0];
+    assert.ok(cookie.includes("Secure") && cookie.includes("HttpOnly") && !cookie.includes(token));
+    assert.equal(first.headers["strict-transport-security"], "max-age=31536000");
+    assert.equal((await request("/api/info", "GET", { cookie: cookie.split(";")[0] })).status, 200);
+    assert.equal((await request("/api/lan", "POST", { cookie: cookie.split(";")[0] })).status, 403);
+    assert.equal((await request("/" + invite)).status, 401);
+    const WebSocket = (await import("ws")).default;
+    const connect = (origin) => new Promise((resolve, reject) => {
+      const ws = new WebSocket("wss://127.0.0.1:" + port + "/ws", { servername: "celyn.test", ca: fs.readFileSync(cert), headers: { host: "celyn.test:" + port, cookie: cookie.split(";")[0], origin } });
+      ws.once("open", () => { ws.close(); resolve(); }); ws.once("error", reject);
+    });
+    await connect("https://celyn.test:" + port);
+    await assert.rejects(() => connect("http://celyn.test:" + port));
+
+  } finally { child?.kill(); fs.rmSync(home, { recursive: true, force: true }); }
 });
 
 test("seguridad: con token todo exige autenticación y los secretos no se devuelven", async () => {

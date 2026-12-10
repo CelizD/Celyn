@@ -2,7 +2,7 @@ import type { PanelContent } from "../panel";
 import { icon, withIcon, dot } from "../icons";
 
 declare global {
-  interface Window { kernDesktop?: { isDesktop: boolean; lan?: { get(): Promise<{ on: boolean }>; set(on: boolean): Promise<{ ok: boolean }> }; onQuickCapture(cb: () => void): void; checkUpdates?(): Promise<{ ok: boolean; message?: string; current?: string; latest?: string; available?: boolean }> } }
+  interface Window { kernDesktop?: { isDesktop: boolean; lan?: { get(): Promise<{ on: boolean }>; set(on: boolean): Promise<{ ok: boolean; message?: string }> }; onQuickCapture(cb: () => void): void; checkUpdates?(): Promise<{ ok: boolean; message?: string; current?: string; latest?: string; available?: boolean }> } }
 }
 
 /** En la app de escritorio usa un <webview> real (con DevTools); en el navegador, un iframe. */
