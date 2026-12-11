@@ -1830,7 +1830,7 @@ test("AT-05: migra URL SQL y secreto legado antes de entregar layout", async () 
   } finally { s.stop(); }
 });
 
-test("AT-06: oversized HTTP, invalid schemas, WS frames and terminal quota leave daemon responsive", async () => {
+test("AT-06: oversized HTTP, invalid schemas, WS frames and terminal quota leave daemon responsive", { timeout: 30000 }, async () => {
   const WS = (await import("ws")).default;
   const s = await startDaemon({ port: 7896, env: { KERN_MAX_BODY_BYTES: "1024", KERN_MAX_WS_BYTES: "1024", KERN_MAX_TERMINALS: "1", KERN_WS_RATE: "3" } });
   const peers = [];

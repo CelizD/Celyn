@@ -21,7 +21,7 @@ export async function startDaemon({ port, token = "", env = {} }) {
     try { if ((await fetch(url + "/api/info", { headers: token ? { authorization: "Bearer " + token } : {} })).ok) break; } catch {}
     await new Promise((r) => setTimeout(r, 250));
   }
-  return { url, home, stop: () => { proc.kill(); fs.rmSync(home, { recursive: true, force: true }); } };
+  return { url, home, stop: () => { proc.kill(); fs.rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); } };
 }
 
 export async function openApp(url) {
