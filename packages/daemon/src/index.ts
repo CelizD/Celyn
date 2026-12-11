@@ -12,6 +12,7 @@ import { reviewDetail, postComment, submitReview, withHeader } from "./reviews.j
 import { startDebug, debugState, debugCommand, stopAllDebug } from "./debugger.js";
 import { runProblems, runTests, findTodos, runAudit, formatFile } from "./diagnostics.js";
 import { WebSocketServer, WebSocket } from "ws";
+import { limits, InputError, RateLimit, readJson, validateHttp, terminalMessage } from "./limits.js";
 import { PtyManager } from "./pty.js";
 import { licenseStatus, activateKey, removeKey } from "./license.js";
 import { makeBackup, listBackups, restoreBackup } from "./backup.js";
@@ -42,12 +43,10 @@ const manager = new PtyManager();
 const agents = new AgentManager(manager);
 await agents.load();
 
-async function body(req: http.IncomingMessage): Promise<any> {
-  const chunks: Buffer[] = [];
-  for await (const c of req) chunks.push(c as Buffer);
-  const t = Buffer.concat(chunks).toString();
-  return t ? JSON.parse(t) : {};
-}
+const bodies = new WeakMap<http.IncomingMessage, unknown>();
+async function body(req: http.IncomingMessage): Promise<any> { return bodies.get(req) ?? {}; }
+const httpRate = new RateLimit(limits.httpRate);
+let activeRequests = 0;
 
 const git = (cwd: string, args: string[]) =>
   new Promise<string>((resolve, reject) =>
@@ -55,12 +54,18 @@ const git = (cwd: string, args: string[]) =>
   );
 
 const clients = new Set<WebSocket>();
-const broadcast = (o: unknown) => clients.forEach((c) => c.readyState === c.OPEN && c.send(JSON.stringify(o)));
+function sendBounded(ws: WebSocket, o: unknown) {
+  if (ws.readyState !== ws.OPEN) return;
+  if (ws.bufferedAmount > 512 * 1024) { ws.terminate(); return; }
+  ws.send(JSON.stringify(o));
+}
+const broadcast = (o: unknown) => clients.forEach(c => sendBounded(c, o));
 
 const resolveFile = (p: string) => path.resolve(p.startsWith("~") ? path.join(os.homedir(), p.slice(1)) : p);
 
 const handleRequest: http.RequestListener = async (req, res) => {
-  const url = new URL(req.url ?? "/", "http://x");
+  let url: URL;
+  try { url = new URL(req.url ?? "/", "http://x"); } catch { res.writeHead(400); res.end(); return; }
   const send = (code: number, data: unknown) => {
     res.writeHead(code, { "content-type": "application/json" });
     res.end(JSON.stringify(data));
@@ -69,6 +74,16 @@ const handleRequest: http.RequestListener = async (req, res) => {
   for (const [k, v] of Object.entries(SECURITY_HEADERS)) res.setHeader(k, v);
   if (url.pathname.startsWith("/s/") || url.pathname.startsWith("/api/") || url.searchParams.has("token") || url.searchParams.has("invite")) res.setHeader("cache-control", "no-store");
   if (isSecureRequest(req)) res.setHeader("strict-transport-security", "max-age=31536000");
+  if ((req.url?.length ?? 0) > 8192) return send(414, { error: "URL demasiado larga" });
+  if (activeRequests >= limits.requests || (url.pathname.startsWith("/api/") && !httpRate.take())) {
+    res.setHeader("connection", "close"); res.setHeader("retry-after", "1"); req.resume();
+    return send(429, { error: "Límite de solicitudes" });
+  }
+  activeRequests++;
+  let released = false;
+  const release = () => { if (!released) { released = true; activeRequests--; } };
+  res.once("finish", release);
+  res.once("close", release);
   if (!hostAllowed(req) || !sameOrigin(req)) {
     audit("origin.blocked", { path: url.pathname.startsWith("/s/") ? "/s/[redacted]" : url.pathname, origin: String(req.headers.origin ?? ""), host: String(req.headers.host ?? "") }, ip);
     res.writeHead(403, { "content-type": "text/plain; charset=utf-8" });
@@ -117,6 +132,11 @@ const handleRequest: http.RequestListener = async (req, res) => {
         res.writeHead(302, { location: url.pathname + (url.search || ""), "set-cookie": res.getHeader("set-cookie") as string });
         return void res.end();
       }
+    }
+    if (url.pathname.startsWith("/api/") && ["POST", "PUT", "PATCH", "DELETE"].includes(req.method ?? "")) {
+      const value = await readJson(req);
+      validateHttp(url.pathname, value);
+      bodies.set(req, value);
     }
     if (url.pathname.startsWith("/api/") && req.method !== "GET" && req.method !== "OPTIONS") audit("api." + req.method, { path: url.pathname, client: req.headers["x-kern-client"] }, ip);
     if (url.pathname === "/api/audit") return send(200, { file: AUDIT_FILE, events: await readAudit(Number(url.searchParams.get("n") ?? 200)) });
@@ -455,16 +475,26 @@ const handleRequest: http.RequestListener = async (req, res) => {
     if (!url.pathname.startsWith("/api/") && req.method === "GET" && (await serveStatic(url.pathname, res))) return;
     send(404, { error: "not found" });
   } catch (e) {
-    send(500, { error: String(e) });
+    if (res.destroyed || res.headersSent) return;
+    if (e instanceof InputError) { if (e.status === 413 || e.status === 408) res.setHeader("connection", "close"); return send(e.status, { error: e.message }); }
+    send(500, { error: "Error interno" });
   }
 };
 const server = tlsOptions ? https.createServer(tlsOptions, handleRequest) : http.createServer(handleRequest);
 
+server.headersTimeout = 10000;
+server.requestTimeout = 30000;
+server.keepAliveTimeout = 5000;
+server.maxConnections = 256;
 const wss = new WebSocketServer({
+  maxPayload: limits.frame,
+  perMessageDeflate: false,
   server,
   path: "/ws",
   verifyClient: (info: { req: http.IncomingMessage }) => {
-    const u = new URL(info.req.url ?? "/", "http://x");
+    if (wss.clients.size >= limits.sockets || !httpRate.take() || (info.req.url?.length ?? 0) > 8192) return false;
+    let u: URL;
+    try { u = new URL(info.req.url ?? "/", "http://x"); } catch { return false; }
     const ip = info.req.socket.remoteAddress ?? "";
     if (u.searchParams.has("share")) return !!TOKEN && !blocked(ip) && hostAllowed(info.req) && sameOrigin(info.req) && u.searchParams.getAll("share").length === 1 && !u.searchParams.has("token") && !!getShare(u.searchParams.get("share")!);
     if (!hostAllowed(info.req) || !sameOrigin(info.req)) { audit("origin.blocked", { path: "/ws", origin: String(info.req.headers.origin ?? "") }, ip); return false; }
@@ -476,7 +506,9 @@ const wss = new WebSocketServer({
 });
 const presence = () => broadcast({ type: "command", action: "presence", count: clients.size });
 
-wss.on("connection", async (ws: WebSocket, req: http.IncomingMessage) => {
+wss.on("connection", (ws: WebSocket, req: http.IncomingMessage) => {
+  const rate = new RateLimit(limits.wsRate);
+  ws.on("error", () => { /* ws handles protocol errors and closes the connection */ });
   const shareTok = new URL(req.url ?? "/", "http://x").searchParams.get("share");
   if (shareTok) {
     // The guest is never registered in the owner client set.
@@ -503,7 +535,7 @@ wss.on("connection", async (ws: WebSocket, req: http.IncomingMessage) => {
     ws.once("close", cleanup);
     ws.once("error", cleanup);
     // Any guest message is ignored; no owner dispatch, even with a valid owner cookie.
-    ws.on("message", () => {});
+    ws.on("message", () => { if (!rate.take()) ws.close(1008, "Límite de mensajes"); });
     sess.listeners.add(l);
     audit("share.connect", { id: sh.id, shareId: sh.shareId }, req.socket.remoteAddress ?? "");
     out({ type: "ready", id: sh.id, replay: sh.redact ? redactText(sess.buffer) : sess.buffer, cols: sess.proc.cols, rows: sess.proc.rows, redacted: sh.redact });
@@ -520,29 +552,34 @@ wss.on("connection", async (ws: WebSocket, req: http.IncomingMessage) => {
   presence();
   audit("ws.connect", {}, req.socket.remoteAddress ?? "");
   const attached = new Map<string, () => void>();
-  const sendJson = (o: unknown) => ws.readyState === ws.OPEN && ws.send(JSON.stringify(o));
+  const sendJson = (o: unknown) => sendBounded(ws, o);
 
   const attach = (id: string) => {
     const s = manager.get(id);
     if (!s || attached.has(id)) return;
-    const l = (ev: any) => sendJson({ ...ev, id });
+    const l = (ev: any) => { sendJson({ ...ev, id }); if (ev.type === "exit") { attached.get(id)?.(); attached.delete(id); } };
     s.listeners.add(l);
     attached.set(id, () => s.listeners.delete(l));
   };
 
-  ws.on("message", async (raw) => {
-    if (sessionBound && !touchSession(session)) { ws.close(1008, "Sesión caducada"); return; }
-    let msg: any;
-    try {
-      msg = JSON.parse(raw.toString());
-    } catch {
-      return;
-    }
+  let pending = 0, pendingBytes = 0;
+  let queue = Promise.resolve();
+  ws.on("message", (raw, binary) => {
+    if (ws.readyState !== ws.OPEN) return;
+    const bytes = Buffer.byteLength(raw.toString());
+    if (binary || !rate.take() || pending >= 32 || pendingBytes + bytes > 512 * 1024) { ws.close(binary ? 1003 : 1008, "Mensaje rechazado"); return; }
+    let msg;
+    try { msg = terminalMessage(raw.toString()); } catch { ws.close(1008, "Mensaje inválido"); return; }
+    pending++; pendingBytes += bytes;
+    queue = queue.then(async () => {
+      if (ws.readyState !== ws.OPEN) return;
+      if (sessionBound && !touchSession(session)) { ws.close(1008, "Sesión caducada"); return; }
     switch (msg.type) {
       case "create": {
         audit("pty.create", { id: msg.id }, req.socket.remoteAddress ?? "");
         const existed = manager.get(msg.id);
         const extraEnv = !existed && typeof msg.envFile === "string" && msg.envFile ? await readEnvFile(msg.cwd, msg.envFile) : {}; // sin envFile no hay await: el orden de mensajes no cambia
+        if (ws.readyState !== ws.OPEN) return;
         manager.create(msg.id, msg.cols, msg.rows, msg.cwd, undefined, undefined, extraEnv);
         const s = manager.get(msg.id)!;
         sendJson({ type: "ready", id: msg.id, replay: existed ? s.buffer : "", existed: !!existed });
@@ -563,6 +600,7 @@ wss.on("connection", async (ws: WebSocket, req: http.IncomingMessage) => {
         manager.kill(msg.id);
         break;
     }
+    }).catch(() => { ws.close(1008, "Operación rechazada"); }).finally(() => { pending--; pendingBytes -= bytes; });
   });
   ws.on("close", () => { clients.delete(ws); presence(); attached.forEach((d) => d()); });
 });
