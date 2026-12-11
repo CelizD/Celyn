@@ -5,6 +5,7 @@ import type { TLSSocket } from "node:tls";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { KERN_HOME } from "./layouts.js";
+import { auditLog } from "./audit.js";
 
 export const TOKEN = process.env.KERN_TOKEN ?? "";
 export const HOST = process.env.KERN_HOST ?? "127.0.0.1";
@@ -150,19 +151,9 @@ export const setCookie = (res: http.ServerResponse) =>
 // ---------- audit log ----------
 const AUDIT = path.join(KERN_HOME, "audit.log");
 export const AUDIT_FILE = AUDIT;
-export async function audit(event: string, data: Record<string, unknown> = {}, ip = "") {
-  try {
-    await fs.mkdir(KERN_HOME, { recursive: true });
-    await fs.appendFile(AUDIT, JSON.stringify({ t: new Date().toISOString(), event, ip, ...data }) + "\n");
-  } catch {}
-}
-export async function readAudit(n = 200) {
-  try {
-    return (await fs.readFile(AUDIT, "utf8")).split("\n").filter(Boolean).slice(-n).map((l) => JSON.parse(l));
-  } catch {
-    return [];
-  }
-}
+export const audit = (event: string, data: Record<string, unknown> = {}, ip = "") => auditLog.write(event, data, ip);
+export const readAudit = async (n = 200) => (await auditLog.read(n)).events;
+export const auditDetails = (n = 200) => auditLog.read(n);
 
 // ---------- static app (headless mode) ----------
 const here = path.dirname(fileURLToPath(import.meta.url));

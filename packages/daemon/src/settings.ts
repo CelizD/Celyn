@@ -1,3 +1,4 @@
+import { atomicPrivateWrite } from "./atomic.js";
 import fs from "node:fs/promises";
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -19,6 +20,6 @@ export async function updateSettings(patch: Partial<Settings>): Promise<Settings
     historyDays: Math.min(Math.max(Math.round(Number(patch.historyDays ?? cur.historyDays)) || 0, 0), 3650),
   };
   await fs.mkdir(KERN_HOME, { recursive: true });
-  await fs.writeFile(FILE, JSON.stringify(next, null, 2));
+  await atomicPrivateWrite(FILE, JSON.stringify(next, null, 2));
   return next;
 }

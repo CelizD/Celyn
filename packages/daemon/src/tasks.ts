@@ -1,3 +1,4 @@
+import { atomicPrivateWrite } from "./atomic.js";
 // Tareas y notas por proyecto: viven en ~/.kern/tasks.json, una lista por carpeta de proyecto.
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -21,14 +22,14 @@ export function cleanTasks(raw: unknown): Task[] {
   return out;
 }
 
-const readAll = async (): Promise<Record<string, Task[]>> => JSON.parse(await fs.readFile(FILE(), "utf8").catch(() => "{}"));
+const readAll = async (): Promise<Record<string, Task[]>> => JSON.parse(await fs.readFile(FILE(), "utf8").catch(e => { if (e.code === "ENOENT") return "{}"; throw e; }));
 export async function loadTasks(dir: string): Promise<Task[]> { return cleanTasks((await readAll())[dir]); }
 export async function saveTasks(dir: string, tasks: unknown): Promise<Task[]> {
   const all = await readAll();
   const t = cleanTasks(tasks);
   if (t.length) all[dir] = t; else delete all[dir];
   await fs.mkdir(KERN_HOME, { recursive: true });
-  await fs.writeFile(FILE(), JSON.stringify(all, null, 2));
+  await atomicPrivateWrite(FILE(), JSON.stringify(all, null, 2));
   return t;
 }
 
