@@ -12,7 +12,7 @@ export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "
 export async function startDaemon({ port, token = "", env = {} }) {
   if (!fs.existsSync(path.join(ROOT, "packages/app/dist/index.html"))) throw new Error("Falta compilar la interfaz: npm run build");
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "kern-e2e-"));
-  const proc = spawn(process.execPath, [path.join(ROOT, "node_modules/tsx/dist/cli.mjs"), path.join(ROOT, "packages/daemon/src/index.ts")], {
+  const proc = spawn(process.execPath, ["--import", "tsx", path.join(ROOT, "packages/daemon/src/index.ts")], {
     cwd: ROOT, stdio: "ignore",
     env: { ...process.env, KERN_HOME: home, KERN_PORT: String(port), KERN_HOST: "127.0.0.1", KERN_TOKEN: token, KERN_VAULT_KEY: crypto.randomBytes(32).toString("base64"), ...env },
   });
@@ -21,7 +21,14 @@ export async function startDaemon({ port, token = "", env = {} }) {
     try { if ((await fetch(url + "/api/info", { headers: token ? { authorization: "Bearer " + token } : {} })).ok) break; } catch {}
     await new Promise((r) => setTimeout(r, 250));
   }
-  return { url, home, stop: () => { proc.kill(); fs.rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); } };
+  let stopping;
+  return { url, home, stop: () => stopping ??= (async () => {
+    if (proc.exitCode === null && proc.signalCode === null) {
+      const exited = new Promise(resolve => proc.once("exit", resolve));
+      proc.kill(); await exited;
+    }
+    await fs.promises.rm(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  })() };
 }
 
 export async function openApp(url) {

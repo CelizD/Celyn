@@ -1,3 +1,4 @@
+import { recoverRestore } from "./restoreJournal.js";
 import { atomicPrivateWrite } from "./atomic.js";
 import { collectImports } from "./imports.js";
 import crypto from "node:crypto";
@@ -42,12 +43,14 @@ delete process.env.KERN_TOKEN; // do not propagate owner credentials to child te
 const PORT = Number(process.env.KERN_PORT ?? 7777);
 const manager = new PtyManager();
 const agents = new AgentManager(manager);
+if (await recoverRestore(KERN_HOME)) await audit("backup.recovered");
 await agents.load();
 
 const bodies = new WeakMap<http.IncomingMessage, unknown>();
 async function body(req: http.IncomingMessage): Promise<any> { return bodies.get(req) ?? {}; }
 const httpRate = new RateLimit(limits.httpRate);
 let activeRequests = 0;
+let restoring = false;
 
 const git = (cwd: string, args: string[]) =>
   new Promise<string>((resolve, reject) =>
@@ -80,6 +83,7 @@ const handleRequest: http.RequestListener = async (req, res) => {
     res.setHeader("connection", "close"); res.setHeader("retry-after", "1"); req.resume();
     return send(429, { error: "Límite de solicitudes" });
   }
+  if (restoring) { req.resume(); return send(409, { error: "Restauración en curso" }); }
   activeRequests++;
   try {
   if (!hostAllowed(req) || !sameOrigin(req)) {
@@ -329,8 +333,11 @@ const handleRequest: http.RequestListener = async (req, res) => {
       } catch (e) { return send(400, { error: String((e as Error).message) }); }
     }
     if (url.pathname === "/api/backups/restore" && req.method === "POST") {
-      try { const b = await body(req); const r = await restoreBackup(String(b.name ?? "")); audit("backup.restore", { name: b.name }, ip); return send(200, r); }
-      catch (e) { return send(400, { error: String((e as Error).message) }); }
+      if (activeRequests !== 1) return send(409, { error: "Hay otras solicitudes activas; reintenta la restauración" });
+      restoring = true;
+      try { const b = await body(req); const r = await restoreBackup(String(b.name ?? "")); chains = JSON.parse(await fs.readFile(CHAINS, "utf8").catch(e => { if (e.code === "ENOENT") return "[]"; throw e; })); audit("backup.restore", { name: b.name }, ip); return send(200, r); }
+      catch (e) { audit("backup.restore.failed", {}, ip); return send(400, { error: String((e as Error).message) }); }
+      finally { restoring = await fs.stat(path.join(KERN_HOME, ".restore-pending.json")).then(() => true, () => false); }
     }
     if (url.pathname === "/api/tasks") {
       const dir = resolveFile(url.searchParams.get("dir") ?? "~");
@@ -650,7 +657,7 @@ setInterval(async () => {
 
 purgeHistory(getSettings().historyDays).catch(() => {});
 // copia automática de layouts y ajustes: poco después de arrancar y luego cada 6 horas (solo si algo cambió)
-if (!process.env.KERN_NO_BACKUP) { setTimeout(() => makeBackup().catch(() => {}), 8000).unref(); setInterval(() => makeBackup().catch(() => {}), 6 * 3600_000).unref(); }
+if (!process.env.KERN_NO_BACKUP) { setTimeout(() => makeBackup().catch(() => { audit("backup.auto.failed"); }), 8000).unref(); setInterval(() => makeBackup().catch(() => { audit("backup.auto.failed"); }), 6 * 3600_000).unref(); }
 setInterval(() => purgeHistory(getSettings().historyDays).catch(() => {}), 6 * 3600_000);
 
 server.listen(PORT, HOST, () => {

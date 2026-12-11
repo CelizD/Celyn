@@ -3,6 +3,7 @@
 import fs from "node:fs/promises";
 import crypto from "node:crypto";
 import path from "node:path";
+import { restoreTransaction } from "./restoreJournal.js";
 import { atomicPrivateWrite } from "./atomic.js";
 import { KERN_HOME, loadLayout, protectSqlLayout } from "./layouts.js";
 
@@ -101,20 +102,7 @@ async function restoreInternal(name: string): Promise<{ restored: number; saved:
   const files = await collectFrom(src, true);
   if (!files.size) throw new Error("La copia está vacía o no existe");
   for (const [rel, buf] of files) if (rel.startsWith("layouts/")) { const result = await protectSqlLayout(JSON.parse(buf.toString())); files.set(rel, Buffer.from(JSON.stringify(result.data, null, 2))); }
-  const originals = new Map<string, Buffer | null>();
-  for (const rel of files.keys()) originals.set(rel, await readBounded(path.join(KERN_HOME, rel)).catch(e => { if (e.code === "ENOENT") return null; throw e; }));
   const saved = (await makeBackupInternal({ force: true, label: "previa" })).name;
-  const applied: string[] = [];
-  try {
-    for (const [rel, buf] of files) { await atomicPrivateWrite(path.join(KERN_HOME, rel), buf); applied.push(rel); }
-  } catch (e) {
-    const failures: string[] = [];
-    for (const rel of applied.reverse()) try {
-      const old = originals.get(rel);
-      if (old == null) await fs.rm(path.join(KERN_HOME, rel), { force: true }); else await atomicPrivateWrite(path.join(KERN_HOME, rel), old);
-    } catch { failures.push(rel); }
-    if (failures.length) throw new Error("Restauración incompleta; revisar copia previa " + (saved ?? "no disponible"));
-    throw e;
-  }
+  await restoreTransaction(KERN_HOME, files);
   return { restored: files.size, saved };
 }
