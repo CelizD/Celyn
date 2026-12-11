@@ -2,7 +2,7 @@
 
 **CELYN · documentación técnica v1.0 | 09-12-2026 (Tijuana)**
 
-**Estado:** propuesta para revisión y aprobación; no acredita implementación nueva. Base: [v0.1.1](https://github.com/CelizD/Celyn/tree/v0.1.1), commit `72964751b96d12e116e1a40e5975bafc00c4f57faf2f7dbf84076e11010dc9a3`.
+**Estado:** ADR-001 a ADR-018 aprobadas (ver Aprobación); no acredita implementación nueva. Base: [v0.1.1](https://github.com/CelizD/Celyn/tree/v0.1.1), commit `72964751b96d12e116e1a40e5975bafc00c4f57faf2f7dbf84076e11010dc9a3`.
 
 **Aprobación:** ADR-001 a ADR-018 aprobadas expresamente por CelizD el 9 de diciembre de 2026 (Tijuana). Aprobación de diseño; no acredita implementación ni cierre de F06.
 | ADR | Decisión propuesta | Alternativa/riesgo |

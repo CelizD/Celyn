@@ -7,7 +7,7 @@
 ## Objetivo
 Establecer la línea base funcional, arquitectura, riesgos y contratos de desarrollo antes de iniciar F06. Celyn (antes Kern) es un espacio de trabajo local de desarrollo, no un SaaS multiusuario.
 ## Orden de lectura
-01 auditoría; 02 especificación maestra; 03 arquitectura y persistencia; 04 seguridad; 05 contratos API; 06 pruebas; 07 entrega; 08 licencias; 09 hoja de ruta; 10 decisiones; 11 contribución; 12 seguridad pública; 13 changelog; 14 agentes; 15 acta candidata.
+01 auditoría; 02 especificación maestra; 03 arquitectura y persistencia; 04 seguridad; 05 contratos API; 06 pruebas; 07 entrega; 08 licencias; 09 hoja de ruta; 10 decisiones; CONTRIBUTING.md (contribución); SECURITY.md (seguridad pública); CHANGELOG.md (historial); AGENTS.md (agentes); 15 acta de línea base. Integridad: `SHA256SUMS.txt`.
 ## Control
 La versión 1.0 de los documentos no cambia la versión de software. Los requisitos MUST son obligatorios para una fase aprobada; SHOULD son recomendados. La evidencia observada se distingue de criterios futuros. Las decisiones pendientes requieren registro en 10. No almacenar credenciales, datos de usuarios ni certificados en este paquete.
 ## Fuentes
