@@ -15,10 +15,23 @@ export async function httpRequest(o: { method?: string; url: string; headers?: R
   const t0 = Date.now();
   const method = (o.method ?? "GET").toUpperCase();
   const res = await fetch(o.url, { method, headers: o.headers, body: method === "GET" || method === "HEAD" ? undefined : o.body, signal: AbortSignal.timeout(20000) });
-  const text = await res.text();
+  const reader = res.body?.getReader();
+  const decoder = new TextDecoder();
+  let text = "", bytes = 0, truncated = false;
+  if (reader) try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      const remaining = 1_000_000 - bytes;
+      text += decoder.decode(value.subarray(0, remaining), { stream: true });
+      bytes += Math.min(value.length, remaining);
+      if (value.length > remaining) { truncated = true; await reader.cancel(); break; }
+    }
+    text += decoder.decode();
+  } finally { reader.releaseLock(); }
   const headers: Record<string, string> = {};
   res.headers.forEach((v, k) => (headers[k] = v));
-  return { status: res.status, statusText: res.statusText, ms: Date.now() - t0, headers, body: text.slice(0, 1_000_000), truncated: text.length > 1_000_000 };
+  return { status: res.status, statusText: res.statusText, ms: Date.now() - t0, headers, body: text.slice(0, 1_000_000), truncated };
 }
 
 // ---------- Docker ----------

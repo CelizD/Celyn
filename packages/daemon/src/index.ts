@@ -12,7 +12,7 @@ import { reviewDetail, postComment, submitReview, withHeader } from "./reviews.j
 import { startDebug, debugState, debugCommand, stopAllDebug } from "./debugger.js";
 import { runProblems, runTests, findTodos, runAudit, formatFile } from "./diagnostics.js";
 import { WebSocketServer, WebSocket } from "ws";
-import { limits, InputError, RateLimit, readJson, validateHttp, terminalMessage } from "./limits.js";
+import { limits, InputError, RateLimit, readJson, validateHttp, validateStructure, parseJson, terminalMessage } from "./limits.js";
 import { PtyManager } from "./pty.js";
 import { licenseStatus, activateKey, removeKey } from "./license.js";
 import { makeBackup, listBackups, restoreBackup } from "./backup.js";
@@ -80,10 +80,7 @@ const handleRequest: http.RequestListener = async (req, res) => {
     return send(429, { error: "Límite de solicitudes" });
   }
   activeRequests++;
-  let released = false;
-  const release = () => { if (!released) { released = true; activeRequests--; } };
-  res.once("finish", release);
-  res.once("close", release);
+  try {
   if (!hostAllowed(req) || !sameOrigin(req)) {
     audit("origin.blocked", { path: url.pathname.startsWith("/s/") ? "/s/[redacted]" : url.pathname, origin: String(req.headers.origin ?? ""), host: String(req.headers.host ?? "") }, ip);
     res.writeHead(403, { "content-type": "text/plain; charset=utf-8" });
@@ -401,7 +398,7 @@ const handleRequest: http.RequestListener = async (req, res) => {
     if (url.pathname === "/api/layout-code" && req.method === "POST") {
       const b = await body(req);
       try {
-        const spec = b.format === "json" ? JSON.parse(b.text) : YAML.parse(b.text);
+        const spec = (b.format === "json" ? parseJson(b.text) : validateStructure(YAML.parse(b.text, { maxAliasCount: 0 }))) as any;
         const panels = (spec.panels ?? []).map((p: any, i: number) => ({
           id: p.id ?? `p${i}-${Math.random().toString(36).slice(2, 6)}`, type: p.type, title: p.title ?? p.type,
           x: p.x ?? i * 40, y: p.y ?? i * 40, w: p.w ?? 560, h: p.h ?? 380, props: p.props ?? {},
@@ -479,6 +476,7 @@ const handleRequest: http.RequestListener = async (req, res) => {
     if (e instanceof InputError) { if (e.status === 413 || e.status === 408) res.setHeader("connection", "close"); return send(e.status, { error: e.message }); }
     send(500, { error: "Error interno" });
   }
+  } finally { activeRequests--; }
 };
 const server = tlsOptions ? https.createServer(tlsOptions, handleRequest) : http.createServer(handleRequest);
 

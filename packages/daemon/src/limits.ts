@@ -31,6 +31,9 @@ export class RateLimit {
 export function parseJson(text: string): unknown {
   let value: unknown;
   try { value = JSON.parse(text); } catch { throw new InputError(400); }
+  return validateStructure(value);
+}
+export function validateStructure(value: unknown): unknown {
   const pending: [unknown, number][] = [[value, 0]];
   let nodes = 0;
   while (pending.length) {
@@ -93,17 +96,46 @@ export function terminalMessage(text: string): TerminalMessage {
   }
   throw new InputError(400);
 }
+const bool = (v: unknown) => typeof v === "boolean";
+const num = (v: unknown) => typeof v === "number" && Number.isFinite(v);
+const short = (v: unknown) => str(v, 4096);
+const long = (v: unknown) => str(v, 256 * 1024);
+const strings = (v: unknown) => Array.isArray(v) && v.length <= 500 && v.every(short);
+const enumOf = (...values: string[]) => (v: unknown) => typeof v === "string" && values.includes(v);
+const objectList = (v: unknown) => Array.isArray(v) && v.length <= 500 && v.every(record);
 export function validateHttp(path: string, data: unknown) {
-  if (path === "/api/hooks" && Array.isArray(data)) return;
+  if (path === "/api/hooks" && Array.isArray(data)) {
+    if (!objectList(data) || data.some(h => !short(h.event) || ["run", "note", "notify"].some(k => k in h && !long(h[k])))) throw new InputError(400);
+    return;
+  }
   if (!record(data)) throw new InputError(400);
   const fields: Record<string, Record<string, (v: unknown) => boolean>> = {
     "/api/secrets": { key: v => str(v, 128), value: v => str(v, 128 * 1024) },
     "/api/sql": { db: v => str(v, 8192), query: v => str(v, 256 * 1024) },
-    "/api/http": { url: v => str(v, 8192), method: v => str(v, 16) },
+    "/api/http": { url: v => str(v, 8192), method: v => str(v, 16), headers: v => record(v) && Object.values(v).every(short), body: long },
+    "/api/agents": { id, repo: short, name: short, role: short, command: long, prompt: long },
+    "/api/agents/chain": { links: v => Array.isArray(v) && v.length <= 500 && v.every(l => Array.isArray(l) && l.length === 2 && l.every(id)) },
+    "/api/settings": { historyRecord: bool, historyRedact: bool, historyDays: v => num(v) && Number(v) >= 0 && Number(v) <= 3650 },
+    "/api/tasks": { tasks: objectList },
+    "/api/time": { dir: short, secs: v => num(v) && Number(v) >= 0 },
+    "/api/search": { cwd: short, q: short, regex: bool, caseSensitive: bool, include: short, max: num },
+    "/api/replace": { cwd: short, q: short, replace: long, regex: bool, caseSensitive: bool, files: strings },
+    "/api/debug/start": { id, cwd: short, script: short, args: strings, breakpoints: objectList },
+    "/api/debug/cmd": { id, action: short, file: short, lines: v => Array.isArray(v) && v.length <= 500 && v.every(num), expr: long, frame: num },
+    "/api/tests": { cwd: short, coverage: bool, only: strings },
+    "/api/problems": { cwd: short }, "/api/audit-deps": { cwd: short },
+    "/api/format": { path: short }, "/api/notify": { text: long },
+    "/api/license": { key: short }, "/api/backups/restore": { name: short },
+    "/api/history/clear": { id },
+    "/api/oauth/start": { provider: enumOf("github", "gitlab") }, "/api/oauth/poll": { id: short },
+    "/api/docker/action": { id, action: enumOf("start", "stop", "restart") },
+    "/api/layout-code": { name: short, format: enumOf("json", "yaml"), text: long, apply: bool },
+    "/api/review/comment": { provider: short, repo: short, number: num, body: long, path: short, line: num, sha: short, baseSha: short, startSha: short },
+    "/api/review/submit": { provider: short, repo: short, number: num, body: long, event: short },
     "/api/file": { content: v => str(v, limits.body) },
     "/api/run": { command: v => str(v, 32768), cwd: v => str(v, 4096), timeout: v => typeof v === "number" && Number.isFinite(v) && v > 0 && v <= 600000 },
     "/api/share": { id, minutes: v => typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= 1440 },
   };
-  const schema = fields[path];
+  const schema = fields[path] ?? (path.startsWith("/api/git/") ? { cwd: short, paths: strings, path: short, patch: long, mode: short, branch: short, name: short, message: long, amend: bool, untracked: bool, action: short, arg: short, side: short } : undefined);
   if (schema) for (const [key, test] of Object.entries(schema)) if (key in data && !test(data[key])) throw new InputError(400);
 }

@@ -25,3 +25,8 @@ JSON inválido, primitivos, claves de contaminación de prototipos y estructuras
 AT-06: limits.test.ts y kern.test.mjs ejercitan JSON excesivo/deformado, chunked, tipos, profundidad, frames grandes, frecuencia, cuota PTY y disponibilidad posterior. Resultados efectivos sujetos a CI; no se afirma cierre antes de observarlo.
 
 Riesgos residuales: no constituye aislamiento OS/cgroups, garantía de memoria total, ni todos los esquemas semánticos de rutas históricas; los procesos lanzados por el propietario y respuestas externas requieren límites propios. La tasa global puede afectar usuarios legítimos bajo carga; ajustar dentro de los techos. Pruebas prolongadas de carga, concurrencia HTTP y medición de RSS pendientes.
+
+## Evidencia y refuerzo (10-12-2026)
+CI #84 (push) pasó en Linux, Windows y macOS. CI #85 (PR) pasó Linux y Windows; macOS falló por timeout de la prueba existente del depurador TypeScript y se solicitó reejecución. En Linux CI #85: 85 unitarias aprobadas, 3 omitidas; 71 E2E aprobadas, una omitida (incluye AT-06 aprobado); 4 escritorio aprobadas. Los registros npm informaron 6 vulnerabilidades raíz y 24 de escritorio; no se acredita ausencia de vulnerabilidades.
+
+Refuerzo candidato: validación tipada de rutas históricas, rechazo de alias YAML y estructuras excesivas, límite de respuesta externa HTTP durante streaming, cuota activa conservada hasta finalizar el handler incluso si el cliente desconecta, prueba de saturación simultánea y 100 entradas inválidas consecutivas. Evidencia de auditoría npm diferenciada total/producción para raíz y escritorio. No se declara aptitud de producción mientras no se clasifiquen y resuelvan los hallazgos aplicables. Medición RSS prolongada y aislamiento de procesos externos siguen pendientes.

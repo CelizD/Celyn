@@ -1871,3 +1871,28 @@ test("AT-06: oversized HTTP, invalid schemas, WS frames and terminal quota leave
     cleanup.send(JSON.stringify({ type: "kill", id: "quota-one" }));
   } finally { for (const ws of peers) ws.terminate(); s.stop(); }
 });
+
+test("AT-06: HTTP concurrency, repeated rejections and recovery", { timeout: 30000 }, async () => {
+  const s = await startDaemon({ port: 7897, env: { KERN_MAX_HTTP_ACTIVE: "1", KERN_HTTP_RATE: "300", KERN_MAX_BODY_BYTES: "1024" } });
+  let held;
+  try {
+    const completion = new Promise((resolve, reject) => {
+      held = http.request(s.url + "/api/command", { method: "POST", headers: { "content-type": "application/json" } }, res => { res.resume(); resolve(res.statusCode); });
+      held.on("error", reject); held.write("{");
+    });
+    let saturated = false;
+    for (let i = 0; i < 30; i++) {
+      if ((await fetch(s.url + "/api/info")).status === 429) { saturated = true; break; }
+      await new Promise(r => setTimeout(r, 50));
+    }
+    assert.equal(saturated, true);
+    held.end("}");
+    assert.equal(await completion, 200);
+    for (let i = 0; i < 100; i++) {
+      const res = await fetch(s.url + "/api/settings", { method: "PUT", body: '{"historyRecord":"false"}' });
+      assert.equal(res.status, 400); await res.text();
+    }
+    assert.equal((await fetch(s.url + "/api/info")).status, 200);
+    assert.equal((await fetch(s.url + "/api/settings")).status, 200);
+  } finally { held?.destroy(); s.stop(); }
+});

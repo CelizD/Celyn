@@ -28,3 +28,14 @@ describe("F06.06 bounded schemas", () => {
     expect(rate.take(now + 500)).toBe(false);
   });
 });
+
+it("rejects invalid legacy route fields before dispatch", () => {
+  for (const [route, data] of [
+    ["/api/settings", { historyRecord: "false" }],
+    ["/api/agents", { id: "../escape", repo: "/tmp" }],
+    ["/api/git/stage", { paths: [42] }],
+    ["/api/tasks", { tasks: null }],
+    ["/api/hooks", [{ event: 4 }]],
+    ["/api/http", { headers: { authorization: [] } }],
+  ] as const) expect(() => validateHttp(route, data)).toThrow();
+});
