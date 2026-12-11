@@ -16,7 +16,7 @@ export function createSql(props: Record<string, any>, onChange: () => void): Pan
   const st = el.querySelector<HTMLElement>(".st")!, res = el.querySelector<HTMLElement>(".res")!;
   db.value = props.db ?? "~/kern.db"; q.value = props.query ?? "";
   let text = "";
-  const save = () => { props.db = db.value; props.query = q.value; onChange(); };
+  const save = () => { props.db = /^(postgres(ql)?|mysql|mariadb):\/\//i.test(db.value.trim()) ? "" : db.value; props.query = q.value; onChange(); };
   db.addEventListener("input", save); q.addEventListener("input", save);
 
   const names = el.querySelector<HTMLDataListElement>("#dbnames")!;
@@ -35,7 +35,7 @@ export function createSql(props: Record<string, any>, onChange: () => void): Pan
   };
   forgetBtn.onclick = async () => {
     if (!await askConfirm(`¿Olvidar la conexión ${db.value}?`)) return;
-    await putSecret("db:" + db.value.slice(1), ""); db.value = ""; save(); sync(); loadNames();
+    const r = await putSecret("db:" + db.value.slice(1), ""); if (!r.ok) { st.textContent = "Vault bloqueado; no se eliminó la conexión"; return; } db.value = ""; save(); sync(); loadNames();
   };
   db.addEventListener("input", sync);
   sync(); loadNames();

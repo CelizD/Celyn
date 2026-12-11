@@ -181,18 +181,22 @@ async function applyLayout(l: Layout) {
 }
 
 async function switchLayout(name: string) {
+  let l: Layout | null;
+  try { l = await loadLayout(name); } catch { toast("Layout protegido: desbloquea el vault antes de abrirlo"); return; }
   currentLayout = name;
   localStorage.setItem("kern.layout", name);
-  const l = await loadLayout(name);
   if (l) await applyLayout(l);
   else await applyLayout({ panels: [], view: { x: 0, y: 0, zoom: 1 } });
 }
 
 async function setSecret(key: string, label: string) {
-  const configured: string[] = (await (await fetch("/api/secrets")).json()).configured;
+  const status = await (await fetch("/api/secrets")).json();
+  if (status.locked) { toast("Vault bloqueado; desbloquea la clave original"); return; }
+  const configured: string[] = status.configured;
   const v = await askText(`${label}\n(se guarda solo en el daemon; ${configured.includes(key) ? "YA configurado — deja vacío para borrar" : "aún no configurado"})`, "");
   if (v === null) return;
-  await fetch("/api/secrets", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ key, value: v.trim() }) });
+  const result = await fetch("/api/secrets", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ key, value: v.trim() }) });
+  if (!result.ok) { toast((await result.json()).error ?? "No se guardó"); return; }
   toast(v.trim() ? "Guardado" : "Borrado");
 }
 
