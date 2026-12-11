@@ -75,5 +75,15 @@ export function parseDotenv(text: string): Record<string, string> {
 /** Variables de un .env del proyecto (ruta relativa a la carpeta de la terminal o absoluta); si no existe, no hay variables */
 export async function readEnvFile(cwd: string | undefined, file: string): Promise<Record<string, string>> {
   const f = path.isAbsolute(expand(file)) && (file.startsWith("/") || file.startsWith("~") || /^[a-zA-Z]:/.test(file)) ? expand(file) : path.join(expand(cwd || "~"), file);
-  try { return parseDotenv(await fs.readFile(f, "utf8")); } catch { return {}; }
+  try {
+    const handle = await fs.open(f, "r");
+    try {
+      const stats = await handle.stat();
+      if (!stats.isFile() || stats.size > 128 * 1024) return {};
+      const buf = Buffer.alloc(128 * 1024 + 1);
+      const { bytesRead } = await handle.read(buf, 0, buf.length, 0);
+      if (bytesRead > 128 * 1024) return {};
+      return parseDotenv(buf.subarray(0, bytesRead).toString("utf8"));
+    } finally { await handle.close(); }
+  } catch { return {}; }
 }

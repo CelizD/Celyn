@@ -1829,3 +1829,70 @@ test("AT-05: migra URL SQL y secreto legado antes de entregar layout", async () 
     assert.deepEqual((await (await fetch(s.url + "/api/sql/connections")).json()).names, [layout.panels[0].props.db.slice(1)]);
   } finally { s.stop(); }
 });
+
+test("AT-06: oversized HTTP, invalid schemas, WS frames and terminal quota leave daemon responsive", { timeout: 30000 }, async () => {
+  const WS = (await import("ws")).default;
+  const s = await startDaemon({ port: 7896, env: { KERN_MAX_BODY_BYTES: "1024", KERN_MAX_WS_BYTES: "1024", KERN_MAX_TERMINALS: "1", KERN_WS_RATE: "3" } });
+  const peers = [];
+  const post = (body) => fetch(s.url + "/api/command", { method: "POST", headers: { "content-type": "application/json" }, body });
+  const connect = async () => {
+    const ws = new WS(s.url.replace("http", "ws") + "/ws");
+    peers.push(ws);
+    await new Promise((resolve, reject) => { ws.once("open", resolve); ws.once("error", reject); });
+    return ws;
+  };
+  const rejected = async (ws, message) => {
+    const closed = new Promise(resolve => ws.once("close", resolve));
+    ws.send(message);
+    return await closed;
+  };
+  try {
+    assert.equal((await post("x".repeat(2048))).status, 413);
+    assert.equal((await post("{")).status, 400);
+    assert.equal((await post("null")).status, 400);
+    const chunked = await new Promise((resolve, reject) => {
+      const req = http.request(s.url + "/api/command", { method: "POST", headers: { "content-type": "application/json" } }, res => { res.resume(); resolve(res.statusCode); });
+      req.on("error", reject); req.write("x".repeat(700)); req.end("x".repeat(700));
+    });
+    assert.equal(chunked, 413);
+    assert.equal(await rejected(await connect(), '{"type":"resize","id":"x","cols":0,"rows":24}'), 1008);
+    assert.equal(await rejected(await connect(), "x".repeat(2048)), 1009);
+    const owner = await connect();
+    const ready = new Promise(resolve => owner.on("message", m => { if (JSON.parse(m.toString()).type === "ready") resolve(); }));
+    owner.send(JSON.stringify({ type: "create", id: "quota-one", cols: 80, rows: 24 }));
+    await ready;
+    assert.equal(await rejected(owner, JSON.stringify({ type: "create", id: "quota-two", cols: 80, rows: 24 })), 1008);
+    const flood = await connect();
+    const done = new Promise(resolve => flood.once("close", resolve));
+    for (let i = 0; i < 30; i++) flood.send(JSON.stringify({ type: "resize", id: "none", cols: 80, rows: 24 }));
+    assert.equal(await done, 1008);
+    assert.equal((await fetch(s.url + "/api/info")).status, 200);
+    const cleanup = await connect();
+    cleanup.send(JSON.stringify({ type: "kill", id: "quota-one" }));
+  } finally { for (const ws of peers) ws.terminate(); s.stop(); }
+});
+
+test("AT-06: HTTP concurrency, repeated rejections and recovery", { timeout: 30000 }, async () => {
+  const s = await startDaemon({ port: 7897, env: { KERN_MAX_HTTP_ACTIVE: "1", KERN_HTTP_RATE: "300", KERN_MAX_BODY_BYTES: "1024" } });
+  let held;
+  try {
+    const completion = new Promise((resolve, reject) => {
+      held = http.request(s.url + "/api/command", { method: "POST", headers: { "content-type": "application/json" } }, res => { res.resume(); resolve(res.statusCode); });
+      held.on("error", reject); held.write("{");
+    });
+    let saturated = false;
+    for (let i = 0; i < 30; i++) {
+      if ((await fetch(s.url + "/api/info")).status === 429) { saturated = true; break; }
+      await new Promise(r => setTimeout(r, 50));
+    }
+    assert.equal(saturated, true);
+    held.end("}");
+    assert.equal(await completion, 200);
+    for (let i = 0; i < 100; i++) {
+      const res = await fetch(s.url + "/api/settings", { method: "PUT", body: '{"historyRecord":"false"}' });
+      assert.equal(res.status, 400); await res.text();
+    }
+    assert.equal((await fetch(s.url + "/api/info")).status, 200);
+    assert.equal((await fetch(s.url + "/api/settings")).status, 200);
+  } finally { held?.destroy(); s.stop(); }
+});
