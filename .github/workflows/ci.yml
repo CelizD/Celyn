@@ -3,6 +3,12 @@ name: CI
 on:
   push:
   pull_request:
+  # Lo invoca release.yml: sin CI verde sobre el commit de la etiqueta no se construye ni se publica nada (AT-09).
+  workflow_call:
+
+# CI solo lee el repositorio; la escritura se concede solo al trabajo que publica (release.yml).
+permissions:
+  contents: read
 
 jobs:
   check:
@@ -79,6 +85,9 @@ jobs:
         run: pipx install semgrep==1.189.0
       - name: Pruebas de la lógica de las puertas
         run: npm run test:scripts
+      - name: Política de CI (sin tolerancia a fallos; publicación bloqueada por el CI)
+        if: ${{ !cancelled() }}
+        run: node scripts/ci-policy.mjs
       - name: SCA (npm audit con excepciones caducables)
         if: ${{ !cancelled() }}
         run: node scripts/audit-gate.mjs supply-chain
