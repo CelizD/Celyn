@@ -21,6 +21,8 @@
 - F06.08/09 (complemento): acciones de terceros fijadas por hash de commit y regla R6 en `ci-policy` que lo exige.
 - F06.07 (complemento): cierre ordenado del daemon; en SIGTERM/SIGINT registra `daemon.stop`, cierra conexiones y terminales y vacía la cola de auditoría (doc 24). No aplica en Windows con Electron.
 - F06.11 (complemento): E2E con la marca nueva: daemon y escritorio arrancan solo con variables `CELYN_*` (sin ninguna `KERN_*`) y `CELYN_*` prevalece sobre `KERN_*` (doc 28).
+- Corrección: guardar un archivo desde el editor (`PUT /api/file`) ya no lo deja truncado mientras se escribe: temporal en la misma carpeta + renombrado, conservando modo y enlaces simbólicos (antes un lector, herramienta o corte veía el archivo vacío). Causa de una prueba E2E inestable.
+- Pruebas: el E2E de formateo al guardar espera a `kern:saved`; el E2E de diálogos de escritorio incluye una traza si la ventana se cierra sola (fallo único en macOS, causa aún sin demostrar).
 - Publicación: las etiquetas con guion (candidatas) se publican como prerelease para que no las reciban las instalaciones existentes.
 - Actualizaciones: ya no se descarga ni instala nada sin confirmación; no se ofrecen versiones iguales/anteriores/prelanzamientos; las compilaciones locales no se actualizan solas (doc 27).
 - F06.08 (candidato, complemento): triaje de innerHTML; `esc` único con comillas, `num`, `openExternal` (solo http/https) y trinquete en CI (doc 31).

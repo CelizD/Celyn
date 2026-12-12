@@ -98,9 +98,17 @@ test("escritorio: los diálogos propios funcionan (prompt/confirm nativos no exi
     args: [path.join(ROOT, "desktop"), ...(process.platform === "linux" ? ["--no-sandbox"] : [])],
     env: { ...process.env, KERN_PORT: "7832", KERN_HOME: home, KERN_LAN_FILE: path.join(home, "lan.json"), KERN_NO_UPDATE: "1", KERN_QUICK_KEY: "CommandOrControl+Alt+F8", KERN_NO_BACKUP: "1" },
   });
+  const trace = [];
   try {
     const page = await app.firstWindow();
     const errors = [];
+    // Diagnóstico de la ventana que se cierra sola (visto una vez en macOS en CI): se guarda lo que escribe el proceso principal
+    // (incluido el daemon, que hereda su salida) y quién cerró qué, para incluirlo en el mensaje del fallo.
+    app.process().stdout?.on("data", (d) => trace.push("out: " + String(d).trim().slice(0, 300)));
+    app.process().stderr?.on("data", (d) => trace.push("err: " + String(d).trim().slice(0, 300)));
+    app.on("close", () => trace.push("app: cerrada"));
+    page.on("close", () => trace.push("page: cerrada"));
+    page.on("crash", () => trace.push("page: CRASH del renderizador"));
     page.on("pageerror", (e) => errors.push(String(e)));
     await page.waitForFunction(() => window.kern, null, { timeout: 30000 });
     // sin nuestros diálogos esto no haría nada: prompt() lanza y confirm() devuelve false
@@ -119,6 +127,9 @@ test("escritorio: los diálogos propios funcionan (prompt/confirm nativos no exi
     assert.equal(j.agents.length, 1, "el daemon creó el agente");
     assert.equal(j.agents[0].command, "echo hola-agente");
     assert.deepEqual(errors, []);
+  } catch (e) {
+    if (e instanceof Error) e.message += "\n--- traza del escritorio ---\n" + (trace.join("\n") || "(vacía)");
+    throw e;
   } finally {
     await app.close();
   }

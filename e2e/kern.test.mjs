@@ -839,7 +839,10 @@ test("paneles de desarrollo: problemas, tests con repetir fallidos, TODO y forma
     await page.waitForSelector(".monaco-editor .view-line");
     await page.waitForFunction(() => document.querySelector(".monaco-editor")?.textContent?.includes("const"));
     await page.locator(".monaco-editor").last().click();
+    // el editor muestra el texto formateado ANTES de terminar de guardarlo: esperar a «kern:saved» (guardado + formateo completos) y no solo al texto
+    await page.evaluate(() => { window.__e2eSaved = false; window.addEventListener("kern:saved", () => { window.__e2eSaved = true; }, { once: true }); });
     await page.keyboard.press("Control+s");
+    await page.waitForFunction(() => window.__e2eSaved === true, null, { timeout: 8000 });
     await page.waitForFunction(() => [...document.querySelectorAll(".monaco-editor .view-lines")].some((v) => /const b = 2;$/.test(v.textContent.replace(/\s+/g, " ").trim())), null, { timeout: 8000 })
       .catch(async (e) => { throw new Error(e.message + " | disco=" + JSON.stringify(fs.readFileSync(`${dir}/src/b.ts`, "utf8")) + " | editores=" + JSON.stringify(await page.evaluate(() => [...document.querySelectorAll(".monaco-editor .view-lines")].map((v) => v.textContent)))); });
     assert.equal(fs.readFileSync(`${dir}/src/b.ts`, "utf8"), "const b = 2;\n");
