@@ -25,5 +25,5 @@
 - Un push de etiqueta dispara el CI dos veces (el propio de `push` y el invocado por la publicación); es redundante, no incorrecto.
 - Que un fallo del CI **impida fusionar** depende de las reglas de protección de `main` (06.01, pendiente) y de marcar los trabajos como comprobaciones requeridas; este bloque solo protege la **publicación**.
 - La guarda es textual: un cambio estructural poco habitual (anclas YAML, matrices dinámicas) podría eludirla o dar un falso positivo.
-- Las acciones de terceros (`actions/setup-node@v4`, `upload-artifact@v4`, `softprops/action-gh-release@v2`) usan etiquetas mutables, no hashes de commit.
+- Las acciones de terceros están fijadas por hash de commit (con la etiqueta como comentario) y `ci-policy` falla si alguna vuelve a una etiqueta. Actualizarlas es manual: resolver la etiqueta nueva a su commit y revisar el cambio. Queda sin verificar por hash el Semgrep que se instala con pip.
 - Windows y macOS no ejecutan los E2E de navegador (solo Linux), solo pruebas unitarias, compilación y la prueba de escritorio.

@@ -59,6 +59,14 @@ export function checkPolicy({ ci, release }) {
     if (!/prerelease:\s*\$\{\{\s*contains\(github\.ref_name,\s*'-'\)\s*\}\}/.test(rj.publish)) bad.push("release.yml: publish no marca como prerelease las etiquetas con guion (un candidato sin firmar no debe ser la última release)");
     if (!/actions\/attest@/.test(rj.publish)) bad.push("release.yml: publish no emite la atestación de procedencia");
   }
+  // R6: acciones de terceros fijadas por hash de commit (las locales ./ quedan exentas)
+  for (const [name, t] of [["ci.yml", ciC], ["release.yml", relC]]) {
+    for (const m of t.matchAll(/^\s*(?:-\s+)?uses:\s*(\S+)/gm)) {
+      const ref = m[1];
+      if (ref.startsWith("./")) continue;
+      if (!/^[\w.-]+\/[\w./-]+@[0-9a-f]{40}$/.test(ref)) bad.push(`${name}: la acción ${ref} no está fijada por hash de commit (40 hex)`);
+    }
+  }
   return bad;
 }
 

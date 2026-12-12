@@ -52,7 +52,14 @@ test("mínimo privilegio", () => {
 test("la publicación verifica integridad, atestigua y depende de build", () => {
   must(run(CI, swap(REL, "    needs: build\n", "")), /publish no depende de build/);
   must(run(CI, swap(REL, "release-integrity.mjs verify release", "echo verify release")), /no verifica la integridad/);
-  must(run(CI, swap(REL, "actions/attest@v4", "actions/noop@v4")), /atestación de procedencia/);
+  must(run(CI, swap(REL, "actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6", "actions/noop@1e69f48acb82d1966a394da916b4c1698aa569d6")), /atestación de procedencia/);
   must(run(CI, swap(REL, "prerelease: ${{ contains(github.ref_name, '-') }}", "prerelease: false")), /marca como prerelease/);
   must(run(CI, REL.replace(/\n  publish:[\s\S]*$/, "\n")), /falta el trabajo publish/);
+});
+
+test("acciones de terceros fijadas por hash de commit", () => {
+  must(run(CI, swap(REL, "actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6", "actions/attest@v4")), /no está fijada por hash/);
+  must(run(swap(CI, "actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4", "actions/setup-node@main"), REL), /no está fijada por hash/);
+  must(run(CI, swap(REL, "softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65", "softprops/action-gh-release@3bb1273")), /no está fijada por hash/);
+  assert.deepEqual(run(CI, REL.replace("uses: ./.github/workflows/ci.yml", "uses: ./.github/workflows/ci.yml")), []); // las locales ./ no cuentan
 });
