@@ -14,6 +14,7 @@ import { reviewDetail, postComment, submitReview, withHeader } from "./reviews.j
 import { startDebug, debugState, debugCommand, stopAllDebug } from "./debugger.js";
 import { runProblems, runTests, findTodos, runAudit, formatFile } from "./diagnostics.js";
 import { WebSocketServer, WebSocket } from "ws";
+import { createShutdown } from "./shutdown.js";
 import { limits, InputError, RateLimit, readJson, validateHttp, validateStructure, parseJson, terminalMessage } from "./limits.js";
 import { PtyManager } from "./pty.js";
 import { licenseStatus, activateKey, removeKey } from "./license.js";
@@ -33,7 +34,7 @@ import { listSessions, searchHistory, exportSession, clearHistory, purgeHistory 
 import { getSettings, updateSettings } from "./settings.js";
 import { makeStreamRedactor, redact as redactText } from "./redact.js";
 import { vaultStatus, setSecret, dbConnectionNames, dbConnectionUrl, githubOverview, gitlabOverview, connections, linearIssues, notify } from "./integrations.js";
-import { TOKEN, HOST, TLS_CERT, TLS_KEY, TLS_HOST, TLS_ENABLED, isSecureRequest, authed, setCookie, validToken, validLocalQueryToken, assertSafeBind, cookieToken, sessionValid, touchSession, createInvite, consumeInvite, sameOrigin, hostAllowed, blocked, recordFail, SECURITY_HEADERS, audit, readAudit, verifyAudit, auditStatus, AUDIT_FILE, APP_DIST, serveStatic, listPlugins, servePlugin, PLUGINS_DIR } from "./security.js";
+import { TOKEN, HOST, TLS_CERT, TLS_KEY, TLS_HOST, TLS_ENABLED, isSecureRequest, authed, setCookie, validToken, validLocalQueryToken, assertSafeBind, cookieToken, sessionValid, touchSession, createInvite, consumeInvite, sameOrigin, hostAllowed, blocked, recordFail, SECURITY_HEADERS, audit, flushAudit, readAudit, verifyAudit, auditStatus, AUDIT_FILE, APP_DIST, serveStatic, listPlugins, servePlugin, PLUGINS_DIR } from "./security.js";
 
 assertSafeBind(HOST, TOKEN, TLS_CERT, TLS_KEY, TLS_HOST);
 const tlsOptions = TLS_ENABLED ? { cert: await fs.readFile(TLS_CERT), key: await fs.readFile(TLS_KEY), minVersion: "TLSv1.2" as const } : null; // fail closed before starting agents or listening
@@ -657,6 +658,18 @@ setInterval(() => purgeHistory(getSettings().historyDays).catch(() => {}), 6 * 3
 server.listen(PORT, HOST, () => {
   console.log(`kern daemon on ${HOST}:${PORT}${TOKEN ? " (token requerido)" : ""}`);
 });
-process.on("SIGINT", () => { stopAllDebug(); process.exit(0); });
-process.on("SIGTERM", () => { stopAllDebug(); process.exit(0); });
+const shutdown = createShutdown({
+  exit: (code) => process.exit(code),
+  log: (m) => console.log("[kern] " + m),
+  steps: [
+    { name: "audit.stop", run: () => audit("daemon.stop", {}, "") },
+    { name: "cerrar-conexiones", run: () => { server.close(); for (const c of wss.clients) c.close(1001, "apagado"); (server as any).closeIdleConnections?.(); } },
+    { name: "depuradores", run: () => stopAllDebug() },
+    { name: "terminales", run: () => manager.killAll() },
+    { name: "vaciar-auditoria", run: () => flushAudit() },
+  ],
+});
+process.on("SIGINT", () => { void shutdown("SIGINT"); });
+process.on("SIGTERM", () => { void shutdown("SIGTERM"); });
+process.on("SIGBREAK", () => { void shutdown("SIGBREAK"); });
 process.on("exit", () => stopAllDebug());

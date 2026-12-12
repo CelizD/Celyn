@@ -1907,3 +1907,18 @@ test("AT-06: HTTP concurrency, repeated rejections and recovery", { timeout: 300
     assert.equal((await fetch(s.url + "/api/settings")).status, 200);
   } finally { held?.destroy(); await s.stop(); }
 });
+
+test("apagado ordenado: SIGTERM sale con código 0, registra daemon.stop y deja la cadena de auditoría íntegra", { skip: process.platform === "win32" && "Windows no entrega SIGTERM: proc.kill() termina el proceso de golpe (límite documentado, doc 30)" }, async () => {
+  const dd = await startDaemon({ port: 7920 });
+  const proc = dd.proc;
+  try {
+    const done = new Promise((r) => proc.once("exit", (code, sig) => r({ code, sig })));
+    proc.kill("SIGTERM");
+    const r = await Promise.race([done, new Promise((res) => setTimeout(() => res("timeout"), 8000))]);
+    assert.notEqual(r, "timeout", "el daemon no terminó en 8 s");
+    assert.deepEqual(r, { code: 0, sig: null });
+    const lines = fs.readFileSync(path.join(dd.home, "audit.log"), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
+    assert.equal(lines.at(-1).event, "daemon.stop", "el último evento debe ser daemon.stop");
+    for (let i = 1; i < lines.length; i++) assert.equal(lines[i].prev, lines[i - 1].h, "cadena rota en la línea " + (i + 1));
+  } finally { await dd.stop(); }
+});

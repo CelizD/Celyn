@@ -19,6 +19,7 @@
 - F06.08 (candidato): trabajo de CI `supply-chain` con puerta SCA (npm audit con excepciones caducables), escáner de secretos, SAST con reglas locales de Semgrep y SBOM CycloneDX.
 - F07 (propuesta): diseño del plan Pro con acceso remoto desde el celular (doc 32); no implementa nada ni autoriza cobrar.
 - F06.08/09 (complemento): acciones de terceros fijadas por hash de commit y regla R6 en `ci-policy` que lo exige.
+- F06.07 (complemento): cierre ordenado del daemon; en SIGTERM/SIGINT registra `daemon.stop`, cierra conexiones y terminales y vacía la cola de auditoría (doc 24). No aplica en Windows con Electron.
 - Publicación: las etiquetas con guion (candidatas) se publican como prerelease para que no las reciban las instalaciones existentes.
 - Actualizaciones: ya no se descarga ni instala nada sin confirmación; no se ofrecen versiones iguales/anteriores/prelanzamientos; las compilaciones locales no se actualizan solas (doc 27).
 - F06.08 (candidato, complemento): triaje de innerHTML; `esc` único con comillas, `num`, `openExternal` (solo http/https) y trinquete en CI (doc 31).

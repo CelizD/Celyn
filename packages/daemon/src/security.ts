@@ -149,7 +149,7 @@ export const setCookie = (res: http.ServerResponse) =>
   res.setHeader("set-cookie", `kern=${createSession()}; Secure; HttpOnly; SameSite=Strict; Path=/; Max-Age=${SESSION_TTL_MS / 1000}`);
 
 // ---------- audit log (ver audit.ts) ----------
-export { audit, readAudit, verifyAudit, auditStatus, AUDIT_FILE } from "./audit.js";
+export { audit, flushAudit, readAudit, verifyAudit, auditStatus, AUDIT_FILE } from "./audit.js";
 
 // ---------- static app (headless mode) ----------
 const here = path.dirname(fileURLToPath(import.meta.url));
