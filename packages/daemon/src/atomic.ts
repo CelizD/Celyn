@@ -36,7 +36,10 @@ export async function atomicUserWrite(file: string, data: string) {
   try {
     const h = await fs.open(tmp, "wx", mode ?? 0o666);
     try { await h.writeFile(data, "utf8"); if (mode !== null) await h.chmod(mode).catch(() => {}); await h.sync(); } finally { await h.close(); }
-    await fs.rename(tmp, target);
+    for (let i = 0; ; i++) { // en Windows el renombrado falla un instante si otro programa tiene el archivo abierto: reintentar antes de rendirse
+      try { await fs.rename(tmp, target); break; }
+      catch (e) { const c = (e as NodeJS.ErrnoException)?.code; if (i >= 4 || (c !== "EPERM" && c !== "EBUSY" && c !== "EACCES")) throw e; await new Promise((r) => setTimeout(r, 25 * (i + 1))); }
+    }
   } catch (e) {
     await fs.rm(tmp, { force: true }).catch(() => {});
     const code = (e as NodeJS.ErrnoException)?.code;
