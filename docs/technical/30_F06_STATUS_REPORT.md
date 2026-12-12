@@ -20,7 +20,7 @@ Leyenda de evidencia: **CI** = pruebas automáticas en las tres plataformas; **M
 | AT-04 | 06.04 | PR #6 | Revocación activa cierra WS (doc 21) | Registro formal del cierre | Revisor |
 | AT-05 | 06.05 | PR #7 | Vault y migración desde texto plano (doc 22) | Validación manual por SO del llavero real (DPAPI, Llavero, Secret Service) | Manual por SO |
 | AT-06 | 06.06 | PR #8 | JSON excesivo/inválido, WS masivo, compuerta de RSS (doc 23) | Registro formal; 11 moderadas en escritorio | Revisor |
-| AT-07 | 06.07 | PR #13, #15 | Auditoría encadenada, escrituras atómicas, backups verificados; 6 pruebas AT-07 + E2E (doc 24) | `fsync` y permisos en Windows validados a mano; throughput de auditoría bajo ráfagas sin medir; cierre ordenado del daemon (SIGTERM) sin decidir; E2E con ENOTEMPTY corregido con causa raíz no demostrada | Manual Windows + técnico |
+| AT-07 | 06.07 | PR #13, #15 | Auditoría encadenada, escrituras atómicas, backups verificados; 6 pruebas AT-07 + E2E (doc 24) | `fsync` y permisos en Windows validados a mano; throughput de auditoría bajo ráfagas sin medir; cierre ordenado del daemon (SIGTERM) implementado y probado en Linux (no en Windows, donde Electron lo termina de golpe); E2E con ENOTEMPTY corregido con causa raíz no demostrada | Manual Windows + técnico |
 | AT-08 | 06.08 | PR #16 | SCA fail-closed, escaneo de secretos, SAST local (8 reglas autoverificadas), SBOM, en CI (doc 25) | Triaje de `innerHTML` hecho por IA (doc 31) pendiente de revisión humana; sin CodeQL; SBOM no ligado al instalador; secretos solo del árbol actual | Técnico |
 | AT-09 | 06.09 | PR #17 | Publicación depende del CI, permisos mínimos, guarda automática con mutaciones (doc 26) | **Evidencia de fallo deliberado** (rama desechable con CI rojo en los 3 SO) y **ejecución manual de `release.yml` con CI roto**; la llamada al flujo reutilizable no se ha ejecutado en un runner | Requiere aprobación del propietario |
 | AT-10 | 06.10 | PR #18 | Manifiesto SHA256SUMS verificado (válido aceptado, alterado rechazado), atestación SLSA configurada, `build` sin escritura, destino de updates corregido (doc 27) | **Firma de código** (certificado Windows, Apple Developer ID + notarización); primera ejecución real de `publish`/`attest`; decisión sobre `autoDownload`/`autoInstallOnAppQuit` en builds sin firmar | Propietario |
@@ -59,7 +59,7 @@ Leyenda de evidencia: **CI** = pruebas automáticas en las tres plataformas; **M
 | 8 | Revisión humana independiente de `security/innerhtml-reviewed.json` (triaje técnico ya hecho, doc 31) | AT-08 |
 
 ## 5. Trabajo que puede hacerse sin el propietario
-- Cierre ordenado del daemon (vaciar la cola de auditoría en SIGTERM) y medición de throughput.
+- Medición de throughput de auditoría bajo ráfagas y cierre ordenado en Windows (requiere IPC desde Electron).
 - Probar la ruta `CELYN_*` en E2E.
 - Evaluar bajar electron-builder (cambio mayor) en una rama con pruebas de empaquetado.
 

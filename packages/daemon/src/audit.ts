@@ -53,6 +53,8 @@ export function audit(event: string, data: Record<string, unknown> = {}, ip = ""
   queue = p;
   return p;
 }
+/** Espera a que se escriban los eventos pendientes (apagado ordenado). Nunca lanza. */
+export const flushAudit = (): Promise<void> => queue.then(() => {}, () => {});
 export async function readAudit(n = 200) {
   const raw = await fs.readFile(file(), "utf8").catch(() => "");
   const out: unknown[] = [];

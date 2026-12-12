@@ -34,7 +34,7 @@ export async function startDaemon({ port, token = "", env = {} }) {
     }
     fs.rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   };
-  return { url, home, stop };
+  return { url, home, stop, proc };
 }
 
 export async function openApp(url) {

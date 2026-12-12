@@ -111,3 +111,16 @@ test("backup heredado (sin manifiesto) sigue restaurándose pero se marca como h
   expect(r.legacy).toBe(true);
   expect(JSON.parse(await fs.readFile(path.join(home, "settings.json"), "utf8")).historyDays).toBe(11);
 });
+
+test("flushAudit espera a los eventos pendientes: ninguno se pierde al apagar", async () => {
+  const a = await import("./audit.js");
+  for (let i = 0; i < 20; i++) void a.audit("pendiente." + i, { i }); // sin await: quedan en cola
+  await a.flushAudit();
+  const evs = (await a.readAudit(1000)) as { event: string }[];
+  // el archivo actual puede haber rotado (límite de 2 KiB en esta prueba): los del final deben ser contiguos y acabar en el 19
+  const n = evs.filter((e) => e.event.startsWith("pendiente.")).map((e) => Number(e.event.split(".")[1]));
+  expect(n.length).toBeGreaterThan(0);
+  expect(n).toEqual(Array.from({ length: n.length }, (_, i) => 20 - n.length + i));
+  expect(evs.at(-1)?.event).toBe("pendiente.19");
+  expect(await a.verifyAudit()).toMatchObject({ ok: true });
+});
