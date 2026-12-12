@@ -88,6 +88,9 @@ jobs:
       - name: Política de CI (sin tolerancia a fallos; publicación bloqueada por el CI)
         if: ${{ !cancelled() }}
         run: node scripts/ci-policy.mjs
+      - name: Guías contra el código (enlaces, CLI, variables, etiquetas)
+        if: ${{ !cancelled() }}
+        run: node scripts/docs-check.mjs
       - name: SCA (npm audit con excepciones caducables)
         if: ${{ !cancelled() }}
         run: node scripts/audit-gate.mjs supply-chain
