@@ -1,8 +1,8 @@
 import { askText } from "../dialogs";
 import type { PanelContent } from "../panel";
 import { icon, withIcon, dot } from "../icons";
+import { esc, num, openExternal } from "../html.js";
 
-const esc = (s: unknown) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 const CI: Record<string, string> = { success: dot("ok"), failure: dot("err"), pending: dot("warn"), none: dot("idle") };
 const field = "background:var(--code-bg);color:inherit;border:1px solid var(--border);border-radius:4px;padding:3px 6px;font:12px ui-monospace,monospace";
 const link = (url: string) => `data-url="${esc(url)}" style="cursor:pointer"`;
@@ -11,7 +11,7 @@ function shell(placeholder: string, props: Record<string, any>, onChange: () => 
   const el = document.createElement("div");
   el.style.cssText = "display:flex;flex-direction:column;height:100%;font-size:12px";
   el.innerHTML = `<div style="display:flex;gap:6px;padding:6px;border-bottom:1px solid var(--border)">
-      ${withInput ? `<input class="in" style="flex:1;${field}" placeholder="${placeholder}">` : `<span class="hd" style="flex:1;color:var(--dim);align-self:center"></span>`}
+      ${withInput ? `<input class="in" style="flex:1;${field}" placeholder="${esc(placeholder)}">` : `<span class="hd" style="flex:1;color:var(--dim);align-self:center"></span>`}
       <button class="rf" title="Actualizar" aria-label="Actualizar">${icon("refresh", 15)}</button></div>
     <div class="msg" style="padding:4px 8px;color:var(--dim)"></div>
     <div class="body" style="flex:1;overflow:auto"></div>`;
@@ -20,7 +20,7 @@ function shell(placeholder: string, props: Record<string, any>, onChange: () => 
   if (input) { input.value = props.repo ?? props.cwd ?? ""; }
   el.addEventListener("click", (e) => {
     const u = (e.target as HTMLElement).closest<HTMLElement>("[data-url]")?.dataset.url;
-    if (u) window.open(u, "_blank");
+    if (u) openExternal(u);
   });
   return { el, q, input, save: () => { if (input) { const v = input.value.trim(); if (slug.test(v) && !/^[~./\\]|^[a-zA-Z]:/.test(v)) { props.repo = v; delete props.cwd; } else { props.cwd = v; delete props.repo; } onChange(); } } };
 }
@@ -49,9 +49,9 @@ function createForge(props: Record<string, any>, onChange: () => void, cfg: Forg
     const row = (html: string, url: string) => `<div ${link(url)} class="row" style="padding:5px 8px;border-bottom:1px solid var(--panel-2);cursor:pointer">${html}</div>`;
     q("body").innerHTML =
       `<div style="padding:6px 8px;color:var(--accent)">${cfg.prLabel} (${j.prs.length})</div>` +
-      (j.prs.map((p: any) => `<div class="row pr" data-pr="${p.number}" data-title="${esc(p.title)}" title="Abrir la revisión" style="padding:5px 8px;border-bottom:1px solid var(--panel-2);cursor:pointer;display:flex;gap:6px;align-items:baseline"><span style="flex:1">${CI[p.ci] ?? CI.none} #${p.number} ${esc(p.title)}${p.draft ? " <i>(borrador)</i>" : ""} <span style="color:var(--dim)">· ${esc(p.author)}</span></span><a ${link(p.url)} title="Abrir en la web" aria-label="Abrir en la web" style="color:var(--dim)">${icon("link", 14)}</a></div>`).join("") || `<div style="padding:4px 8px;color:var(--dim)">Ninguno abierto</div>`) +
+      (j.prs.map((p: any) => `<div class="row pr" data-pr="${num(p.number)}" data-title="${esc(p.title)}" title="Abrir la revisión" style="padding:5px 8px;border-bottom:1px solid var(--panel-2);cursor:pointer;display:flex;gap:6px;align-items:baseline"><span style="flex:1">${CI[p.ci] ?? CI.none} #${num(p.number)} ${esc(p.title)}${p.draft ? " <i>(borrador)</i>" : ""} <span style="color:var(--dim)">· ${esc(p.author)}</span></span><a ${link(p.url)} title="Abrir en la web" aria-label="Abrir en la web" style="color:var(--dim)">${icon("link", 14)}</a></div>`).join("") || `<div style="padding:4px 8px;color:var(--dim)">Ninguno abierto</div>`) +
       `<div style="padding:10px 8px 6px;color:var(--accent)">Issues (${j.issues.length})</div>` +
-      (j.issues.map((i: any) => row(`#${i.number} ${esc(i.title)} ${i.labels.map((l: string) => `<span style="background:var(--chip);border-radius:3px;padding:0 4px">${esc(l)}</span>`).join(" ")}`, i.url)).join("") || `<div style="padding:4px 8px;color:var(--dim)">Ninguno abierto</div>`);
+      (j.issues.map((i: any) => row(`#${num(i.number)} ${esc(i.title)} ${i.labels.map((l: string) => `<span style="background:var(--chip);border-radius:3px;padding:0 4px">${esc(l)}</span>`).join(" ")}`, i.url)).join("") || `<div style="padding:4px 8px;color:var(--dim)">Ninguno abierto</div>`);
     text = j.prs.map((p: any) => p.title).concat(j.issues.map((i: any) => i.title)).join("\n");
   };
   el.addEventListener("click", (e) => {
@@ -122,7 +122,7 @@ export function createAccounts(toast: (t: string) => void): PanelContent {
     }
     const { ok, j } = await post("/api/oauth/start", { provider });
     if (!ok) { toast(j.error); return refresh(); }
-    window.open(j.verification_uri, "_blank");
+    openExternal(j.verification_uri);
     flow = { name, html: `Abre <b>${esc(j.verification_uri)}</b> e introduce el código:<div style="font:600 24px ui-monospace,monospace;letter-spacing:3px;margin:6px 0" class="usercode">${esc(j.user_code)}</div><span style="color:var(--dim)">Esperando a que lo autorices…</span> <button data-cancel>Cancelar</button>` };
     paint();
     let every = Math.max(j.interval, 2) * 1000;

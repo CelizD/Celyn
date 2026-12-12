@@ -2,8 +2,8 @@ import { askText, askConfirm } from "../dialogs";
 import type { PanelContent } from "../panel";
 import { diffLines, interpolate } from "../linediff";
 import { icon, withIcon } from "../icons";
+import { esc } from "../html.js";
 
-const esc = (s: string) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]!);
 const field = "background:var(--code-bg);color:inherit;border:1px solid var(--border);border-radius:4px;padding:4px 6px;font:12px ui-monospace,monospace";
 
 interface Saved { name: string; method: string; url: string; headers: string; body: string }

@@ -29,7 +29,7 @@ Reglas SAST (8; 6 `ERROR` y 2 `WARNING`): sin `eval`/`new Function`, sin TLS des
 
 ## Límites y riesgos residuales
 - **No se usa CodeQL.** Aunque el repositorio es público, el CI usa un checkout manual SHA-256 y no pude verificar la compatibilidad de CodeQL con ese formato ni probarlo aquí. Las reglas locales son específicas y deterministas, pero **no sustituyen** un análisis semántico completo. Queda como candidata.
-- Los 90 avisos `innerHTML` dinámico requieren triaje (¿los datos pasan por una función de escape?). Hasta entonces no se afirma ausencia de XSS.
+- Los 90 avisos `innerHTML` dinámico: triados en el doc 31 (hallazgos corregidos; sin afirmar ausencia de XSS).
 - El escáner de secretos solo examina el árbol actual, no el historial de git, y usa patrones de alta señal sin entropía: puede no detectar secretos sin formato conocido. La lista de permitidos es por archivo y tipo: un secreto real del mismo tipo en un archivo permitido pasaría; revisar cada alta de la lista.
 - El SBOM describe el árbol de dependencias bloqueado (`package-lock.json`), no el contenido del instalador final ni su procedencia. Falta integrarlo en `release.yml`, firmarlo y adjuntarlo a la release (doc 07).
 - Semgrep se instala desde PyPI con versión fijada (1.189.0) pero sin verificación de hash: la herramienta misma es parte de la cadena de suministro.

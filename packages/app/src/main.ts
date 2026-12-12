@@ -48,6 +48,7 @@ import { clientId, uid, saveLayout, loadLayout, listLayouts, migrateLayout, type
 const pluginActions: Action[] = [];
 const pluginPanels = new Map<string, (props: Record<string, any>, ctx: { persist(): void }) => PanelContent>();
 import type { PanelContent } from "./panel";
+import { esc } from "./html.js";
 
 initTheme();
 
@@ -646,7 +647,7 @@ async function showMobileQr() {
     card.innerHTML = `<h3 style="font-family:var(--serif)">Celyn solo escucha en este equipo</h3>${window.kernDesktop?.lan ? `<p style="color:var(--dim)">Abre la paleta (Ctrl+K) y elige <b>Acceso desde el móvil: activar</b>. Celyn se reiniciará con acceso desde la red.</p>` : `<p style="color:var(--dim)">Para abrirlo desde el móvil, reinicia Celyn con acceso a la red y un token:</p><pre style="text-align:left;background:var(--code-bg);padding:10px;border-radius:10px;overflow:auto">KERN_TLS_CERT, KERN_TLS_KEY, KERN_TLS_HOST y KERN_TOKEN; kern serve --host 0.0.0.0</pre><p style="color:var(--dim)">Luego vuelve a abrir esta opción.</p>`}<button>Cerrar</button>`;
   } else {
     const qr = qrcode(0, "M"); qr.addData(j.urls[0]); qr.make();
-    card.innerHTML = `<h3 style="font-family:var(--serif);margin-top:0">Escanea con el móvil</h3><div class="qr" style="background:#fff;padding:10px;border-radius:12px;display:inline-block">${qr.createSvgTag({ cellSize: 5, margin: 0, scalable: true })}</div><p style="word-break:break-all;font:12px ui-monospace,monospace">${j.urls.map((u: string) => u.replace(/invite=[^&]+/, "invite=••••")).join("<br>")}</p><p style="color:var(--dim);font-size:12.5px">El móvil debe estar en la misma red. ${j.auth ? "La invitación caduca en 5 minutos y es de un solo uso. No la compartas. Usa una red de confianza o un túnel cifrado." : "Aviso: sin token, cualquiera en tu red podría entrar. Define KERN_TOKEN."}</p><button>Cerrar</button>`;
+    card.innerHTML = `<h3 style="font-family:var(--serif);margin-top:0">Escanea con el móvil</h3><div class="qr" style="background:#fff;padding:10px;border-radius:12px;display:inline-block">${qr.createSvgTag({ cellSize: 5, margin: 0, scalable: true })}</div><p style="word-break:break-all;font:12px ui-monospace,monospace">${j.urls.map((u: string) => esc(u.replace(/invite=[^&]+/, "invite=••••"))).join("<br>")}</p><p style="color:var(--dim);font-size:12.5px">El móvil debe estar en la misma red. ${j.auth ? "La invitación caduca en 5 minutos y es de un solo uso. No la compartas. Usa una red de confianza o un túnel cifrado." : "Aviso: sin token, cualquiera en tu red podría entrar. Define KERN_TOKEN."}</p><button>Cerrar</button>`;
     const svg = card.querySelector<SVGElement>(".qr svg"); if (svg) { svg.style.width = "220px"; svg.style.height = "220px"; }
   }
   card.querySelector("button")!.onclick = close;

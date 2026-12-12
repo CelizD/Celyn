@@ -7,6 +7,7 @@ import { socket } from "../ws";
 import { onTheme, xtermTheme } from "../theme";
 import type { PanelContent } from "../panel";
 import { findLinks } from "../termlinks";
+import { openExternal } from "../html.js";
 
 // programas interactivos: que sigan abiertos mucho rato no es "un comando largo"
 const QUIET = new Set(["vim", "nvim", "vi", "nano", "less", "man", "top", "htop", "btop", "ssh", "tmux", "screen", "emacs", "claude", "mosh", "watch"]);
@@ -33,7 +34,7 @@ export function createTerminal(id: string, cwd?: string, run?: string, envFile?:
         decorations: { underline: true, pointerCursor: true },
         activate: async (ev: MouseEvent) => {
           if (!(ev.ctrlKey || ev.metaKey)) { hooks.toast?.("Mantén Ctrl (o Cmd) y haz clic para abrir el enlace"); return; }
-          if (h.kind === "url") { window.open(h.text, "_blank", "noopener"); return; }
+          if (h.kind === "url") { openExternal(h.text); return; }
           try {
             const j = await (await fetch(`/api/terminal/resolve?id=${encodeURIComponent(id)}&path=${encodeURIComponent(h.path!)}`)).json();
             if (j.path) hooks.openAt?.(j.path, h.line ?? 1, h.col ?? 1);

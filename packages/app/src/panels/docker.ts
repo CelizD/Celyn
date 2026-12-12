@@ -1,6 +1,6 @@
 import type { PanelContent } from "../panel";
 import { icon, withIcon, dot } from "../icons";
-const esc = (s: string) => String(s).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]!);
+import { esc } from "../html.js";
 
 export function createDocker(props: Record<string, any>, onChange: () => void, openShell: (id: string, name: string) => void): PanelContent {
   const el = document.createElement("div");
