@@ -17,6 +17,7 @@
 ## Próxima versión propuesta (sin publicar)
 - F06.07 (candidato): auditoría encadenada con rotación y permisos 0600; escrituras atómicas de ajustes y datos; backups con manifiesto SHA-256 verificado antes de restaurar.
 - F06.08 (candidato): trabajo de CI `supply-chain` con puerta SCA (npm audit con excepciones caducables), escáner de secretos, SAST con reglas locales de Semgrep y SBOM CycloneDX.
+- F06 informe de estado (doc 30): matriz de los 13 gates, riesgos residuales y decisiones del propietario; no es acta.
 - F06.12 (candidato): comprobación automática de guías (enlaces, CLI, variables, etiquetas) y corrección de contradicciones (acceso móvil, Deshacer reemplazo, publicación, versión web).
 - F06.11 (candidato): alias `CELYN_*`/`KERN_*` sin migración, `celyn` como alias del CLI, enlaces y versión de la web corregidos.
 - F06.10 (candidato): manifiesto SHA256SUMS verificado, atestación de procedencia en la publicación, `build` sin escritura, destino de actualizaciones corregido a Celyn. Sin firma de código (pendiente de certificados).

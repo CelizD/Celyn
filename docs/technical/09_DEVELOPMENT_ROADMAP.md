@@ -18,10 +18,10 @@
 | 06.09 | CI obligatorio multiplataforma | 06.03/08 | AT-09 | Integrado (PR #17, doc 26); evidencia de fallo deliberado pendiente |
 | 06.10 | Firma y actualizaciones | 06.09 | AT-10 | Integrado parcial (PR #18, doc 27); firma de código bloqueada por certificados del propietario |
 | 06.11 | Marca compatible | 06.07 | AT-11 | Integrado parcial (PR #19, doc 28); falta prueba de actualización real |
-| 06.12 | Guías actualizadas | 06.02–11 | AT-12 | En curso: comprobación automática y correcciones (doc 29); falta revisión contra instalador |
+| 06.12 | Guías actualizadas | 06.02–11 | AT-12 | Integrado parcial (PR #20, doc 29); falta revisión contra instalador |
 | 06.13 | Validación integral y cierre | todos | AT-13 | Pendiente |
 ## Estado de avance (12-12-2026)
-Fuente: historial de `main` y documentos 16–29. Ningún gate AT-01 a AT-13 está cerrado formalmente; «Integrado» significa código fusionado en `main`, no aceptación. F06 sigue abierta; el acta formal está pendiente (doc 15). Bloque en curso: 06.12 (guías, doc 29).
+Fuente: historial de `main` y documentos 16–30 (informe consolidado: doc 30). Ningún gate AT-01 a AT-13 está cerrado formalmente; «Integrado» significa código fusionado en `main`, no aceptación. F06 sigue abierta; el acta formal está pendiente (doc 15). Bloque en curso: ninguno; 06.13 pendiente de decisiones del propietario (doc 30).
 Cada bloque requiere cambio real, prueba negativa/regresión, evidencia CI, revisión y registro de pendientes. No marcar cerrado por documento solamente.
 ## Posteriores
 F07 comercialización/licencias; F08 UX, accesibilidad y rendimiento con baseline medido; F09 plugins e integraciones con permisos; F10 RC estable 1.0.0, soporte y operaciones. No asignar fechas sin conocer recursos.
