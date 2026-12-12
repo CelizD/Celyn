@@ -1,5 +1,6 @@
 // Tareas y notas por proyecto: viven en ~/.kern/tasks.json, una lista por carpeta de proyecto.
 import fs from "node:fs/promises";
+import { atomicPrivateWrite } from "./atomic.js";
 import path from "node:path";
 import { KERN_HOME } from "./layouts.js";
 
@@ -27,8 +28,7 @@ export async function saveTasks(dir: string, tasks: unknown): Promise<Task[]> {
   const all = await readAll();
   const t = cleanTasks(tasks);
   if (t.length) all[dir] = t; else delete all[dir];
-  await fs.mkdir(KERN_HOME, { recursive: true });
-  await fs.writeFile(FILE(), JSON.stringify(all, null, 2));
+  await atomicPrivateWrite(FILE(), JSON.stringify(all, null, 2));
   return t;
 }
 

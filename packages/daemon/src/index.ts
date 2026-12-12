@@ -1,6 +1,9 @@
 import { collectImports } from "./imports.js";
+import crypto from "node:crypto";
 import http from "node:http";
+import https from "node:https";
 import fs from "node:fs/promises";
+import { atomicPrivateWrite } from "./atomic.js";
 import os from "node:os";
 import path from "node:path";
 import { execFile } from "node:child_process";
@@ -10,6 +13,7 @@ import { reviewDetail, postComment, submitReview, withHeader } from "./reviews.j
 import { startDebug, debugState, debugCommand, stopAllDebug } from "./debugger.js";
 import { runProblems, runTests, findTodos, runAudit, formatFile } from "./diagnostics.js";
 import { WebSocketServer, WebSocket } from "ws";
+import { limits, InputError, RateLimit, readJson, validateHttp, validateStructure, parseJson, terminalMessage } from "./limits.js";
 import { PtyManager } from "./pty.js";
 import { licenseStatus, activateKey, removeKey } from "./license.js";
 import { makeBackup, listBackups, restoreBackup } from "./backup.js";
@@ -23,24 +27,27 @@ import { listDir, detectChecks, runCheck, readEnvFile } from "./project.js";
 import { searchFiles, replaceFiles, undoReplace } from "./search.js";
 import { readLog } from "./logs.js";
 import { oauthStart, oauthPoll } from "./oauth.js";
-import { createShare, getShare, revokeShare, listShares } from "./share.js";
+import { createShare, getShare, revokeShare, listShares, subscribeShare, endTerminalShares, MAX_SHARES } from "./share.js";
 import { listSessions, searchHistory, exportSession, clearHistory, purgeHistory } from "./history.js";
 import { getSettings, updateSettings } from "./settings.js";
-import { makeStreamRedactor } from "./redact.js";
-import { secretNames, setSecret, secretsProtection, dbConnectionNames, dbConnectionUrl, githubOverview, gitlabOverview, connections, linearIssues, notify } from "./integrations.js";
-import { TOKEN, HOST, authed, setCookie, sameOrigin, hostAllowed, blocked, recordFail, SECURITY_HEADERS, audit, readAudit, AUDIT_FILE, APP_DIST, serveStatic, listPlugins, servePlugin, PLUGINS_DIR } from "./security.js";
+import { makeStreamRedactor, redact as redactText } from "./redact.js";
+import { vaultStatus, setSecret, dbConnectionNames, dbConnectionUrl, githubOverview, gitlabOverview, connections, linearIssues, notify } from "./integrations.js";
+import { TOKEN, HOST, TLS_CERT, TLS_KEY, TLS_HOST, TLS_ENABLED, isSecureRequest, authed, setCookie, validToken, validLocalQueryToken, assertSafeBind, cookieToken, sessionValid, touchSession, createInvite, consumeInvite, sameOrigin, hostAllowed, blocked, recordFail, SECURITY_HEADERS, audit, readAudit, verifyAudit, auditStatus, AUDIT_FILE, APP_DIST, serveStatic, listPlugins, servePlugin, PLUGINS_DIR } from "./security.js";
 
+assertSafeBind(HOST, TOKEN, TLS_CERT, TLS_KEY, TLS_HOST);
+const tlsOptions = TLS_ENABLED ? { cert: await fs.readFile(TLS_CERT), key: await fs.readFile(TLS_KEY), minVersion: "TLSv1.2" as const } : null; // fail closed before starting agents or listening
+const desktopProof = process.env.KERN_DESKTOP_PROOF ?? "";
+delete process.env.KERN_DESKTOP_PROOF;
+delete process.env.KERN_TOKEN; // do not propagate owner credentials to child terminals
 const PORT = Number(process.env.KERN_PORT ?? 7777);
 const manager = new PtyManager();
 const agents = new AgentManager(manager);
 await agents.load();
 
-async function body(req: http.IncomingMessage): Promise<any> {
-  const chunks: Buffer[] = [];
-  for await (const c of req) chunks.push(c as Buffer);
-  const t = Buffer.concat(chunks).toString();
-  return t ? JSON.parse(t) : {};
-}
+const bodies = new WeakMap<http.IncomingMessage, unknown>();
+async function body(req: http.IncomingMessage): Promise<any> { return bodies.get(req) ?? {}; }
+const httpRate = new RateLimit(limits.httpRate);
+let activeRequests = 0;
 
 const git = (cwd: string, args: string[]) =>
   new Promise<string>((resolve, reject) =>
@@ -48,28 +55,49 @@ const git = (cwd: string, args: string[]) =>
   );
 
 const clients = new Set<WebSocket>();
-const broadcast = (o: unknown) => clients.forEach((c) => c.readyState === c.OPEN && c.send(JSON.stringify(o)));
+function sendBounded(ws: WebSocket, o: unknown) {
+  if (ws.readyState !== ws.OPEN) return;
+  if (ws.bufferedAmount > 512 * 1024) { ws.terminate(); return; }
+  ws.send(JSON.stringify(o));
+}
+const broadcast = (o: unknown) => clients.forEach(c => sendBounded(c, o));
 
 const resolveFile = (p: string) => path.resolve(p.startsWith("~") ? path.join(os.homedir(), p.slice(1)) : p);
 
-const server = http.createServer(async (req, res) => {
-  const url = new URL(req.url ?? "/", "http://x");
+const handleRequest: http.RequestListener = async (req, res) => {
+  let url: URL;
+  try { url = new URL(req.url ?? "/", "http://x"); } catch { res.writeHead(400); res.end(); return; }
   const send = (code: number, data: unknown) => {
     res.writeHead(code, { "content-type": "application/json" });
     res.end(JSON.stringify(data));
   };
   const ip = req.socket.remoteAddress ?? "";
   for (const [k, v] of Object.entries(SECURITY_HEADERS)) res.setHeader(k, v);
-  if (url.pathname.startsWith("/api/")) res.setHeader("cache-control", "no-store");
+  if (url.pathname.startsWith("/s/") || url.pathname.startsWith("/api/") || url.searchParams.has("token") || url.searchParams.has("invite")) res.setHeader("cache-control", "no-store");
+  if (isSecureRequest(req)) res.setHeader("strict-transport-security", "max-age=31536000");
+  if ((req.url?.length ?? 0) > 8192) return send(414, { error: "URL demasiado larga" });
+  if (activeRequests >= limits.requests || (url.pathname.startsWith("/api/") && !httpRate.take())) {
+    res.setHeader("connection", "close"); res.setHeader("retry-after", "1"); req.resume();
+    return send(429, { error: "Límite de solicitudes" });
+  }
+  activeRequests++;
+  try {
   if (!hostAllowed(req) || !sameOrigin(req)) {
-    audit("origin.blocked", { path: url.pathname, origin: String(req.headers.origin ?? ""), host: String(req.headers.host ?? "") }, ip);
+    audit("origin.blocked", { path: url.pathname.startsWith("/s/") ? "/s/[redacted]" : url.pathname, origin: String(req.headers.origin ?? ""), host: String(req.headers.host ?? "") }, ip);
     res.writeHead(403, { "content-type": "text/plain; charset=utf-8" });
     return void res.end("Celyn: petición de otro origen rechazada.");
+  }
+  if (req.method === "GET" && url.pathname === "/api/desktop-proof") {
+    const nonce = url.searchParams.get("nonce") ?? "";
+    if (!desktopProof || !/^[0-9a-f]{64}$/.test(nonce)) return send(404, { error: "not found" });
+    res.writeHead(200, { "content-type": "text/plain" });
+    return void res.end(crypto.createHmac("sha256", desktopProof).update(nonce).digest("hex"));
   }
   try {
     // enlaces de solo lectura: la página y sus recursos estáticos son públicos; lo sensible (el ws) exige el token del enlace
     const shareMatch = req.method === "GET" && url.pathname.match(/^\/s\/([\w-]+)$/);
     if (shareMatch) {
+      if (!TOKEN) return send(403, { error: "El visor requiere autenticación del propietario" });
       if (!getShare(shareMatch[1])) { res.writeHead(404, { "content-type": "text/plain; charset=utf-8" }); return void res.end("Este enlace ha caducado o no existe."); }
       audit("share.view", {}, ip);
       if (await serveStatic("/share.html", res)) return;
@@ -79,13 +107,23 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(429, { "content-type": "text/plain; charset=utf-8", "retry-after": "300" });
       return void res.end("Celyn: demasiados intentos fallidos. Espera unos minutos.");
     }
+    // Only the root navigation can exchange an invitation for a session.
+    if (TOKEN && req.method === "GET" && url.pathname === "/" && url.searchParams.has("invite")) {
+      if (!consumeInvite(url.searchParams.get("invite") ?? "")) {
+        recordFail(ip); audit("auth.invite.denied", {}, ip);
+        return send(401, { error: "Invitación inválida o caducada" });
+      }
+      setCookie(res);
+      res.writeHead(302, { location: "/", "cache-control": "no-store" });
+      return void res.end();
+    }
     if (!publicAsset && !authed(req, url)) {
       recordFail(ip);
       audit("auth.fail", { path: url.pathname }, ip);
       res.writeHead(401, { "content-type": "text/plain; charset=utf-8" });
-      return void res.end("Celyn: token requerido. Abre la URL con ?token=...");
+      return void res.end("Celyn: autenticación requerida. Usa una invitación HTTPS, Bearer o el acceso local.");
     }
-    if (TOKEN && url.searchParams.get("token")) {
+    if (!publicAsset && req.method === "GET" && !url.pathname.startsWith("/api/") && (validLocalQueryToken(req, url) || (url.pathname === "/" && !sessionValid(cookieToken(req)) && validToken(String(req.headers.authorization ?? "").replace(/^Bearer /, ""))))) {
       setCookie(res);
       if (req.method === "GET" && !url.pathname.startsWith("/api/")) {
         url.searchParams.delete("token");
@@ -93,25 +131,40 @@ const server = http.createServer(async (req, res) => {
         return void res.end();
       }
     }
+    if (url.pathname.startsWith("/api/") && ["POST", "PUT", "PATCH", "DELETE"].includes(req.method ?? "")) {
+      const value = await readJson(req);
+      validateHttp(url.pathname, value);
+      bodies.set(req, value);
+    }
     if (url.pathname.startsWith("/api/") && req.method !== "GET" && req.method !== "OPTIONS") audit("api." + req.method, { path: url.pathname, client: req.headers["x-kern-client"] }, ip);
-    if (url.pathname === "/api/audit") return send(200, { file: AUDIT_FILE, events: await readAudit(Number(url.searchParams.get("n") ?? 200)) });
+    if (url.pathname === "/api/audit") return send(200, { file: AUDIT_FILE, status: auditStatus(), integrity: await verifyAudit(), events: await readAudit(Number(url.searchParams.get("n") ?? 200)) });
     if (url.pathname === "/api/plugins") return send(200, { plugins: await listPlugins(), dir: PLUGINS_DIR });
     if (url.pathname.startsWith("/plugins/")) { if (await servePlugin(url.pathname.slice(9), res)) return; return send(404, { error: "not found" }); }
-    if (url.pathname === "/api/lan") {
-      const ips = Object.values(os.networkInterfaces()).flat().filter((n): n is os.NetworkInterfaceInfo => !!n && n.family === "IPv4" && !n.internal).map((n) => n.address);
-      const open = HOST !== "127.0.0.1" && HOST !== "localhost";
-      const q = TOKEN ? `/?token=${encodeURIComponent(TOKEN)}` : "/";
-      return send(200, { reachable: open, host: HOST, auth: !!TOKEN, urls: open ? (HOST === "0.0.0.0" ? ips : [HOST]).map((a) => `http://${a}:${PORT}${q}`) : [] });
+    if (url.pathname === "/api/lan" && (req.method === "GET" || req.method === "POST")) {
+      const open = TLS_ENABLED && !!TLS_HOST && !["127.0.0.1", "localhost", "::1", "[::1]"].includes(HOST);
+      const q = TOKEN && open && req.method === "POST" ? `/?invite=${encodeURIComponent(createInvite())}` : "/";
+      return send(200, { reachable: open, host: HOST, auth: !!TOKEN, urls: open ? [`https://${TLS_HOST}:${PORT}${q}`] : [] });
     }
     if (url.pathname === "/api/share" && req.method === "POST") {
+      if (!TOKEN) return send(403, { error: "Configura autenticación antes de compartir" });
       const b = await body(req);
-      if (!manager.get(String(b.id))) return send(404, { error: "Esa terminal no está activa" });
-      const s = createShare(String(b.id), Number(b.minutes), b.redact !== false);
-      audit("share.create", { id: s.id, expires: new Date(s.expires).toISOString() }, ip);
-      return send(200, { path: `/s/${s.token}`, expires: s.expires });
+      if (!b || typeof b.id !== "string" || !Number.isInteger(b.minutes) || b.minutes < 1 || b.minutes > 1440 || (b.redact !== undefined && typeof b.redact !== "boolean")) return send(400, { error: "Solicitud de enlace inválida" });
+      const terminal = manager.get(b.id);
+      if (!terminal || terminal.exited) return send(404, { error: "Esa terminal no está activa" });
+      if (listShares().length >= MAX_SHARES) return send(429, { error: "Límite de enlaces alcanzado" });
+      const s = createShare(b.id, b.minutes, b.redact !== false);
+      audit("share.create", { id: s.id, shareId: s.shareId, expires: new Date(s.expires).toISOString() }, ip);
+      return send(200, { path: `/s/${s.token}`, shareId: s.shareId, expires: s.expires });
     }
     if (url.pathname === "/api/share" && req.method === "GET") return send(200, { shares: listShares() });
-    if (url.pathname === "/api/share/revoke" && req.method === "POST") { const b = await body(req); audit("share.revoke", { all: !b.token }, ip); return send(200, { ok: revokeShare(b.token) }); }
+    if (url.pathname === "/api/share/revoke" && req.method === "POST") {
+      const b = await body(req);
+      if (!b || typeof b !== "object" || Array.isArray(b) || Object.keys(b).some(k => k !== "token" && k !== "shareId") || ("token" in b && "shareId" in b)) return send(400, { error: "Revocación inválida" });
+      const id = b.shareId ?? b.token;
+      if (Object.keys(b).length && (typeof id !== "string" || !id)) return send(400, { error: "Identificador inválido" });
+      audit("share.revoke", { all: id === undefined }, ip);
+      return send(200, { ok: revokeShare(id) });
+    }
     if (url.pathname === "/api/info") return send(200, { clients: clients.size, auth: !!TOKEN });
     if (url.pathname === "/api/layouts" && req.method === "GET") return send(200, await listLayouts());
     const m = url.pathname.match(/^\/api\/layout\/([^/]+)$/);
@@ -128,7 +181,7 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === "/api/agents/chain" && req.method === "POST") {
       const b = await body(req);
       chains = (Array.isArray(b.links) ? b.links : []).filter((l: unknown) => Array.isArray(l) && l.length === 2).map((l: string[]) => [String(l[0]), String(l[1])] as [string, string]);
-      await fs.mkdir(KERN_HOME, { recursive: true }); await fs.writeFile(CHAINS, JSON.stringify(chains));
+      await atomicPrivateWrite(CHAINS, JSON.stringify(chains));
       return send(200, { ok: true, links: chains.length });
     }
     if (url.pathname === "/api/agents" && req.method === "GET") return send(200, { agents: agents.list(), roles: Object.keys(ROLES), memory: MEMORY_FILE });
@@ -171,8 +224,8 @@ const server = http.createServer(async (req, res) => {
       catch (e) { return send(200, { status: "error", message: String((e as Error).message) }); }
     }
     if (url.pathname === "/api/secrets") {
-      if (req.method === "PUT") { const b = await body(req); try { await setSecret(b.key, String(b.value ?? "")); audit("secret.set", { key: b.key, cleared: !b.value }, ip); return send(200, { ok: true }); } catch (e) { return send(400, { error: String((e as Error).message) }); } }
-      return send(200, { configured: await secretNames(), protection: await secretsProtection() }); // nunca se devuelven los valores
+      if (req.method === "PUT") { const b = await body(req); try { if (!b || typeof b.key !== "string" || typeof b.value !== "string") return send(400, { error: "Solicitud inválida" }); await setSecret(b.key, b.value); audit("secret.set", { key: b.key, cleared: !b.value }, ip); return send(200, { ok: true }); } catch (e) { return send(400, { error: String((e as Error).message) }); } }
+      return send(200, await vaultStatus()); // nunca se devuelven los valores
     }
     if (url.pathname === "/api/github") {
       try { return send(200, await githubOverview({ repo: url.searchParams.get("repo") ?? "", cwd: url.searchParams.get("cwd") ?? "" })); } catch (e) { return send(400, { error: String((e as Error).message) }); }
@@ -335,18 +388,18 @@ const server = http.createServer(async (req, res) => {
     }
     if (url.pathname === "/api/macros") {
       const f = path.join(KERN_HOME, "macros.json");
-      if (req.method === "PUT") { await fs.mkdir(KERN_HOME, { recursive: true }); await fs.writeFile(f, JSON.stringify(await body(req), null, 2)); return send(200, { ok: true }); }
+      if (req.method === "PUT") { await atomicPrivateWrite(f, JSON.stringify(await body(req), null, 2)); return send(200, { ok: true }); }
       return send(200, JSON.parse(await fs.readFile(f, "utf8").catch(() => "{}")));
     }
     if (url.pathname === "/api/hooks") {
-      if (req.method === "PUT") { await fs.writeFile(HOOKS_FILE, JSON.stringify(await body(req), null, 2)); return send(200, { ok: true }); }
+      if (req.method === "PUT") { await atomicPrivateWrite(HOOKS_FILE, JSON.stringify(await body(req), null, 2)); return send(200, { ok: true }); }
       return send(200, { hooks: await loadHooks(), file: HOOKS_FILE });
     }
     // Layouts as code: JSON or YAML text -> saved layout
     if (url.pathname === "/api/layout-code" && req.method === "POST") {
       const b = await body(req);
       try {
-        const spec = b.format === "json" ? JSON.parse(b.text) : YAML.parse(b.text);
+        const spec = (b.format === "json" ? parseJson(b.text) : validateStructure(YAML.parse(b.text, { maxAliasCount: 0 }))) as any;
         const panels = (spec.panels ?? []).map((p: any, i: number) => ({
           id: p.id ?? `p${i}-${Math.random().toString(36).slice(2, 6)}`, type: p.type, title: p.title ?? p.type,
           x: p.x ?? i * 40, y: p.y ?? i * 40, w: p.w ?? 560, h: p.h ?? 380, props: p.props ?? {},
@@ -420,17 +473,29 @@ const server = http.createServer(async (req, res) => {
     if (!url.pathname.startsWith("/api/") && req.method === "GET" && (await serveStatic(url.pathname, res))) return;
     send(404, { error: "not found" });
   } catch (e) {
-    send(500, { error: String(e) });
+    if (res.destroyed || res.headersSent) return;
+    if (e instanceof InputError) { if (e.status === 413 || e.status === 408) res.setHeader("connection", "close"); return send(e.status, { error: e.message }); }
+    send(500, { error: "Error interno" });
   }
-});
+  } finally { activeRequests--; }
+};
+const server = tlsOptions ? https.createServer(tlsOptions, handleRequest) : http.createServer(handleRequest);
 
+server.headersTimeout = 10000;
+server.requestTimeout = 30000;
+server.keepAliveTimeout = 5000;
+server.maxConnections = 256;
 const wss = new WebSocketServer({
+  maxPayload: limits.frame,
+  perMessageDeflate: false,
   server,
   path: "/ws",
   verifyClient: (info: { req: http.IncomingMessage }) => {
-    const u = new URL(info.req.url ?? "/", "http://x");
+    if (wss.clients.size >= limits.sockets || !httpRate.take() || (info.req.url?.length ?? 0) > 8192) return false;
+    let u: URL;
+    try { u = new URL(info.req.url ?? "/", "http://x"); } catch { return false; }
     const ip = info.req.socket.remoteAddress ?? "";
-    if (u.searchParams.get("share")) return sameOrigin(info.req) && !!getShare(u.searchParams.get("share")!);
+    if (u.searchParams.has("share")) return !!TOKEN && !blocked(ip) && hostAllowed(info.req) && sameOrigin(info.req) && u.searchParams.getAll("share").length === 1 && !u.searchParams.has("token") && !!getShare(u.searchParams.get("share")!);
     if (!hostAllowed(info.req) || !sameOrigin(info.req)) { audit("origin.blocked", { path: "/ws", origin: String(info.req.headers.origin ?? "") }, ip); return false; }
     if (blocked(ip)) return false;
     const ok = authed(info.req, u);
@@ -440,53 +505,80 @@ const wss = new WebSocketServer({
 });
 const presence = () => broadcast({ type: "command", action: "presence", count: clients.size });
 
-wss.on("connection", async (ws: WebSocket, req: http.IncomingMessage) => {
+wss.on("connection", (ws: WebSocket, req: http.IncomingMessage) => {
+  const rate = new RateLimit(limits.wsRate);
+  ws.on("error", () => { /* ws handles protocol errors and closes the connection */ });
   const shareTok = new URL(req.url ?? "/", "http://x").searchParams.get("share");
   if (shareTok) {
-    // visor de solo lectura: ve una sola terminal; no recibe difusiones ni puede escribir
+    // The guest is never registered in the owner client set.
     const sh = getShare(shareTok);
-    if (!sh) return ws.close();
-    audit("share.connect", { id: sh.id }, req.socket.remoteAddress ?? "");
+    if (!sh) return ws.close(1008, "Enlace inválido");
     const sess = manager.get(sh.id);
-    if (!sess) { ws.send(JSON.stringify({ type: "exit", code: "terminal cerrada" })); return ws.close(); }
-    const out = (o: unknown) => ws.readyState === ws.OPEN && ws.send(JSON.stringify(o));
-    // con «ocultar secretos» (por defecto) el visor nunca recibe tokens ni claves en claro
+    if (!sess || sess.exited) { endTerminalShares(sh.id); return ws.close(1008, "Terminal cerrada"); }
+    let active = true;
+    let unsubscribe: (() => void) | null = null;
+    const cleanup = () => { if (!active) return; active = false; sess.listeners.delete(l); red?.discard(); unsubscribe?.(); };
+    const close = (reason: string) => { cleanup(); if (ws.readyState === ws.OPEN) ws.close(1008, reason); };
+    const out = (o: unknown) => {
+      if (!active || !getShare(shareTok) || ws.readyState !== ws.OPEN) return;
+      if (ws.bufferedAmount > 512 * 1024) { cleanup(); ws.terminate(); return; }
+      ws.send(JSON.stringify(o));
+    };
     const red = sh.redact ? makeStreamRedactor((safe) => out({ type: "output", data: safe, id: sh.id })) : null;
-    const l = (ev: any) => (ev.type === "output" && red ? red.push(ev.data) : ev.type === "output" || ev.type === "exit" ? out({ ...ev, id: sh.id }) : undefined); // busy/done no se enseñan a quien mira
-    const { redact: redactText } = await import("./redact.js");
-    out({ type: "ready", id: sh.id, replay: sh.redact ? redactText(sess.buffer) : sess.buffer, cols: sess.proc.cols, rows: sess.proc.rows, redacted: sh.redact });
+    const l = (ev: any) => {
+      if (ev.type === "exit") { red?.flush(); out({ type: "exit", code: ev.code, id: sh.id }); }
+      else if (ev.type === "output") { if (red) red.push(ev.data); else out({ type: "output", data: ev.data, id: sh.id }); }
+    };
+    unsubscribe = subscribeShare(shareTok, reason => close(reason === "expired" ? "Enlace caducado" : reason === "terminal" ? "Terminal cerrada" : "Enlace revocado"));
+    if (!unsubscribe) return close("Enlace no disponible");
+    ws.once("close", cleanup);
+    ws.once("error", cleanup);
+    // Any guest message is ignored; no owner dispatch, even with a valid owner cookie.
+    ws.on("message", () => { if (!rate.take()) ws.close(1008, "Límite de mensajes"); });
     sess.listeners.add(l);
-    const t = setTimeout(() => ws.close(), Math.max(0, sh.expires - Date.now()));
-    ws.on("close", () => { sess.listeners.delete(l); clearTimeout(t); });
-    ws.on("message", () => {}); // se ignora todo lo que envíe el visor
+    audit("share.connect", { id: sh.id, shareId: sh.shareId }, req.socket.remoteAddress ?? "");
+    out({ type: "ready", id: sh.id, replay: sh.redact ? redactText(sess.buffer) : sess.buffer, cols: sess.proc.cols, rows: sess.proc.rows, redacted: sh.redact });
     return;
+  }
+  // A cookie-authenticated socket must not outlive the server-side session.
+  const session = cookieToken(req);
+  const sessionBound = !!TOKEN && sessionValid(session);
+  if (sessionBound) {
+    const timer = setInterval(() => { if (!sessionValid(session)) ws.close(1008, "Sesión caducada"); }, 1000);
+    ws.once("close", () => clearInterval(timer));
   }
   clients.add(ws);
   presence();
   audit("ws.connect", {}, req.socket.remoteAddress ?? "");
   const attached = new Map<string, () => void>();
-  const sendJson = (o: unknown) => ws.readyState === ws.OPEN && ws.send(JSON.stringify(o));
+  const sendJson = (o: unknown) => sendBounded(ws, o);
 
   const attach = (id: string) => {
     const s = manager.get(id);
     if (!s || attached.has(id)) return;
-    const l = (ev: any) => sendJson({ ...ev, id });
+    const l = (ev: any) => { sendJson({ ...ev, id }); if (ev.type === "exit") { attached.get(id)?.(); attached.delete(id); } };
     s.listeners.add(l);
     attached.set(id, () => s.listeners.delete(l));
   };
 
-  ws.on("message", async (raw) => {
-    let msg: any;
-    try {
-      msg = JSON.parse(raw.toString());
-    } catch {
-      return;
-    }
+  let pending = 0, pendingBytes = 0;
+  let queue = Promise.resolve();
+  ws.on("message", (raw, binary) => {
+    if (ws.readyState !== ws.OPEN) return;
+    const bytes = Buffer.byteLength(raw.toString());
+    if (binary || !rate.take() || pending >= 32 || pendingBytes + bytes > 512 * 1024) { ws.close(binary ? 1003 : 1008, "Mensaje rechazado"); return; }
+    let msg;
+    try { msg = terminalMessage(raw.toString()); } catch { ws.close(1008, "Mensaje inválido"); return; }
+    pending++; pendingBytes += bytes;
+    queue = queue.then(async () => {
+      if (ws.readyState !== ws.OPEN) return;
+      if (sessionBound && !touchSession(session)) { ws.close(1008, "Sesión caducada"); return; }
     switch (msg.type) {
       case "create": {
         audit("pty.create", { id: msg.id }, req.socket.remoteAddress ?? "");
         const existed = manager.get(msg.id);
         const extraEnv = !existed && typeof msg.envFile === "string" && msg.envFile ? await readEnvFile(msg.cwd, msg.envFile) : {}; // sin envFile no hay await: el orden de mensajes no cambia
+        if (ws.readyState !== ws.OPEN) return;
         manager.create(msg.id, msg.cols, msg.rows, msg.cwd, undefined, undefined, extraEnv);
         const s = manager.get(msg.id)!;
         sendJson({ type: "ready", id: msg.id, replay: existed ? s.buffer : "", existed: !!existed });
@@ -507,6 +599,7 @@ wss.on("connection", async (ws: WebSocket, req: http.IncomingMessage) => {
         manager.kill(msg.id);
         break;
     }
+    }).catch(() => { ws.close(1008, "Operación rechazada"); }).finally(() => { pending--; pendingBytes -= bytes; });
   });
   ws.on("close", () => { clients.delete(ws); presence(); attached.forEach((d) => d()); });
 });
@@ -562,7 +655,6 @@ setInterval(() => purgeHistory(getSettings().historyDays).catch(() => {}), 6 * 3
 
 server.listen(PORT, HOST, () => {
   console.log(`kern daemon on ${HOST}:${PORT}${TOKEN ? " (token requerido)" : ""}`);
-  if (HOST !== "127.0.0.1" && HOST !== "localhost" && !TOKEN) console.warn("Aviso: expuesto en la red SIN token: define KERN_TOKEN");
 });
 process.on("SIGINT", () => { stopAllDebug(); process.exit(0); });
 process.on("SIGTERM", () => { stopAllDebug(); process.exit(0); });

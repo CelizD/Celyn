@@ -1,12 +1,14 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { execSync } from "node:child_process";
+import { execSync, execFileSync, spawn } from "node:child_process";
+import https from "node:https";
+import path from "node:path";
 import zlib from "node:zlib";
 import os from "node:os";
 import http from "node:http";
 import { createRequire } from "node:module";
-import { startDaemon, openApp, tempRepo, waitTerm, termText } from "./helpers.mjs";
+import { ROOT, startDaemon, openApp, tempRepo, waitTerm, termText } from "./helpers.mjs";
 
 let d;
 before(async () => { d = await startDaemon({ port: 7810 }); });
@@ -132,6 +134,60 @@ test("HTTP, SQL y layouts como código vía CLI", async () => {
   assert.equal((await (await fetch(d.url + "/api/layout/code")).json()).panels.length, 2);
 });
 
+test("seguridad: TLS obligatorio, invitación LAN y origen exacto", async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "kern-tls-"));
+  const cert = path.join(home, "cert.pem"), key = path.join(home, "key.pem");
+  const token = "token-regresion-0123456789", port = 7898;
+  const env = { ...process.env, KERN_HOME: home, KERN_HOST: "0.0.0.0", KERN_PORT: String(port), KERN_TOKEN: token, KERN_TLS_HOST: "celyn.test", KERN_TLS_CERT: "", KERN_TLS_KEY: "" };
+  const args = [path.join(ROOT, "node_modules/tsx/dist/cli.mjs"), path.join(ROOT, "packages/daemon/src/index.ts")];
+  let child;
+  try {
+    const denied = spawn(process.execPath, args, { cwd: ROOT, env, stdio: "ignore" });
+    await new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => { denied.kill(); reject(new Error("daemon sin TLS no terminó")); }, 8000);
+      denied.once("exit", code => { clearTimeout(timeout); try { assert.ok(typeof code === "number" && code !== 0); resolve(); } catch (e) { reject(e); } });
+    });
+    execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1", "-subj", "/CN=celyn.test", "-addext", "subjectAltName=DNS:celyn.test", "-keyout", key, "-out", cert], { stdio: "ignore" });
+    child = spawn(process.execPath, args, { cwd: ROOT, env: { ...env, KERN_TLS_CERT: cert, KERN_TLS_KEY: key }, stdio: "ignore" });
+    const request = (pathname, method = "GET", headers = {}) => new Promise((resolve, reject) => {
+      const r = https.request({ host: "127.0.0.1", port, servername: "celyn.test", ca: fs.readFileSync(cert), path: pathname, method, headers: { host: "celyn.test:" + port, ...headers } }, res => {
+        const body = []; res.on("data", c => body.push(c)); res.on("end", () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(body).toString() }));
+      });
+      r.on("error", reject); r.setTimeout(5000, () => r.destroy()); r.end();
+    });
+    const headers = { authorization: "Bearer " + token };
+    let ready = false;
+    for (let i = 0; i < 80; i++) { try { ready = (await request("/api/info", "GET", headers)).status === 200; if (ready) break; } catch {} await new Promise(r => setTimeout(r, 250)); }
+    assert.ok(ready, "daemon HTTPS con certificado validado");
+    assert.equal((await request("/api/info", "GET", { ...headers, host: "evil.test:" + port })).status, 403);
+    assert.equal((await request("/api/lan", "POST", { ...headers, origin: "http://celyn.test:" + port })).status, 403);
+    assert.equal((await request("/api/lan", "POST", { ...headers, origin: "https://evil.test:" + port })).status, 403);
+    assert.equal((await request("/api/lan", "POST")).status, 401);
+    const meta = JSON.parse((await request("/api/lan", "GET", headers)).body);
+    assert.deepEqual(meta.urls, ["https://celyn.test:" + port + "/"]);
+    const issued = JSON.parse((await request("/api/lan", "POST", headers)).body);
+    assert.ok(issued.urls[0].startsWith("https://") && issued.urls[0].includes("invite=") && !issued.urls[0].includes(token));
+    const invite = new URL(issued.urls[0]).search;
+    const first = await request("/" + invite);
+    assert.equal(first.status, 302);
+    assert.equal(first.headers.location, "/");
+    const cookie = first.headers["set-cookie"][0];
+    assert.ok(cookie.includes("Secure") && cookie.includes("HttpOnly") && !cookie.includes(token));
+    assert.equal(first.headers["strict-transport-security"], "max-age=31536000");
+    assert.equal((await request("/api/info", "GET", { cookie: cookie.split(";")[0] })).status, 200);
+    assert.equal((await request("/api/lan", "POST", { cookie: cookie.split(";")[0] })).status, 403);
+    assert.equal((await request("/" + invite)).status, 401);
+    const WebSocket = (await import("ws")).default;
+    const connect = (origin) => new Promise((resolve, reject) => {
+      const ws = new WebSocket("wss://127.0.0.1:" + port + "/ws", { servername: "celyn.test", ca: fs.readFileSync(cert), headers: { host: "celyn.test:" + port, cookie: cookie.split(";")[0], origin } });
+      ws.once("open", () => { ws.close(); resolve(); }); ws.once("error", reject);
+    });
+    await connect("https://celyn.test:" + port);
+    await assert.rejects(() => connect("http://celyn.test:" + port));
+
+  } finally { child?.kill(); fs.rmSync(home, { recursive: true, force: true }); }
+});
+
 test("seguridad: con token todo exige autenticación y los secretos no se devuelven", async () => {
   const s = await startDaemon({ port: 7811, token: "tok123" });
   try {
@@ -139,13 +195,24 @@ test("seguridad: con token todo exige autenticación y los secretos no se devuel
     assert.equal((await fetch(s.url + "/api/layouts?token=mal")).status, 401);
     const h = { authorization: "Bearer tok123", "content-type": "application/json" };
     assert.equal((await fetch(s.url + "/api/layouts", { headers: h })).status, 200);
+    const denied = await fetch(s.url + "/assets/no-existe.js?token=mal", { redirect: "manual" });
+    assert.equal(denied.headers.get("set-cookie"), null);
+    const login = await fetch(s.url + "/?token=tok123", { redirect: "manual" });
+    assert.equal(login.status, 302);
+    assert.equal(login.headers.get("location"), "/");
+    const cookie = login.headers.get("set-cookie");
+    assert.ok(cookie?.includes("HttpOnly") && cookie.includes("Max-Age=28800"));
+    assert.ok(!cookie.includes("tok123"), "la cookie no contiene el token maestro");
+    assert.equal((await fetch(s.url + "/api/layouts", { headers: { cookie: cookie.split(";")[0] } })).status, 200);
+    assert.equal((await fetch(s.url + "/api/layouts", { headers: { cookie: "kern=tok123" } })).status, 401);
+
     await fetch(s.url + "/api/secrets", { method: "PUT", headers: h, body: JSON.stringify({ key: "linear_key", value: "SECRETO" }) });
     const txt = await (await fetch(s.url + "/api/secrets", { headers: h })).text();
     assert.ok(!txt.includes("SECRETO"));
     assert.deepEqual(JSON.parse(txt).configured, ["linear_key"]);
     const audit = await (await fetch(s.url + "/api/audit", { headers: h })).json();
     assert.ok(audit.events.some((e) => e.event === "auth.fail"));
-  } finally { s.stop(); }
+  } finally { await s.stop(); }
 });
 
 test("cuentas: conectar GitHub y GitLab (servidores simulados) y ver PRs/MRs con su CI", async () => {
@@ -190,7 +257,7 @@ test("cuentas: conectar GitHub y GitLab (servidores simulados) y ver PRs/MRs con
       await app.page.waitForFunction(() => document.body.innerText.includes("Merge requests (1)") && document.body.innerText.includes("#5") && !!document.querySelector(".dot.err"));
       assert.deepEqual(app.errors, []);
     } finally { await app.browser.close(); }
-  } finally { s.stop(); mock.close(); }
+  } finally { await s.stop(); mock.close(); }
 });
 
 test("estilo: bienvenida con saludo, menú lateral (paneles, crear, ir a) y tema claro/oscuro persistente", async () => {
@@ -540,10 +607,37 @@ test("compartir terminal en solo lectura: enlace temporal, sin escritura y revoc
     assert.equal((await fetch(s.url + "/s/inventado")).status, 404);
     // un token de enlace no vale para la API ni para el ws normal
     await assert.rejects(() => new Promise((res, rej) => { const w = new WebSocket(s.url.replace("http", "ws") + "/ws?token=" + token); w.on("open", res); w.on("error", rej); }));
-    await fetch(s.url + "/api/share/revoke", { method: "POST", headers: H, body: JSON.stringify({ token }) });
+    const list = await (await fetch(s.url + "/api/share", { headers: H })).json();
+    assert.equal(list.shares[0].shareId, sh.shareId);
+    assert.ok(!JSON.stringify(list).includes(token));
+    assert.equal(page.headers.get("cache-control"), "no-store");
+    assert.equal((await fetch(s.url + "/api/layouts", { headers: { authorization: "Bearer " + token } })).status, 401);
+    assert.equal((await fetch(s.url + "/api/share/revoke", { method: "POST", headers: H, body: JSON.stringify({ token: null }) })).status, 400);
+    const second = new WebSocket(s.url.replace("http", "ws") + "/ws?share=" + token);
+    await new Promise((r, j) => { second.once("open", r); second.once("error", j); });
+    const closed = w => new Promise((r, j) => { const t = setTimeout(() => j(Error("viewer not disconnected")), 3000); w.once("close", (code, reason) => { clearTimeout(t); r([code, reason.toString()]); }); });
+    const both = [closed(viewer), closed(second)];
+    const rev = await (await fetch(s.url + "/api/share/revoke", { method: "POST", headers: H, body: JSON.stringify({ shareId: sh.shareId }) })).json();
+    assert.equal(rev.ok, true);
+    assert.deepEqual(await Promise.all(both), [[1008, "Enlace revocado"], [1008, "Enlace revocado"]]);
     assert.equal((await fetch(s.url + sh.path)).status, 404);
-    viewer.close(); owner.close();
-  } finally { s.stop(); }
+    await assert.rejects(() => new Promise((res, rej) => { const w = new WebSocket(s.url.replace("http", "ws") + "/ws?share=" + token); w.on("open", res); w.on("error", rej); }));
+    // Revocar todos conserva la sesión del propietario, pero no las de invitados.
+    const mk = async () => (await (await fetch(s.url + "/api/share", { method: "POST", headers: H, body: JSON.stringify({ id: "shr", minutes: 5 }) })).json()).path.split("/").pop();
+    const t1 = await mk(), t2 = await mk();
+    const open = async (t) => { const w = new WebSocket(s.url.replace("http", "ws") + "/ws?share=" + t); await new Promise((r, j) => { w.once("open", r); w.once("error", j); }); return w; };
+    const a = await open(t1), b = await open(t2);
+    const allClosed = [closed(a), closed(b)];
+    await fetch(s.url + "/api/share/revoke", { method: "POST", headers: H, body: "{}" });
+    assert.deepEqual(await Promise.all(allClosed), [[1008, "Enlace revocado"], [1008, "Enlace revocado"]]);
+    assert.equal(owner.readyState, WebSocket.OPEN);
+    const t3 = await mk(), c = await open(t3);
+    const terminalClose = closed(c);
+    owner.send(JSON.stringify({ type: "kill", id: "shr" }));
+    assert.deepEqual(await terminalClose, [1008, "Terminal cerrada"]);
+    assert.equal((await fetch(s.url + "/s/" + t3)).status, 404);
+    owner.close();
+  } finally { await s.stop(); }
 });
 
 test("inicio de sesión con código de dispositivo (GitHub y GitLab simulados)", async () => {
@@ -576,16 +670,16 @@ test("inicio de sesión con código de dispositivo (GitHub y GitLab simulados)",
       await app.act("Conectar cuentas");
       await app.page.waitForSelector("button[data-o='GitHub']");
     } finally { await app.browser.close(); }
-  } finally { s.stop(); mock.close(); }
+  } finally { await s.stop(); mock.close(); }
 });
 
 test("secretos: se tachan en el historial y en la terminal compartida; el estado del cifrado se informa", async () => {
   const WebSocket = (await import("ws")).default;
-  const s = await startDaemon({ port: 7815, env: { KERN_NO_KEYCHAIN: "1" } });
-  const J = { "content-type": "application/json" };
+  const s = await startDaemon({ port: 7815, token: "fixture-owner-0123456789", env: { KERN_NO_KEYCHAIN: "1" } });
+  const J = { "content-type": "application/json", authorization: "Bearer fixture-owner-0123456789" };
   const TOKEN = "ghp_abcdefghijklmnopqrstuvwxyz0123456789";
   try {
-    const owner = new WebSocket(s.url.replace("http", "ws") + "/ws");
+    const owner = new WebSocket(s.url.replace("http", "ws") + "/ws", { headers: J });
     await new Promise((r) => owner.on("open", r));
     owner.send(JSON.stringify({ type: "create", id: "sec1", cols: 100, rows: 24, cwd: "/tmp" }));
     await new Promise((r) => setTimeout(r, 900));
@@ -600,15 +694,15 @@ test("secretos: se tachan en el historial y en la terminal compartida; el estado
     assert.ok(txt(raw).includes(TOKEN), "sin ocultar sí lo ve (opción explícita)");
     // historial: ni la búsqueda, ni el archivo en disco ni la exportación lo contienen
     await new Promise((r) => setTimeout(r, 400));
-    assert.deepEqual((await (await fetch(s.url + "/api/history/search?q=" + TOKEN)).json()).hits, []);
-    assert.match(await (await fetch(s.url + "/api/history/export?id=sec1&format=txt")).text(), /TOK=••••••/);
+    assert.deepEqual((await (await fetch(s.url + "/api/history/search?q=" + TOKEN, { headers: J })).json()).hits, []);
+    assert.match(await (await fetch(s.url + "/api/history/export?id=sec1&format=txt", { headers: J })).text(), /TOK=••••••/);
     assert.ok(!fs.readFileSync(`${s.home}/history/sec1.jsonl`, "utf8").includes(TOKEN), "nunca se escribe en disco");
     // política: ajustes y estado del cifrado
     const cfg = await (await fetch(s.url + "/api/settings", { method: "PUT", headers: J, body: JSON.stringify({ historyDays: 7 }) })).json();
     assert.equal(cfg.historyDays, 7); assert.equal(cfg.historyRedact, true);
-    assert.equal((await (await fetch(s.url + "/api/secrets")).json()).protection, "none");
+    assert.equal((await (await fetch(s.url + "/api/secrets", { headers: J })).json()).protection, "none");
     safe.close(); raw.close(); owner.close();
-  } finally { s.stop(); }
+  } finally { await s.stop(); }
 });
 
 test("editor de .env, variables en plantillas, QR del móvil y navegación con Alt+flechas", async () => {
@@ -821,14 +915,14 @@ test("si el daemon se cae aparece el aviso de conexión y se recupera solo", asy
     const app = await openApp(s2.url);
     try {
       await app.page.evaluate(() => window.kern.newPanel("notes", {}, "n"));
-      s2.stop();
+      await s2.stop();
       await app.page.waitForSelector("#conn-banner", { timeout: 15000 });
       assert.match(await app.page.locator("#conn-banner").innerText(), /Sin conexión con el daemon/);
       s2 = await startDaemon({ port });
       await app.page.waitForSelector("#conn-banner", { state: "detached", timeout: 30000 });
       await app.page.waitForFunction(() => /recuperada/.test(document.querySelector("#toasts")?.textContent ?? ""));
     } finally { await app.browser.close(); }
-  } finally { s2.stop(); }
+  } finally { await s2.stop(); }
 });
 
 test("visita guiada: se abre desde la paleta, avanza con Intro y no vuelve a aparecer sola", async () => {
@@ -991,7 +1085,7 @@ test("revisión de PR: archivos, diff con comentarios, comentar una línea y apr
       assert.deepEqual(posts[1].body, { event: "APPROVE" });
       assert.equal(posts[1].url, "/repos/o/r/pulls/7/reviews");
     } finally { await app.browser.close(); }
-  } finally { s2.stop(); fake.close(); }
+  } finally { await s2.stop(); fake.close(); }
 });
 
 test("enlaces en la terminal: Ctrl+clic en ruta:línea:col abre el editor en esa línea", async () => {
@@ -1154,7 +1248,7 @@ test("terminal SSH: reintenta sola cuando la conexión falla y para al salir con
     await app.page.waitForTimeout(4000);
     assert.equal(fs.readFileSync(counter, "utf8").trim(), "3", "al salir con código 0 ya no reconecta");
     assert.deepEqual(app.errors, []);
-  } finally { await app.browser.close(); s.stop(); }
+  } finally { await app.browser.close(); await s.stop(); }
 });
 
 // Accesibilidad: axe-core (WCAG 2.1 A/AA) en los cuatro temas y en las vistas principales
@@ -1281,7 +1375,7 @@ test("fondo con imagen: rayos generados, imagen propia con efectos, atenuación,
     assert.match(b.img, /linear-gradient/, "la atenuación por defecto se aplica");
     // punteado: la imagen resultante solo tiene dos colores
     await act("Imagen de fondo, efecto: Punteado");
-    await page.waitForFunction(() => /blob:/.test(document.getElementById("viewport").style.backgroundImage));
+    await page.waitForFunction((previous) => { const current = document.getElementById("viewport").style.backgroundImage; return /blob:/.test(current) && current !== previous; }, b.img);
     const colors = await page.evaluate(async () => {
       const url = /url\("([^"]+)"\)/.exec(document.getElementById("viewport").style.backgroundImage)[1];
       const im = new Image(); im.src = url; await im.decode();
@@ -1652,7 +1746,7 @@ test("licencia comercial: clave firmada se activa, la falsa o vencida se rechaza
     await page.waitForTimeout(400);
     assert.equal((await status()).state, "noncommercial");
     assert.deepEqual(app.errors, []);
-  } finally { await app.browser.close(); s.stop(); }
+  } finally { await app.browser.close(); await s.stop(); }
 });
 
 test("licencia: sin clave pública configurada la app no pide nada y no deja activar", async () => {
@@ -1661,5 +1755,144 @@ test("licencia: sin clave pública configurada la app no pide nada y no deja act
     assert.deepEqual(await (await fetch(s.url + "/api/license")).json(), { state: "noncommercial", configured: false });
     const r = await fetch(s.url + "/api/license", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ key: "KERN-a.b" }) });
     assert.equal(r.status, 400);
-  } finally { s.stop(); }
+  } finally { await s.stop(); }
+});
+
+test("AT-03: plugins privilegiados requieren consentimiento explícito", async () => {
+  for (const enabled of ["0", "1"]) {
+    const s = await startDaemon({ port: enabled === "1" ? 7901 : 7900, env: { KERN_ENABLE_TRUSTED_PLUGINS: enabled } });
+    try {
+      const dir = path.join(s.home, "plugins");
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, "fixture.js"), "export default () => {};");
+      const listed = await (await fetch(s.url + "/api/plugins")).json();
+      assert.deepEqual(listed.plugins, enabled === "1" ? ["fixture.js"] : []);
+      assert.equal((await fetch(s.url + "/plugins/fixture.js")).status, enabled === "1" ? 200 : 404);
+      assert.equal((await fetch(s.url + "/api/desktop-proof?nonce=" + "a".repeat(64))).status, 404);
+    } finally { await s.stop(); }
+  }
+});
+
+test("AT-03: iframe de navegador no comparte origen ni almacenamiento", async () => {
+  await withApp(async ({ page }) => {
+    await page.evaluate(() => window.kern.newPanel("browser", {}, "aislado"));
+    const frame = page.locator('iframe[title="Página web"]');
+    assert.equal(await frame.getAttribute("sandbox"), "allow-scripts allow-forms");
+    const result = await frame.contentFrame().locator("body").evaluate(() => {
+      try { void window.parent.document; return "accessible"; } catch { return "isolated"; }
+    });
+    assert.equal(result, "isolated");
+  });
+});
+
+test("AT-04: daemon sin autenticación no emite enlaces de invitado", async () => {
+  const r = await fetch(d.url + "/api/share", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: "any", minutes: 5 }) });
+  assert.equal(r.status, 403);
+});
+
+test("AT-05: vault bloqueado preserva archivo y layout antiguos; no escribe ni borra", async () => {
+  const s = await startDaemon({ port: 7902, env: { KERN_NO_KEYCHAIN: "1" } });
+  try {
+    const file = path.join(s.home, "secrets.json");
+    const old = JSON.stringify({ github_token: "legacy-fixture-value" });
+    fs.writeFileSync(file, old);
+    const status = await (await fetch(s.url + "/api/secrets")).json();
+    assert.equal(status.locked, true); assert.deepEqual(status.configured, []);
+    const put = (value) => fetch(s.url + "/api/secrets", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ key: "github_token", value }) });
+    assert.equal((await put("replacement")).status, 400);
+    assert.equal((await put("")).status, 400);
+    assert.equal(fs.readFileSync(file, "utf8"), old);
+    const dir = path.join(s.home, "layouts"); fs.mkdirSync(dir, { recursive: true });
+    const layout = JSON.stringify({ panels: [{ type: "sql", props: { db: "postgres://user:legacy-fixture-password@localhost/db" } }] });
+    const lf = path.join(dir, "legacy.json"); fs.writeFileSync(lf, layout);
+    const r = await fetch(s.url + "/api/layout/legacy");
+    assert.equal(r.ok, false); assert.ok(!(await r.text()).includes("legacy-fixture-password"));
+    assert.equal((await fetch(s.url + "/api/layout/legacy", { method: "PUT", headers: { "content-type": "application/json" }, body: "{}" })).ok, false);
+    assert.equal(fs.readFileSync(lf, "utf8"), layout);
+  } finally { await s.stop(); }
+});
+
+test("AT-05: migra URL SQL y secreto legado antes de entregar layout", async () => {
+  const s = await startDaemon({ port: 7903 });
+  try {
+    const file = path.join(s.home, "secrets.json");
+    fs.writeFileSync(file, JSON.stringify({ github_token: "synthetic-legacy-value" }));
+    const dir = path.join(s.home, "layouts"); fs.mkdirSync(dir, { recursive: true });
+    const lf = path.join(dir, "legacy.json");
+    fs.writeFileSync(lf, JSON.stringify({ panels: [{ type: "sql", props: { db: "postgres://user:synthetic-sql-password@localhost/db" } }] }));
+    const r = await fetch(s.url + "/api/layout/legacy"); assert.equal(r.status, 200);
+    const layout = await r.json(); assert.match(layout.panels[0].props.db, /^@migrated-/);
+    assert.ok(!fs.readFileSync(lf, "utf8").includes("synthetic-sql-password"));
+    const stored = JSON.parse(fs.readFileSync(file, "utf8"));
+    assert.ok(Object.values(stored).every(v => v.startsWith("enc2:")));
+    assert.ok(!JSON.stringify(stored).includes("synthetic-"));
+    assert.deepEqual((await (await fetch(s.url + "/api/sql/connections")).json()).names, [layout.panels[0].props.db.slice(1)]);
+  } finally { await s.stop(); }
+});
+
+test("AT-06: oversized HTTP, invalid schemas, WS frames and terminal quota leave daemon responsive", { timeout: 30000 }, async () => {
+  const WS = (await import("ws")).default;
+  const s = await startDaemon({ port: 7896, env: { KERN_MAX_BODY_BYTES: "1024", KERN_MAX_WS_BYTES: "1024", KERN_MAX_TERMINALS: "1", KERN_WS_RATE: "3" } });
+  const peers = [];
+  const post = (body) => fetch(s.url + "/api/command", { method: "POST", headers: { "content-type": "application/json" }, body });
+  const connect = async () => {
+    const ws = new WS(s.url.replace("http", "ws") + "/ws");
+    peers.push(ws);
+    await new Promise((resolve, reject) => { ws.once("open", resolve); ws.once("error", reject); });
+    return ws;
+  };
+  const rejected = async (ws, message) => {
+    const closed = new Promise(resolve => ws.once("close", resolve));
+    ws.send(message);
+    return await closed;
+  };
+  try {
+    assert.equal((await post("x".repeat(2048))).status, 413);
+    assert.equal((await post("{")).status, 400);
+    assert.equal((await post("null")).status, 400);
+    const chunked = await new Promise((resolve, reject) => {
+      const req = http.request(s.url + "/api/command", { method: "POST", headers: { "content-type": "application/json" } }, res => { res.resume(); resolve(res.statusCode); });
+      req.on("error", reject); req.write("x".repeat(700)); req.end("x".repeat(700));
+    });
+    assert.equal(chunked, 413);
+    assert.equal(await rejected(await connect(), '{"type":"resize","id":"x","cols":0,"rows":24}'), 1008);
+    assert.equal(await rejected(await connect(), "x".repeat(2048)), 1009);
+    const owner = await connect();
+    const ready = new Promise(resolve => owner.on("message", m => { if (JSON.parse(m.toString()).type === "ready") resolve(); }));
+    owner.send(JSON.stringify({ type: "create", id: "quota-one", cols: 80, rows: 24 }));
+    await ready;
+    assert.equal(await rejected(owner, JSON.stringify({ type: "create", id: "quota-two", cols: 80, rows: 24 })), 1008);
+    const flood = await connect();
+    const done = new Promise(resolve => flood.once("close", resolve));
+    for (let i = 0; i < 30; i++) flood.send(JSON.stringify({ type: "resize", id: "none", cols: 80, rows: 24 }));
+    assert.equal(await done, 1008);
+    assert.equal((await fetch(s.url + "/api/info")).status, 200);
+    const cleanup = await connect();
+    cleanup.send(JSON.stringify({ type: "kill", id: "quota-one" }));
+  } finally { for (const ws of peers) ws.terminate(); await s.stop(); }
+});
+
+test("AT-06: HTTP concurrency, repeated rejections and recovery", { timeout: 30000 }, async () => {
+  const s = await startDaemon({ port: 7897, env: { KERN_MAX_HTTP_ACTIVE: "1", KERN_HTTP_RATE: "300", KERN_MAX_BODY_BYTES: "1024" } });
+  let held;
+  try {
+    const completion = new Promise((resolve, reject) => {
+      held = http.request(s.url + "/api/command", { method: "POST", headers: { "content-type": "application/json" } }, res => { res.resume(); resolve(res.statusCode); });
+      held.on("error", reject); held.write("{");
+    });
+    let saturated = false;
+    for (let i = 0; i < 30; i++) {
+      if ((await fetch(s.url + "/api/info")).status === 429) { saturated = true; break; }
+      await new Promise(r => setTimeout(r, 50));
+    }
+    assert.equal(saturated, true);
+    held.end("}");
+    assert.equal(await completion, 200);
+    for (let i = 0; i < 100; i++) {
+      const res = await fetch(s.url + "/api/settings", { method: "PUT", body: '{"historyRecord":"false"}' });
+      assert.equal(res.status, 400); await res.text();
+    }
+    assert.equal((await fetch(s.url + "/api/info")).status, 200);
+    assert.equal((await fetch(s.url + "/api/settings")).status, 200);
+  } finally { held?.destroy(); await s.stop(); }
 });
