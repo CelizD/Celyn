@@ -85,13 +85,33 @@ export function applyEffect(d: Uint8ClampedArray, w: number, h: number, effect: 
   }
 }
 
-let cached: { effect: Effect; url: string } | null = null;
-function forget() { if (cached) URL.revokeObjectURL(cached.url); cached = null; }
+// Cache per effect and image generation. Concurrent paints share a promise, so one
+// render never revokes a URL another paint is about to display.
+const cached = new Map<Effect, string>();
+const pending = new Map<Effect, Promise<string | null>>();
+let generation = 0;
+function forget() {
+  generation++;
+  for (const url of cached.values()) URL.revokeObjectURL(url);
+  cached.clear();
+  pending.clear();
+}
 
 /** Imagen guardada con el efecto aplicado, como URL de objeto (null si no hay imagen) */
-export async function renderImage(effect: Effect): Promise<string | null> {
-  if (cached && cached.effect === effect) return cached.url;
-  const blob = await getBlob(); if (!blob) return null;
+export function renderImage(effect: Effect): Promise<string | null> {
+  const url = cached.get(effect);
+  if (url) return Promise.resolve(url);
+  const running = pending.get(effect);
+  if (running) return running;
+  const current = generation;
+  const job = renderEffect(effect, current).finally(() => {
+    if (pending.get(effect) === job) pending.delete(effect);
+  });
+  pending.set(effect, job);
+  return job;
+}
+async function renderEffect(effect: Effect, current: number): Promise<string | null> {
+  const blob = await getBlob(); if (!blob || current !== generation) return null;
   let out: Blob = blob;
   if (effect !== "original") {
     const bmp = await createImageBitmap(blob);
@@ -102,9 +122,10 @@ export async function renderImage(effect: Effect): Promise<string | null> {
     ctx.putImageData(img, 0, 0);
     out = await new Promise<Blob>((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error("No se pudo aplicar el efecto"))), effect === "punteado" ? "image/png" : "image/jpeg", 0.9));
   }
-  forget();
-  cached = { effect, url: URL.createObjectURL(out) };
-  return cached.url;
+  if (current !== generation) return null;
+  const url = URL.createObjectURL(out);
+  cached.set(effect, url);
+  return url;
 }
 
 // ---------- rayos generados ----------

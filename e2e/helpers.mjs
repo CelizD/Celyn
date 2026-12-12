@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -13,14 +14,14 @@ export async function startDaemon({ port, token = "", env = {} }) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "kern-e2e-"));
   const proc = spawn(process.execPath, [path.join(ROOT, "node_modules/tsx/dist/cli.mjs"), path.join(ROOT, "packages/daemon/src/index.ts")], {
     cwd: ROOT, stdio: "ignore",
-    env: { ...process.env, KERN_HOME: home, KERN_PORT: String(port), KERN_HOST: "127.0.0.1", KERN_TOKEN: token, ...env },
+    env: { ...process.env, KERN_HOME: home, KERN_PORT: String(port), KERN_HOST: "127.0.0.1", KERN_TOKEN: token, KERN_VAULT_KEY: crypto.randomBytes(32).toString("base64"), ...env },
   });
   const url = `http://127.0.0.1:${port}`;
   for (let i = 0; i < 80; i++) {
     try { if ((await fetch(url + "/api/info", { headers: token ? { authorization: "Bearer " + token } : {} })).ok) break; } catch {}
     await new Promise((r) => setTimeout(r, 250));
   }
-  return { url, home, stop: () => { proc.kill(); fs.rmSync(home, { recursive: true, force: true }); } };
+  return { url, home, stop: () => { proc.kill(); fs.rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); } };
 }
 
 export async function openApp(url) {
@@ -31,7 +32,7 @@ export async function openApp(url) {
   const answers = [];
   page.on("dialog", (d) => d.accept(answers.shift() ?? ""));
   // cada prueba trabaja en su propio layout para no contaminarse
-  await page.addInitScript(() => { if (!sessionStorage.getItem("e2e")) { sessionStorage.setItem("e2e", "1"); localStorage.setItem("kern.layout", "t" + Math.random().toString(36).slice(2, 8)); } });
+  await page.addInitScript(() => { if (window.top !== window) return; if (!sessionStorage.getItem("e2e")) { sessionStorage.setItem("e2e", "1"); localStorage.setItem("kern.layout", "t" + Math.random().toString(36).slice(2, 8)); } });
   await page.goto(url);
   await page.waitForFunction(() => window.kern);
   const act = async (label) => {

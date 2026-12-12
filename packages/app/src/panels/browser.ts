@@ -2,7 +2,7 @@ import type { PanelContent } from "../panel";
 import { icon, withIcon, dot } from "../icons";
 
 declare global {
-  interface Window { kernDesktop?: { isDesktop: boolean; lan?: { get(): Promise<{ on: boolean }>; set(on: boolean): Promise<{ ok: boolean }> }; onQuickCapture(cb: () => void): void; checkUpdates?(): Promise<{ ok: boolean; message?: string; current?: string; latest?: string; available?: boolean }> } }
+  interface Window { kernDesktop?: { isDesktop: boolean; lan?: { get(): Promise<{ on: boolean }>; set(on: boolean): Promise<{ ok: boolean; message?: string }> }; onQuickCapture(cb: () => void): void; checkUpdates?(): Promise<{ ok: boolean; message?: string; current?: string; latest?: string; available?: boolean }> } }
 }
 
 /** En la app de escritorio usa un <webview> real (con DevTools); en el navegador, un iframe. */
@@ -17,8 +17,8 @@ export function createBrowser(props: Record<string, any>, onChange: () => void):
       ${desktop ? `<button class="dt" title="DevTools" aria-label="DevTools">${icon("wrench", 15)}</button>` : ""}
     </div>
     ${desktop
-      ? `<webview style="flex:1;background:#fff" partition="persist:kern" allowpopups></webview>`
-      : `<iframe title="Página web" style="flex:1;border:0;background:#fff" sandbox="allow-scripts allow-same-origin allow-forms allow-popups"></iframe>`}`;
+      ? `<webview style="flex:1;background:#fff" partition="persist:kern-guest-v2"></webview>`
+      : `<iframe title="Página web" style="flex:1;border:0;background:#fff" sandbox="allow-scripts allow-forms"></iframe>`}`;
   const u = el.querySelector<HTMLInputElement>(".u")!;
   const view = el.querySelector<any>(desktop ? "webview" : "iframe")!;
   u.value = props.url ?? "";
@@ -26,6 +26,9 @@ export function createBrowser(props: Record<string, any>, onChange: () => void):
   const go = () => {
     let v = u.value.trim();
     if (v && !/^[a-z]+:\/\//i.test(v)) v = "http://" + v;
+    if (v) {
+      try { const target = new URL(v); if (!["http:", "https:"].includes(target.protocol) || target.username || target.password || target.origin === location.origin) return; } catch { return; }
+    }
     u.value = v; props.url = v; onChange();
     view.src = v || "about:blank";
   };

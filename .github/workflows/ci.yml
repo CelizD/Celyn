@@ -25,6 +25,18 @@ jobs:
       - run: npm ci
       - name: Integridad de la documentación técnica
         run: cd docs/technical && sha256sum -c SHA256SUMS.txt
+      - name: Evidencia de auditoría npm (total y producción)
+        shell: bash
+        run: |
+          for scope in all production desktop-all desktop-production; do
+            args=()
+            if [[ "$scope" == desktop-* ]]; then args+=(--prefix desktop); fi
+            if [[ "$scope" == *production ]]; then args+=(--omit=dev); fi
+            status=0
+            npm audit "${args[@]}" --json > "$RUNNER_TEMP/audit-$scope.json" || status=$?
+            echo "AUDIT $scope exit=$status"
+            node -e 'const j=require(process.argv[1]); if(j.error){console.log(JSON.stringify(j.error));process.exit(1)}; if(!j.metadata)process.exit(1); console.log(JSON.stringify({metadata:j.metadata.vulnerabilities,vulnerabilities:j.vulnerabilities},null,2))' "$RUNNER_TEMP/audit-$scope.json"
+          done
       - name: Tipos
         run: npm run typecheck
       - name: Tests
@@ -33,20 +45,20 @@ jobs:
         run: npm run build
       - name: Instalar navegador para las pruebas
         run: npx playwright install --with-deps chromium
+      - name: AT-06 resistencia y memoria RSS
+        run: node scripts/at06-soak.mjs
       - name: Pruebas de extremo a extremo
         run: npm run e2e
       - name: Prueba de la app de escritorio (Electron, con pantalla virtual)
-        continue-on-error: true
         run: |
           sudo apt-get install -y xvfb
           npm ci --prefix desktop
           xvfb-run -a npm run e2e:desktop
 
   # Windows y macOS: comprobación de tipos, pruebas unitarias (incluye terminales reales) y compilación.
-  # Las pruebas e2e siguen en Linux (usan bash). Es informativo: no bloquea el CI de Linux.
+  # Las pruebas E2E de navegador siguen en Linux; todos los trabajos son bloqueantes.
   portable:
     runs-on: ${{ matrix.os }}
-    continue-on-error: true
     strategy:
       fail-fast: false
       matrix:
@@ -73,7 +85,6 @@ jobs:
       - name: Compilar la interfaz
         run: npm run build
       - name: Prueba de la app de escritorio (Electron)
-        continue-on-error: true
         run: |
           npm ci --prefix desktop
           npm run e2e:desktop

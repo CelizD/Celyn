@@ -1,3 +1,5 @@
+import { limits, InputError } from "./limits.js";
+import { endTerminalShares } from "./share.js";
 import * as pty from "node-pty";
 import os from "node:os";
 import fs from "node:fs";
@@ -64,6 +66,7 @@ export class PtyManager {
   create(id: string, cols = 80, rows = 24, cwd?: string, shell?: string, args: string[] = [], env: Record<string, string> = {}): Session {
     const existing = this.sessions.get(id);
     if (existing) return existing;
+    if (this.sessions.size >= limits.terminals) throw new InputError(429, "Límite de terminales");
     // "~" no lo expande el sistema al hacer chdir
     if (cwd === "~" || cwd?.startsWith("~/") || cwd?.startsWith("~\\")) cwd = path.join(os.homedir(), cwd.slice(1));
     const sh = shell ?? process.env.SHELL ?? (os.platform() === "win32" ? "powershell.exe" : "bash");
@@ -88,6 +91,7 @@ export class PtyManager {
       rec?.end();
       s.exited = true;
       s.listeners.forEach((l) => l({ type: "exit", code: exitCode }));
+      endTerminalShares(id);
       this.sessions.delete(id);
     });
     this.sessions.set(id, s);

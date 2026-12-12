@@ -181,18 +181,22 @@ async function applyLayout(l: Layout) {
 }
 
 async function switchLayout(name: string) {
+  let l: Layout | null;
+  try { l = await loadLayout(name); } catch { toast("Layout protegido: desbloquea el vault antes de abrirlo"); return; }
   currentLayout = name;
   localStorage.setItem("kern.layout", name);
-  const l = await loadLayout(name);
   if (l) await applyLayout(l);
   else await applyLayout({ panels: [], view: { x: 0, y: 0, zoom: 1 } });
 }
 
 async function setSecret(key: string, label: string) {
-  const configured: string[] = (await (await fetch("/api/secrets")).json()).configured;
+  const status = await (await fetch("/api/secrets")).json();
+  if (status.locked) { toast("Vault bloqueado; desbloquea la clave original"); return; }
+  const configured: string[] = status.configured;
   const v = await askText(`${label}\n(se guarda solo en el daemon; ${configured.includes(key) ? "YA configurado — deja vacío para borrar" : "aún no configurado"})`, "");
   if (v === null) return;
-  await fetch("/api/secrets", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ key, value: v.trim() }) });
+  const result = await fetch("/api/secrets", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ key, value: v.trim() }) });
+  if (!result.ok) { toast((await result.json()).error ?? "No se guardó"); return; }
   toast(v.trim() ? "Guardado" : "Borrado");
 }
 
@@ -322,7 +326,7 @@ async function actions(q: string): Promise<Action[]> {
       return { label: on ? "Acceso desde el móvil: desactivar (reinicia Celyn)" : "Acceso desde el móvil: activar (reinicia Celyn)", hint: on ? "activo" : "solo este equipo", run: async () => {
         const ask = on ? "Celyn volverá a escuchar solo en este equipo y se reiniciará.\n\n¿Continuar?"
           : "Celyn escuchará en tu red (con una clave secreta) para abrirlo desde el móvil.\n\nQuien tenga esa clave y esté en tu red tendría una shell completa de este equipo: no la compartas. Windows puede pedirte permiso en el firewall: acepta solo para redes privadas.\n\nCelyn se reiniciará. ¿Continuar?";
-        if (await askConfirm(ask)) await window.kernDesktop!.lan!.set(!on);
+        if (await askConfirm(ask)) { const result = await window.kernDesktop!.lan!.set(!on); if (!result.ok) toast(result.message ?? "No se pudo activar el acceso móvil"); }
       } };
     })()] : []),
     { label: "Abrir Celyn en el móvil (código QR)", hint: "misma red wifi", run: showMobileQr },
@@ -630,7 +634,7 @@ async function applyTemplate(t: Template) {
 }
 
 async function showMobileQr() {
-  const j = await (await fetch("/api/lan")).json();
+  const j = await (await fetch("/api/lan", { method: "POST" })).json();
   const back = Object.assign(document.createElement("div"), { style: "position:fixed;inset:0;background:var(--overlay);z-index:200000;display:grid;place-items:center" });
   const card = document.createElement("div");
   card.style.cssText = "background:var(--panel);border:1px solid var(--border);border-radius:18px;padding:22px;max-width:min(420px,92vw);box-shadow:var(--shadow-lg);text-align:center";
@@ -639,10 +643,10 @@ async function showMobileQr() {
   back.onclick = (e) => { if (e.target === back) close(); };
   window.addEventListener("keydown", function k(e) { if (e.key === "Escape") { close(); window.removeEventListener("keydown", k); } });
   if (!j.reachable || !j.urls.length) {
-    card.innerHTML = `<h3 style="font-family:var(--serif)">Celyn solo escucha en este equipo</h3>${window.kernDesktop?.lan ? `<p style="color:var(--dim)">Abre la paleta (Ctrl+K) y elige <b>Acceso desde el móvil: activar</b>. Celyn se reiniciará con acceso desde la red.</p>` : `<p style="color:var(--dim)">Para abrirlo desde el móvil, reinicia Celyn con acceso a la red y un token:</p><pre style="text-align:left;background:var(--code-bg);padding:10px;border-radius:10px;overflow:auto">KERN_HOST=0.0.0.0 KERN_TOKEN=elige-una-clave kern</pre><p style="color:var(--dim)">Luego vuelve a abrir esta opción.</p>`}<button>Cerrar</button>`;
+    card.innerHTML = `<h3 style="font-family:var(--serif)">Celyn solo escucha en este equipo</h3>${window.kernDesktop?.lan ? `<p style="color:var(--dim)">Abre la paleta (Ctrl+K) y elige <b>Acceso desde el móvil: activar</b>. Celyn se reiniciará con acceso desde la red.</p>` : `<p style="color:var(--dim)">Para abrirlo desde el móvil, reinicia Celyn con acceso a la red y un token:</p><pre style="text-align:left;background:var(--code-bg);padding:10px;border-radius:10px;overflow:auto">KERN_TLS_CERT, KERN_TLS_KEY, KERN_TLS_HOST y KERN_TOKEN; kern serve --host 0.0.0.0</pre><p style="color:var(--dim)">Luego vuelve a abrir esta opción.</p>`}<button>Cerrar</button>`;
   } else {
     const qr = qrcode(0, "M"); qr.addData(j.urls[0]); qr.make();
-    card.innerHTML = `<h3 style="font-family:var(--serif);margin-top:0">Escanea con el móvil</h3><div class="qr" style="background:#fff;padding:10px;border-radius:12px;display:inline-block">${qr.createSvgTag({ cellSize: 5, margin: 0, scalable: true })}</div><p style="word-break:break-all;font:12px ui-monospace,monospace">${j.urls.map((u: string) => u.replace(/token=[^&]+/, "token=••••")).join("<br>")}</p><p style="color:var(--dim);font-size:12.5px">El móvil debe estar en la misma red. ${j.auth ? "El código incluye tu token: no lo enseñes ni lo captures." : "Aviso: sin token, cualquiera en tu red podría entrar. Define KERN_TOKEN."}</p><button>Cerrar</button>`;
+    card.innerHTML = `<h3 style="font-family:var(--serif);margin-top:0">Escanea con el móvil</h3><div class="qr" style="background:#fff;padding:10px;border-radius:12px;display:inline-block">${qr.createSvgTag({ cellSize: 5, margin: 0, scalable: true })}</div><p style="word-break:break-all;font:12px ui-monospace,monospace">${j.urls.map((u: string) => u.replace(/invite=[^&]+/, "invite=••••")).join("<br>")}</p><p style="color:var(--dim);font-size:12.5px">El móvil debe estar en la misma red. ${j.auth ? "La invitación caduca en 5 minutos y es de un solo uso. No la compartas. Usa una red de confianza o un túnel cifrado." : "Aviso: sin token, cualquiera en tu red podría entrar. Define KERN_TOKEN."}</p><button>Cerrar</button>`;
     const svg = card.querySelector<SVGElement>(".qr svg"); if (svg) { svg.style.width = "220px"; svg.style.height = "220px"; }
   }
   card.querySelector("button")!.onclick = close;

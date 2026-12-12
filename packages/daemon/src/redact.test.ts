@@ -14,6 +14,10 @@ describe("redact", () => {
     for (const s of ["ghp_abc", "abcd1234efgh", "SuperSecreta", "abcdefghijklmnop123456", "hunter2hunter2", "AKIAABCDEFGHIJKLMNOP"]) expect(t).not.toContain(s);
     expect(t).toContain("postgres://admin:••••••@db.local");
   });
+  it("descarta el texto pendiente al revocar el visor", () => {
+    vi.useFakeTimers();
+    try { const emit = vi.fn(); const r = makeStreamRedactor(emit); r.push("pending"); r.discard(); vi.advanceTimersByTime(1000); expect(emit).not.toHaveBeenCalled(); } finally { vi.useRealTimers(); }
+  });
   it("no toca texto normal", () => {
     expect(redact("npm run build\nCompilado en 3 s")).toBe("npm run build\nCompilado en 3 s");
   });
