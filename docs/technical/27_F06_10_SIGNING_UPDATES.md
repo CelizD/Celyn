@@ -11,7 +11,7 @@
 ## Verificación local
 - `npm run test:scripts`: 28 pruebas (8 de integridad —válido aceptado, alterado/incompleto/incoherente rechazado—, 3 de configuración de escritorio y mutaciones de política para la nueva estructura).
 - `actionlint` sin avisos.
-- **No ejecutado en un runner:** `actions/download-artifact@v8` con `merge-multiple`, `actions/attest@v4` y el adjuntado a la release se validan solo sintácticamente. Primera ejecución real = evidencia pendiente.
+- Primera ejecución real: la etiqueta `v0.2.0-rc1` pasó por `download-artifact` con `merge-multiple`, la atestación (`actions/attest`) y el adjuntado a la release sin errores; la atestación del instalador existe. Falta verificarla desde una máquina externa (`gh attestation verify`).
 
 ## Qué NO se logra (límites honestos)
 - **No hay firma de código.** `CSC_IDENTITY_AUTO_DISCOVERY: "false"` se mantiene. Windows (SmartScreen) y macOS (Gatekeeper) seguirán avisando de «desarrollador no verificado»; macOS sin firma/notarización no permite autoactualización.

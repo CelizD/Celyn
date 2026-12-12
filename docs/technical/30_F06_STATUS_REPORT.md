@@ -35,7 +35,7 @@ Leyenda de evidencia: **CI** = pruebas automáticas en las tres plataformas; **M
 3. `innerHTML` dinámico: triado (doc 31; 4 clases de hallazgos corregidas, trinquete en CI) pero sin revisión humana independiente; no se afirma ausencia de XSS.
 4. La cadena de auditoría no resiste a quien reescriba todo `audit.log`; el `manifest.json` de backups no resiste a quien escriba en su directorio.
 5. 11 vulnerabilidades moderadas en dependencias del escritorio; npm sugiere un cambio mayor (electron-builder@24.13.3) no aplicado.
-6. Acciones de terceros con etiquetas mutables, no hashes de commit; Semgrep sin verificación de hash.
+6. Acciones de terceros ya fijadas por hash de commit (guardado por `ci-policy`); Semgrep sin verificación de hash.
 
 **Gobierno y procesos**
 7. `main` sin protección verificable y no es la rama por defecto: nada impide fusionar con CI rojo salvo la disciplina actual. Las comprobaciones `check`, `portable` y `supply-chain` no están marcadas como requeridas.
@@ -61,7 +61,6 @@ Leyenda de evidencia: **CI** = pruebas automáticas en las tres plataformas; **M
 ## 5. Trabajo que puede hacerse sin el propietario
 - Cierre ordenado del daemon (vaciar la cola de auditoría en SIGTERM) y medición de throughput.
 - Probar la ruta `CELYN_*` en E2E.
-- Fijar acciones de terceros por hash de commit.
 - Evaluar bajar electron-builder (cambio mayor) en una rama con pruebas de empaquetado.
 
 ## 6. Condición para el acta
