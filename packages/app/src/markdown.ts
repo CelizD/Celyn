@@ -1,5 +1,5 @@
+import { esc } from "./html.js";
 // Renderizador Markdown mínimo y seguro: escapa todo el HTML antes de interpretar nada.
-const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
 function inline(src: string): string {
   const codes: string[] = [];

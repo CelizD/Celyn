@@ -1,7 +1,7 @@
 import { askConfirm } from "../dialogs";
 import type { PanelContent } from "../panel";
 import { icon, withIcon, dot } from "../icons";
-const esc = (s: string) => String(s).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]!);
+import { esc, num } from "../html.js";
 const field = "background:var(--code-bg);color:inherit;border:1px solid var(--border);border-radius:8px;padding:3px 8px";
 interface M { file: string; path: string; line: number; col: number; text: string }
 
@@ -44,7 +44,7 @@ export function createSearch(props: Record<string, any>, onChange: () => void, o
         const r = document.createElement("div");
         r.className = "sr-hit"; r.dataset.file = file; r.dataset.line = String(m.line);
         r.style.cssText = "padding:2px 10px 2px 28px;cursor:pointer;font:12px ui-monospace,monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis";
-        r.innerHTML = `<span style="color:var(--dim)">${m.line}:</span> ${esc(m.text)}`;
+        r.innerHTML = `<span style="color:var(--dim)">${num(m.line)}:</span> ${esc(m.text)}`;
         r.onmouseenter = () => (r.style.background = "var(--accent-soft)"); r.onmouseleave = () => (r.style.background = "");
         r.onclick = () => openAt(m.path, m.line, m.col);
         res.append(r);

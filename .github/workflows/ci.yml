@@ -91,6 +91,9 @@ jobs:
       - name: Guías contra el código (enlaces, CLI, variables, etiquetas)
         if: ${{ !cancelled() }}
         run: node scripts/docs-check.mjs
+      - name: innerHTML dinámico revisado (sin interpolaciones nuevas sin escapar)
+        if: ${{ !cancelled() }}
+        run: node scripts/innerhtml-triage.mjs --check
       - name: SCA (npm audit con excepciones caducables)
         if: ${{ !cancelled() }}
         run: node scripts/audit-gate.mjs supply-chain

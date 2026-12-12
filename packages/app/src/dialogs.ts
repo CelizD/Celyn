@@ -1,3 +1,4 @@
+import { esc } from "./html.js";
 // prompt(), confirm() y alert() no existen en la app de escritorio (Electron): prompt() lanza un error y confirm()
 // devuelve siempre false, así que botones como «Lanzar agente» no hacían nada. Aquí hay versiones propias que
 // se usan en el escritorio; en un navegador normal se siguen usando las nativas.
@@ -10,7 +11,7 @@ function modal(message: string, opts: { input?: "line" | "area"; def?: string; o
     wrap.className = "kdlg-wrap";
     wrap.innerHTML = `<div class="kdlg" role="dialog" aria-modal="true" aria-labelledby="kdlg-msg"><div id="kdlg-msg" class="kdlg-msg"></div>
       ${opts.input === "area" ? '<textarea class="kdlg-in" rows="6" aria-label="Respuesta"></textarea>' : opts.input ? '<input class="kdlg-in" aria-label="Respuesta">' : ""}
-      <div class="kdlg-btns">${opts.cancel === false ? "" : '<button type="button" class="kdlg-no">Cancelar</button>'}<button type="button" class="kdlg-ok">${opts.ok ?? "Aceptar"}</button></div></div>`;
+      <div class="kdlg-btns">${opts.cancel === false ? "" : '<button type="button" class="kdlg-no">Cancelar</button>'}<button type="button" class="kdlg-ok">${esc(opts.ok ?? "Aceptar")}</button></div></div>`;
     wrap.querySelector(".kdlg-msg")!.textContent = message;
     const inp = wrap.querySelector<HTMLInputElement | HTMLTextAreaElement>(".kdlg-in");
     if (inp) inp.value = opts.def ?? "";
