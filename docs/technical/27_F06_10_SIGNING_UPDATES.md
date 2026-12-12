@@ -1,0 +1,27 @@
+# F06.10 — Firma, integridad y actualizaciones (AT-10)
+
+**Estado:** candidato, pendiente de CI y revisión. **AT-10 NO se puede cerrar**: la firma de código (Windows Authenticode, Apple Developer ID + notarización) exige certificados y cuentas del propietario que no existen. Este bloque entrega lo verificable sin ellos y deja explícito lo que falta. Cubre SEC-004, ADR-015 y ADR-017 de forma parcial.
+
+## Qué se implementa
+1. **Manifiesto de integridad** (`scripts/release-integrity.mjs`, `make` / `verify`). Genera `SHA256SUMS` y `release-manifest.json` (versión, commit, nombre/hash/tamaño por archivo) sobre los instaladores, blockmaps y `latest*.yml`. `verify` rechaza: archivo alterado (hash o tamaño), ausente, no listado, enlace simbólico, nombre con ruta insegura (`..`, absoluta, `\`), entradas duplicadas o malformadas, discrepancia entre `SHA256SUMS` y manifiesto, y versión/commit distintos de los esperados.
+2. **Publicación en tres etapas** (`release.yml`): `ci` → `build` (solo lectura; sube los artefactos) → `publish` (reúne artefactos, genera y **verifica** el manifiesto, emite **atestación de procedencia SLSA** con `actions/attest@v4` y, solo con tag, adjunta todo a la release). La escritura (`contents`, `id-token`, `attestations`, `artifact-metadata`) queda solo en `publish`; `build`, que ejecuta código de dependencias, ya no puede escribir.
+3. **Destino de actualizaciones corregido**: `desktop/package.json` (`build.publish` y `repository.url`) apuntaba a `CelizD/Kern` (nombre antiguo); ahora `CelizD/Celyn`. `scripts/desktop-config.test.mjs` lo fija.
+4. **Guarda de CI** (`scripts/ci-policy.mjs`) ampliada: `publish` debe depender de `build`, verificar integridad, atestar y ser el único con escritura.
+
+## Verificación local
+- `npm run test:scripts`: 28 pruebas (8 de integridad —válido aceptado, alterado/incompleto/incoherente rechazado—, 3 de configuración de escritorio y mutaciones de política para la nueva estructura).
+- `actionlint` sin avisos.
+- **No ejecutado en un runner:** `actions/download-artifact@v8` con `merge-multiple`, `actions/attest@v4` y el adjuntado a la release se validan solo sintácticamente. Primera ejecución real = evidencia pendiente.
+
+## Qué NO se logra (límites honestos)
+- **No hay firma de código.** `CSC_IDENTITY_AUTO_DISCOVERY: "false"` se mantiene. Windows (SmartScreen) y macOS (Gatekeeper) seguirán avisando de «desarrollador no verificado»; macOS sin firma/notarización no permite autoactualización.
+- El manifiesto y la atestación prueban **integridad y procedencia** (qué workflow y commit construyó los archivos), no la identidad de un editor. Quien controle el repositorio o el workflow puede producir atestaciones válidas.
+- `electron-updater` con builds sin firmar solo valida el `sha512` de `latest*.yml` de la **misma** release de GitHub: no detecta un atacante que pueda editar la release. Los instaladores hoy no verifican `SHA256SUMS` ni la atestación por sí solos; la verificación es manual (`node scripts/release-integrity.mjs verify`, `gh attestation verify`).
+- `autoDownload = true` y `autoInstallOnAppQuit = true` siguen activos en `desktop/main.cjs` también para builds sin firmar. **Decisión del propietario pendiente**: desactivarlos (actualización con confirmación) mientras no haya firma. No se cambió el comportamiento sin su aprobación.
+- Las acciones de terceros siguen con etiquetas mutables, no hashes de commit.
+
+## Pendiente para cerrar AT-10 (requiere propietario)
+- Certificado de firma de Windows y Apple Developer ID con notarización; secretos `CSC_LINK`, `CSC_KEY_PASSWORD` y credenciales de Apple en el repositorio; quitar `CSC_IDENTITY_AUTO_DISCOVERY: "false"`.
+- Prueba AT-10 real: instalador firmado aceptado y alterado rechazado por el sistema operativo.
+- Primera ejecución de `release.yml` con tag de prueba y `gh attestation verify` sobre un instalador descargado.
+- Mientras no exista firma: mantener la beta como «sin firmar» claramente etiquetada y no aprobar producción (doc 07).

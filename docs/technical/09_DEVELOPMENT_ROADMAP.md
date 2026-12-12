@@ -15,13 +15,13 @@
 | 06.06 | Esquemas y límites | 06.02 | AT-06 | Integrado (PR #8); doc 23; auditoría no totalmente limpia (11 moderadas en escritorio); cierre AT-06 sin registrar |
 | 06.07 | Auditoría y persistencia | 06.05/06 | AT-07 | Integrado (PR #13); doc 24; CI verde en tres sistemas; falta validación manual de `fsync` y permisos en Windows; cierre AT-07 sin registrar |
 | 06.08 | SCA/SAST/SBOM | 06.01 | AT-08 | Integrado (PR #16); doc 25; CI verde; 90 avisos innerHTML sin triar; sin CodeQL; cierre AT-08 sin registrar |
-| 06.09 | CI obligatorio multiplataforma | 06.03/08 | AT-09 | En curso: candidato con pruebas locales (doc 26); pendiente CI, revisión y evidencia de fallo deliberado |
-| 06.10 | Firma y actualizaciones | 06.09 | AT-10 | Pendiente |
+| 06.09 | CI obligatorio multiplataforma | 06.03/08 | AT-09 | Integrado (PR #17, doc 26); evidencia de fallo deliberado pendiente |
+| 06.10 | Firma y actualizaciones | 06.09 | AT-10 | En curso: integridad y procedencia (doc 27); firma de código bloqueada por certificados del propietario |
 | 06.11 | Marca compatible | 06.07 | AT-11 | Pendiente |
 | 06.12 | Guías actualizadas | 06.02–11 | AT-12 | Pendiente |
 | 06.13 | Validación integral y cierre | todos | AT-13 | Pendiente |
 ## Estado de avance (12-12-2026)
-Fuente: historial de `main` y documentos 16–26. Ningún gate AT-01 a AT-13 está cerrado formalmente; «Integrado» significa código fusionado en `main`, no aceptación. F06 sigue abierta; el acta formal está pendiente (doc 15). Bloque en curso: 06.09 (CI obligatorio).
+Fuente: historial de `main` y documentos 16–27. Ningún gate AT-01 a AT-13 está cerrado formalmente; «Integrado» significa código fusionado en `main`, no aceptación. F06 sigue abierta; el acta formal está pendiente (doc 15). Bloque en curso: 06.10 (integridad y procedencia; firma de código pendiente de certificados, doc 27).
 Cada bloque requiere cambio real, prueba negativa/regresión, evidencia CI, revisión y registro de pendientes. No marcar cerrado por documento solamente.
 ## Posteriores
 F07 comercialización/licencias; F08 UX, accesibilidad y rendimiento con baseline medido; F09 plugins e integraciones con permisos; F10 RC estable 1.0.0, soporte y operaciones. No asignar fechas sin conocer recursos.
