@@ -1,3 +1,4 @@
+import { envv } from "./env.js";
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import http from "node:http";
@@ -6,11 +7,11 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { KERN_HOME } from "./layouts.js";
 
-export const TOKEN = process.env.KERN_TOKEN ?? "";
-export const HOST = process.env.KERN_HOST ?? "127.0.0.1";
-export const TLS_CERT = process.env.KERN_TLS_CERT ?? "";
-export const TLS_KEY = process.env.KERN_TLS_KEY ?? "";
-export const TLS_HOST = process.env.KERN_TLS_HOST ?? "";
+export const TOKEN = envv("TOKEN") ?? "";
+export const HOST = envv("HOST") ?? "127.0.0.1";
+export const TLS_CERT = envv("TLS_CERT") ?? "";
+export const TLS_KEY = envv("TLS_KEY") ?? "";
+export const TLS_HOST = envv("TLS_HOST") ?? "";
 export const TLS_ENABLED = !!TLS_CERT && !!TLS_KEY;
 export const isSecureRequest = (req: http.IncomingMessage) => (req.socket as TLSSocket | undefined)?.encrypted === true;
 
@@ -84,7 +85,7 @@ export function assertSafeBind(host: string, token: string, cert = "", key = "",
     if (LOOPBACK.has(publicHost.toLowerCase())) throw new Error("Celyn: KERN_TLS_HOST debe identificar este equipo en la red");
   }
 }
-const extraHosts = new Set((process.env.KERN_ALLOWED_HOSTS ?? "").split(",").map((h) => h.trim().toLowerCase()).filter(Boolean));
+const extraHosts = new Set((envv("ALLOWED_HOSTS") ?? "").split(",").map((h) => h.trim().toLowerCase()).filter(Boolean));
 const hostName = (h: string) => h.toLowerCase().replace(/:\d+$/, "");
 
 /** Si la petición trae Origin (navegadores en POST, PUT, DELETE y WebSocket), debe ser el mismo sitio.
@@ -152,7 +153,7 @@ export { audit, readAudit, verifyAudit, auditStatus, AUDIT_FILE } from "./audit.
 
 // ---------- static app (headless mode) ----------
 const here = path.dirname(fileURLToPath(import.meta.url));
-export const APP_DIST = process.env.KERN_APP_DIST ?? path.resolve(here, "../../app/dist");
+export const APP_DIST = envv("APP_DIST") ?? path.resolve(here, "../../app/dist");
 const MIME: Record<string, string> = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".ttf": "font/ttf", ".woff2": "font/woff2", ".map": "application/json" };
 
 export async function serveStatic(pathname: string, res: http.ServerResponse): Promise<boolean> {
@@ -177,12 +178,12 @@ export async function serveStatic(pathname: string, res: http.ServerResponse): P
 // ---------- plugins ----------
 export const PLUGINS_DIR = path.join(KERN_HOME, "plugins");
 export async function listPlugins(): Promise<string[]> {
-  if (process.env.KERN_ENABLE_TRUSTED_PLUGINS !== "1") return [];
+  if (envv("ENABLE_TRUSTED_PLUGINS") !== "1") return [];
   try { return (await fs.readdir(PLUGINS_DIR)).filter((f) => f.endsWith(".js") || f.endsWith(".mjs")); }
   catch { return []; }
 }
 export async function servePlugin(name: string, res: http.ServerResponse): Promise<boolean> {
-  if (process.env.KERN_ENABLE_TRUSTED_PLUGINS !== "1" || !/^[\w.-]+\.m?js$/.test(name)) return false;
+  if (envv("ENABLE_TRUSTED_PLUGINS") !== "1" || !/^[\w.-]+\.m?js$/.test(name)) return false;
   try {
     const data = await fs.readFile(path.join(PLUGINS_DIR, name));
     res.writeHead(200, { "content-type": "text/javascript" });

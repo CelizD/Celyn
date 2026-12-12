@@ -1,3 +1,4 @@
+import { envv } from "./env.js";
 // Claves de licencia comerciales: firmadas con Ed25519 y comprobadas sin internet ni servidor.
 // Una clave es `KERN-<datos>.<firma>`. La clave privada con la que se firman nunca está en el repositorio ni en la app.
 import crypto from "node:crypto";
@@ -10,7 +11,7 @@ export interface LicenseInfo { id: string; name: string; plan: string; iat: numb
 export type Verdict = { ok: true; info: LicenseInfo } | { ok: false; reason: "formato" | "firma" | "vencida" | "sin-clave"; info?: LicenseInfo };
 
 const PREFIX = "KERN-";
-export const publicKey = () => process.env.KERN_LICENSE_PUBKEY ?? LICENSE_PUBLIC_KEY;
+export const publicKey = () => envv("LICENSE_PUBKEY") ?? LICENSE_PUBLIC_KEY;
 const pubObj = (pub: string) => crypto.createPublicKey({ key: Buffer.from(pub, "base64url"), format: "der", type: "spki" });
 
 /** Firma una licencia con la clave privada (PEM). Solo lo usa el script del vendedor. */

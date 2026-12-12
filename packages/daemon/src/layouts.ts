@@ -1,9 +1,10 @@
+import { resolveHome } from "./env.js";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { atomicPrivateWrite } from "./atomic.js";
 
-export const KERN_HOME = process.env.KERN_HOME ?? path.join(os.homedir(), ".kern");
+export const KERN_HOME = resolveHome();
 const dir = () => path.join(KERN_HOME, "layouts");
 const safe = (n: string) => n.replace(/[^a-zA-Z0-9_-]/g, "_") || "default";
 

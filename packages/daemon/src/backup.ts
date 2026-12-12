@@ -1,3 +1,4 @@
+import { envv } from "./env.js";
 // Copia de seguridad automática de layouts y ajustes. Solo se copian archivos de configuración sin secretos:
 // nunca secrets.json, master.key, historial de terminales ni la auditoría.
 import fs from "node:fs/promises";
@@ -59,7 +60,7 @@ export async function makeBackup(opts: { force?: boolean; keep?: number; now?: D
     await fs.writeFile(path.join(staging, MANIFEST), JSON.stringify({ version: 1, files: manifest }, null, 2), { mode: 0o600 });
     await fs.rename(staging, base);
   } catch (e) { await fs.rm(staging, { recursive: true, force: true }).catch(() => {}); throw e; }
-  const keep = Math.max(1, opts.keep ?? (Number(process.env.KERN_BACKUP_KEEP) || 10));
+  const keep = Math.max(1, opts.keep ?? (Number(envv("BACKUP_KEEP")) || 10));
   for (const old of (await listBackups()).slice(keep)) await fs.rm(path.join(dirBackups(), old.name), { recursive: true, force: true });
   return { name, files: files.size };
 }

@@ -1,3 +1,4 @@
+import { envv, scrubEnv } from "./env.js";
 import { collectImports } from "./imports.js";
 import crypto from "node:crypto";
 import http from "node:http";
@@ -36,10 +37,10 @@ import { TOKEN, HOST, TLS_CERT, TLS_KEY, TLS_HOST, TLS_ENABLED, isSecureRequest,
 
 assertSafeBind(HOST, TOKEN, TLS_CERT, TLS_KEY, TLS_HOST);
 const tlsOptions = TLS_ENABLED ? { cert: await fs.readFile(TLS_CERT), key: await fs.readFile(TLS_KEY), minVersion: "TLSv1.2" as const } : null; // fail closed before starting agents or listening
-const desktopProof = process.env.KERN_DESKTOP_PROOF ?? "";
-delete process.env.KERN_DESKTOP_PROOF;
-delete process.env.KERN_TOKEN; // do not propagate owner credentials to child terminals
-const PORT = Number(process.env.KERN_PORT ?? 7777);
+const desktopProof = envv("DESKTOP_PROOF") ?? "";
+scrubEnv("DESKTOP_PROOF");
+scrubEnv("TOKEN"); // do not propagate owner credentials to child terminals
+const PORT = Number(envv("PORT") ?? 7777);
 const manager = new PtyManager();
 const agents = new AgentManager(manager);
 await agents.load();
@@ -650,7 +651,7 @@ setInterval(async () => {
 
 purgeHistory(getSettings().historyDays).catch(() => {});
 // copia automática de layouts y ajustes: poco después de arrancar y luego cada 6 horas (solo si algo cambió)
-if (!process.env.KERN_NO_BACKUP) { setTimeout(() => makeBackup().catch(() => {}), 8000).unref(); setInterval(() => makeBackup().catch(() => {}), 6 * 3600_000).unref(); }
+if (!envv("NO_BACKUP")) { setTimeout(() => makeBackup().catch(() => {}), 8000).unref(); setInterval(() => makeBackup().catch(() => {}), 6 * 3600_000).unref(); }
 setInterval(() => purgeHistory(getSettings().historyDays).catch(() => {}), 6 * 3600_000);
 
 server.listen(PORT, HOST, () => {

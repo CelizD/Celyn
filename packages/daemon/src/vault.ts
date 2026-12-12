@@ -1,3 +1,4 @@
+import { envv, scrubEnv } from "./env.js";
 // Cifrado de secretos en reposo. La clave maestra vive en el almacén del sistema:
 //   Windows → DPAPI (clave protegida para tu usuario)   macOS → Llavero   Linux → Secret Service (secret-tool)
 // Si no hay almacén disponible, el vault permanece bloqueado: nunca hay fallback plano.
@@ -8,8 +9,8 @@ import path from "node:path";
 import { KERN_HOME } from "./layouts.js";
 
 export type Protection = "dpapi" | "keychain" | "secret-service" | "external" | "none";
-const suppliedKey = process.env.KERN_VAULT_KEY;
-delete process.env.KERN_VAULT_KEY;
+const suppliedKey = envv("VAULT_KEY");
+scrubEnv("VAULT_KEY");
 let cached: { key: Buffer | null; how: Protection } | undefined;
 
 const run = (cmd: string, args: string[], input?: string, env?: Record<string, string>) =>
@@ -53,7 +54,7 @@ async function linuxKey(allowCreate: boolean): Promise<Buffer> {
 
 let inFlight: Promise<{ key: Buffer | null; how: Protection }> | undefined;
 async function resolveKey(): Promise<{ key: Buffer | null; how: Protection }> {
-  if (process.env.KERN_NO_KEYCHAIN) return { key: null, how: "none" };
+  if (envv("NO_KEYCHAIN")) return { key: null, how: "none" };
   if (suppliedKey !== undefined) {
     const k = Buffer.from(suppliedKey, "base64");
     return k.length === 32 && k.toString("base64") === suppliedKey ? { key: k, how: "external" } : { key: null, how: "none" };

@@ -18,3 +18,9 @@ test("main.cjs no desactiva la validación de actualizaciones", () => {
   const m = fs.readFileSync(new URL("../desktop/main.cjs", import.meta.url), "utf8");
   assert.doesNotMatch(m, /allowDowngrade\s*=\s*true|allowPrerelease\s*=\s*true|forceDevUpdateConfig/);
 });
+test("la web y la configuración no apuntan al repositorio con el nombre antiguo (BRAND-001)", () => {
+  for (const f of ["../site/config.js", "../site/index.html", "../site/descargar.html", "../site/README.md"]) {
+    assert.doesNotMatch(fs.readFileSync(new URL(f, import.meta.url), "utf8"), /CelizD\/Kern/, f);
+  }
+  assert.match(fs.readFileSync(new URL("../site/config.js", import.meta.url), "utf8"), /version: "0\.1\.1"/);
+});

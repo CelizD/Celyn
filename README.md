@@ -12,7 +12,7 @@ npm run dev   # daemon :7777 + app http://localhost:5173
 - `Ctrl/Cmd+K`: command palette (crear paneles, layouts, buscar, ir a panel)
 - Arrastra el fondo para mover; `Ctrl`+rueda para zoom
 - Las PTY viven en el daemon: recargar la página re-adjunta las terminales con su historial
-- Layouts en `~/.kern/layouts` (`KERN_HOME` para cambiarlo)
+- Layouts en `~/.kern/layouts` (`CELYN_HOME` o `KERN_HOME` para cambiarlo; los dos prefijos son equivalentes en todas las variables y `CELYN_` gana si ambos existen. El comando `celyn` es un alias de `kern`)
 
 ## Empezar
 | Quiero… | Comando |
@@ -268,7 +268,7 @@ Celyn recuerda lo que copias (los últimos 30, **solo en memoria**: se borran al
 
 ## Licencia
 
-Celyn se distribuye bajo la [PolyForm Noncommercial License 1.0.0](LICENSE). Puedes leer el código, probarlo, estudiarlo y usarlo para fines personales, educativos, de investigación y de organizaciones sin ánimo de lucro. **El uso comercial** (por ejemplo, dentro de una empresa, para clientes o revendiéndolo) **necesita una licencia comercial**: abre un [issue](https://github.com/CelizD/Kern/issues) para pedirla. No es una licencia de código abierto en el sentido de la OSI.
+Celyn se distribuye bajo la [PolyForm Noncommercial License 1.0.0](LICENSE). Puedes leer el código, probarlo, estudiarlo y usarlo para fines personales, educativos, de investigación y de organizaciones sin ánimo de lucro. **El uso comercial** (por ejemplo, dentro de una empresa, para clientes o revendiéndolo) **necesita una licencia comercial**: abre un [issue](https://github.com/CelizD/Celyn/issues) para pedirla. No es una licencia de código abierto en el sentido de la OSI.
 
 ### Claves de licencia comercial (para quien vende Celyn)
 

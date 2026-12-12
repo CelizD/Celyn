@@ -1,3 +1,4 @@
+import { envv } from "./env.js";
 // Auditoría local (F06.07 / AT-07): una línea JSON por evento, encadenada con SHA-256 para que
 // la modificación o eliminación de líneas sea detectable (no impide a quien tenga acceso al disco
 // reescribir toda la cadena; para eso se necesitaría un ancla externa). Permisos 0600, rotación por tamaño.
@@ -8,8 +9,8 @@ import { KERN_HOME } from "./layouts.js";
 
 const file = () => path.join(KERN_HOME, "audit.log");
 export const AUDIT_FILE = path.join(KERN_HOME, "audit.log");
-const maxBytes = () => Math.max(1024, Number(process.env.KERN_AUDIT_MAX_BYTES) || 5 * 1024 * 1024);
-const keepFiles = () => Math.max(1, Number(process.env.KERN_AUDIT_KEEP) || 5);
+const maxBytes = () => Math.max(1024, Number(envv("AUDIT_MAX_BYTES")) || 5 * 1024 * 1024);
+const keepFiles = () => Math.max(1, Number(envv("AUDIT_KEEP")) || 5);
 const sha = (s: string) => crypto.createHash("sha256").update(s).digest("hex");
 
 let head: string | null = null; // hash de la última línea escrita
