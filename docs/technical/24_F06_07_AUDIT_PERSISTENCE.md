@@ -16,3 +16,4 @@ Interrupción (`rename` falla) y disco lleno (`ENOSPC`) con original preservado 
 - No cubierto aún: `history/`, replays, `license.key` ni el editor de archivos de usuario (`/api/file`, se escribe con permisos del usuario a propósito). Un fallo a mitad de `restoreBackup` puede dejar una restauración parcial; existe la copia `previa` creada antes de escribir.
 - El `manifest.json` protege contra corrupción accidental, no contra un atacante con acceso de escritura al directorio de copias (puede regenerarlo).
 - Sin validación manual de `fsync` ni de permisos en Windows (los modos POSIX no equivalen a ACL NTFS).
+- `reviews.test.ts` («no escribe sin token») leía el `~/.kern` real y, en Windows, el llavero del SO vía `powershell.exe`; con la carga extra de las pruebas nuevas superó el límite de 5 s en CI. La prueba queda aislada (`KERN_HOME` temporal y `KERN_VAULT_KEY` de prueba). Es un defecto de aislamiento previo a este bloque, no un cambio de comportamiento.
