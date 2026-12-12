@@ -4,8 +4,10 @@ import fs from "node:fs/promises";
 import crypto from "node:crypto";
 import path from "node:path";
 import { KERN_HOME, loadLayout, protectSqlLayout } from "./layouts.js";
+import { atomicPrivateWrite } from "./atomic.js";
 
 const FILES = ["settings.json", "macros.json", "hooks.json", "chains.json", "tasks.json", "time.json"];
+const MANIFEST = "manifest.json";
 const dirBackups = () => path.join(KERN_HOME, "backups");
 export const stamp = (d = new Date()) => `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}-${String(d.getHours()).padStart(2, "0")}${String(d.getMinutes()).padStart(2, "0")}${String(d.getSeconds()).padStart(2, "0")}`;
 
@@ -45,20 +47,50 @@ export async function makeBackup(opts: { force?: boolean; keep?: number; now?: D
   let name = stamp(opts.now) + (opts.label ? `-${opts.label.replace(/[^a-z0-9]/gi, "").slice(0, 12)}` : "");
   for (let i = 2; await fs.stat(path.join(dirBackups(), name)).then(() => true, () => false); i++) name = `${stamp(opts.now)}-${i}`;
   const base = path.join(dirBackups(), name);
-  for (const [rel, buf] of files) { await fs.mkdir(path.dirname(path.join(base, rel)), { recursive: true }); await fs.writeFile(path.join(base, rel), buf, { mode: 0o600 }); }
+  // Se prepara en un directorio temporal con manifiesto SHA-256 y solo entonces se renombra: una copia a medias nunca aparece como válida.
+  const staging = path.join(dirBackups(), `.tmp-${crypto.randomUUID()}`);
+  try {
+    const manifest: Record<string, string> = {};
+    for (const [rel, buf] of files) {
+      await fs.mkdir(path.dirname(path.join(staging, rel)), { recursive: true, mode: 0o700 });
+      await fs.writeFile(path.join(staging, rel), buf, { mode: 0o600 });
+      manifest[rel] = crypto.createHash("sha256").update(buf).digest("hex");
+    }
+    await fs.writeFile(path.join(staging, MANIFEST), JSON.stringify({ version: 1, files: manifest }, null, 2), { mode: 0o600 });
+    await fs.rename(staging, base);
+  } catch (e) { await fs.rm(staging, { recursive: true, force: true }).catch(() => {}); throw e; }
   const keep = Math.max(1, opts.keep ?? (Number(process.env.KERN_BACKUP_KEEP) || 10));
   for (const old of (await listBackups()).slice(keep)) await fs.rm(path.join(dirBackups(), old.name), { recursive: true, force: true });
   return { name, files: files.size };
 }
 
-/** Restaura una copia (antes guarda el estado actual por si te arrepientes) */
-export async function restoreBackup(name: string): Promise<{ restored: number; saved: string | null }> {
+/** Comprueba una copia: manifiesto (si existe) coincide byte a byte y todo el JSON es válido. Lanza antes de tocar nada. */
+export async function verifyBackup(name: string): Promise<{ files: Map<string, Buffer>; legacy: boolean }> {
   if (!/^[\w-]+$/.test(name)) throw new Error("Nombre de copia no válido");
   const src = path.join(dirBackups(), name);
   const files = await collectFrom(src);
   if (!files.size) throw new Error("La copia está vacía o no existe");
+  const raw = await fs.readFile(path.join(src, MANIFEST), "utf8").catch(() => null);
+  let legacy = raw === null;
+  if (raw !== null) {
+    let m: { files?: Record<string, string> };
+    try { m = JSON.parse(raw); } catch { throw new Error("Copia dañada: manifiesto ilegible"); }
+    const expected = m.files ?? {};
+    for (const rel of Object.keys(expected)) if (!files.has(rel)) throw new Error(`Copia dañada: falta ${rel}`);
+    for (const [rel, buf] of files) {
+      if (expected[rel] === undefined) throw new Error(`Copia dañada: archivo no registrado ${rel}`);
+      if (crypto.createHash("sha256").update(buf).digest("hex") !== expected[rel]) throw new Error(`Copia dañada: la huella de ${rel} no coincide`);
+    }
+  }
+  for (const [rel, buf] of files) { try { JSON.parse(buf.toString()); } catch { throw new Error(`Copia dañada: ${rel} no es JSON válido`); } }
+  return { files, legacy };
+}
+
+/** Restaura una copia verificada (antes guarda el estado actual por si te arrepientes). Cada archivo se escribe de forma atómica. */
+export async function restoreBackup(name: string): Promise<{ restored: number; saved: string | null; legacy: boolean }> {
+  const { files, legacy } = await verifyBackup(name);
   for (const [rel, buf] of files) if (rel.startsWith("layouts/")) { const result = await protectSqlLayout(JSON.parse(buf.toString())); files.set(rel, Buffer.from(JSON.stringify(result.data, null, 2))); }
   const saved = (await makeBackup({ force: true, label: "previa" })).name;
-  for (const [rel, buf] of files) { await fs.mkdir(path.dirname(path.join(KERN_HOME, rel)), { recursive: true }); await fs.writeFile(path.join(KERN_HOME, rel), buf); }
-  return { restored: files.size, saved };
+  for (const [rel, buf] of files) await atomicPrivateWrite(path.join(KERN_HOME, rel), buf.toString());
+  return { restored: files.size, saved, legacy };
 }

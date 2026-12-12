@@ -12,3 +12,13 @@ export async function atomicPrivateWrite(file: string, data: string) {
     await fs.rename(tmp, file);
   } finally { await fs.rm(tmp, { force: true }).catch(() => {}); }
 }
+
+/** Si `file` existe pero no es JSON válido, guarda una copia `.corrupt-<fecha>` antes de que se sobrescriba. */
+export async function preserveCorrupt(file: string): Promise<string | null> {
+  const raw = await fs.readFile(file, "utf8").catch(() => null);
+  if (raw === null) return null;
+  try { JSON.parse(raw); return null; } catch {}
+  const dest = `${file}.corrupt-${new Date().toISOString().replace(/[:.]/g, "-")}`;
+  await atomicPrivateWrite(dest, raw);
+  return dest;
+}
