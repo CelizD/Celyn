@@ -25,3 +25,6 @@
 - Prueba AT-10 real: instalador firmado aceptado y alterado rechazado por el sistema operativo.
 - Primera ejecución de `release.yml` con tag de prueba y `gh attestation verify` sobre un instalador descargado.
 - Mientras no exista firma: mantener la beta como «sin firmar» claramente etiquetada y no aprobar producción (doc 07).
+
+## Candidatas (prelanzamientos)
+Una etiqueta con guion (`v0.2.0-rc1`) se publica como **prerelease** (`release.yml`, guardado por `ci-policy`): no es la «última» release, de modo que las instalaciones antiguas (v0.1.1, que descargan e instalan solas) no reciben un candidato sin firmar, y las nuevas tampoco ofrecen prelanzamientos (`allowPrerelease = false`, doc 27). Los instaladores de un candidato salen **sin firmar**.
