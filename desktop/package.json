@@ -27,6 +27,7 @@
     "files": [
       "main.cjs",
       "preload.cjs",
+      "updates.cjs",
       "daemon/**",
       "build/icon.png",
       "package.json"

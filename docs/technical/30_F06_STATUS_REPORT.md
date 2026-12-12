@@ -31,7 +31,7 @@ Leyenda de evidencia: **CI** = pruebas automáticas en las tres plataformas; **M
 ## 3. Riesgos residuales abiertos (consolidado)
 **Seguridad**
 1. Instaladores **sin firma**; Windows (SmartScreen) y macOS (Gatekeeper) avisarán; macOS sin firma no autoactualiza. Doc 07: mantener «beta sin firmar» y no aprobar producción.
-2. Auto-descarga y auto-instalación activas también en builds sin firmar; `electron-updater` solo valida el `sha512` de la misma release de GitHub (quien edite la release puede servir otro binario).
+2. ~~Auto-descarga/instalación~~ ya requieren consentimiento (doc 27); `electron-updater` sigue validando solo el `sha512` de la misma release de GitHub (quien edite la release puede servir otro binario) hasta que haya firma.
 3. `innerHTML` dinámico: triado (doc 31; 4 clases de hallazgos corregidas, trinquete en CI) pero sin revisión humana independiente; no se afirma ausencia de XSS.
 4. La cadena de auditoría no resiste a quien reescriba todo `audit.log`; el `manifest.json` de backups no resiste a quien escriba en su directorio.
 5. 11 vulnerabilidades moderadas en dependencias del escritorio; npm sugiere un cambio mayor (electron-builder@24.13.3) no aplicado.
@@ -51,7 +51,7 @@ Leyenda de evidencia: **CI** = pruebas automáticas en las tres plataformas; **M
 |---|---|---|
 | 1 | Proteger `main` (PR obligatorio, comprobaciones requeridas) y fijarla como rama por defecto | AT-01, y que AT-08/AT-09 bloqueen fusiones |
 | 2 | Obtener certificado de firma de Windows y Apple Developer ID; cargar secretos de CI | AT-10 |
-| 3 | Decidir si se desactiva la auto-descarga/instalación en builds sin firmar | AT-10 (riesgo 2) |
+| 3 | ~~Decidir la auto-descarga/instalación~~ resuelto: con consentimiento (doc 27) | — |
 | 4 | Aprobar la **ejecución de evidencia de AT-09** (rama desechable con fallo deliberado + `workflow_dispatch` de `release.yml`) | AT-09 |
 | 5 | Aprobar una **release candidata con tag** para probar `publish`, la atestación y `gh attestation verify` | AT-10, AT-11 |
 | 6 | Designar responsable técnico y al menos un revisor humano independiente | Acta (doc 15) |

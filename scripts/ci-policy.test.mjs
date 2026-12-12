@@ -53,5 +53,6 @@ test("la publicación verifica integridad, atestigua y depende de build", () => 
   must(run(CI, swap(REL, "    needs: build\n", "")), /publish no depende de build/);
   must(run(CI, swap(REL, "release-integrity.mjs verify release", "echo verify release")), /no verifica la integridad/);
   must(run(CI, swap(REL, "actions/attest@v4", "actions/noop@v4")), /atestación de procedencia/);
+  must(run(CI, swap(REL, "prerelease: ${{ contains(github.ref_name, '-') }}", "prerelease: false")), /marca como prerelease/);
   must(run(CI, REL.replace(/\n  publish:[\s\S]*$/, "\n")), /falta el trabajo publish/);
 });

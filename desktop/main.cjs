@@ -132,31 +132,25 @@ function createWindow() {
 }
 
 // ---- Actualizaciones automáticas (GitHub Releases, gratis). Solo en la app instalada ----
-let updater = null;
+let updater = null, updatesOff = null;
 function setupUpdates() {
-  if (!PACKAGED || E("NO_UPDATE")) return;
-  try { ({ autoUpdater: updater } = require("electron-updater")); } catch (e) { console.warn("[kern] sin actualizaciones:", e.message); return; }
-  updater.autoDownload = true;
-  updater.autoInstallOnAppQuit = true;
-  updater.on("error", (e) => console.warn("[kern] actualización:", e && e.message));
-  updater.on("update-downloaded", (info) => {
-    dialog.showMessageBox(win ?? undefined, {
-      type: "info", buttons: ["Reiniciar ahora", "Más tarde"], defaultId: 0, cancelId: 1,
-      title: "Actualización lista", message: `Celyn ${info.version} está listo para instalarse.`,
-      detail: "Tus terminales y paneles se conservan. También se instalará al cerrar Celyn.",
-    }).then((r) => { if (r.response === 0) updater.quitAndInstall(); });
-  });
-  const check = () => updater.checkForUpdates().catch(() => {});
-  setTimeout(check, 10000);
-  setInterval(check, 6 * 3600 * 1000);
+  const U = require("./updates.cjs");
+  updatesOff = U.disabledReason({ packaged: PACKAGED, noUpdate: E("NO_UPDATE"), version: app.getVersion() });
+  if (updatesOff) { console.warn("[celyn] sin actualizaciones:", updatesOff); return; }
+  try { ({ autoUpdater: updater } = require("electron-updater")); } catch (e) { console.warn("[celyn] sin actualizaciones:", e.message); return; }
+  const ask = (o) => dialog.showMessageBox(win ?? undefined, { type: "info", buttons: o.buttons, defaultId: 0, cancelId: o.buttons.length - 1, title: "Actualización de Celyn", message: o.message, detail: o.detail }).then((r) => r.response);
+  const { check } = U.setupUpdates({ updater, ask, log: (m) => console.warn("[celyn]", m), version: app.getVersion() });
+  const run = () => check().catch(() => {});
+  setTimeout(run, 10000);
+  setInterval(run, 6 * 3600 * 1000);
 }
 ipcMain.handle("kern:check-updates", async (e) => {
   requireTrusted(e);
-  if (!updater) return { ok: false, message: PACKAGED ? "Las actualizaciones no están disponibles" : "Solo en la app instalada" };
+  if (!updater) return { ok: false, message: updatesOff || (PACKAGED ? "Las actualizaciones no están disponibles" : "Solo en la app instalada") };
   try {
     const r = await updater.checkForUpdates();
     const v = r && r.updateInfo && r.updateInfo.version;
-    return { ok: true, current: app.getVersion(), latest: v, available: !!v && v !== app.getVersion() };
+    return { ok: true, current: app.getVersion(), latest: v, available: require("./updates.cjs").isNewerStable(v, app.getVersion()) };
   } catch (e) { return { ok: false, message: String(e.message || e).split("\n")[0] }; }
 });
 
