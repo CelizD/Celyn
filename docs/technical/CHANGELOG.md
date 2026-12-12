@@ -17,6 +17,7 @@
 ## Próxima versión propuesta (sin publicar)
 - F06.07 (candidato): auditoría encadenada con rotación y permisos 0600; escrituras atómicas de ajustes y datos; backups con manifiesto SHA-256 verificado antes de restaurar.
 - F06.08 (candidato): trabajo de CI `supply-chain` con puerta SCA (npm audit con excepciones caducables), escáner de secretos, SAST con reglas locales de Semgrep y SBOM CycloneDX.
+- F07 (propuesta): diseño del plan Pro con acceso remoto desde el celular (doc 32); no implementa nada ni autoriza cobrar.
 - Publicación: las etiquetas con guion (candidatas) se publican como prerelease para que no las reciban las instalaciones existentes.
 - Actualizaciones: ya no se descarga ni instala nada sin confirmación; no se ofrecen versiones iguales/anteriores/prelanzamientos; las compilaciones locales no se actualizan solas (doc 27).
 - F06.08 (candidato, complemento): triaje de innerHTML; `esc` único con comillas, `num`, `openExternal` (solo http/https) y trinquete en CI (doc 31).

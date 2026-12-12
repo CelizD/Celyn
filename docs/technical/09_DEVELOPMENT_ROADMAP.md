@@ -21,7 +21,7 @@
 | 06.12 | Guías actualizadas | 06.02–11 | AT-12 | Integrado parcial (PR #20, doc 29); falta revisión contra instalador |
 | 06.13 | Validación integral y cierre | todos | AT-13 | Pendiente |
 ## Estado de avance (12-12-2026)
-Fuente: historial de `main` y documentos 16–31 (informe consolidado: doc 30). Ningún gate AT-01 a AT-13 está cerrado formalmente; «Integrado» significa código fusionado en `main`, no aceptación. F06 sigue abierta; el acta formal está pendiente (doc 15). Bloque en curso: ninguno; 06.13 pendiente de decisiones del propietario (doc 30).
+Fuente: historial de `main` y documentos 16–32 (informe consolidado: doc 30). Ningún gate AT-01 a AT-13 está cerrado formalmente; «Integrado» significa código fusionado en `main`, no aceptación. F06 sigue abierta; el acta formal está pendiente (doc 15). Bloque en curso: ninguno; 06.13 pendiente de decisiones del propietario (doc 30).
 Cada bloque requiere cambio real, prueba negativa/regresión, evidencia CI, revisión y registro de pendientes. No marcar cerrado por documento solamente.
 ## Posteriores
-F07 comercialización/licencias; F08 UX, accesibilidad y rendimiento con baseline medido; F09 plugins e integraciones con permisos; F10 RC estable 1.0.0, soporte y operaciones. No asignar fechas sin conocer recursos.
+F07 comercialización/licencias (propuesta de diseño del plan Pro: doc 32); F08 UX, accesibilidad y rendimiento con baseline medido; F09 plugins e integraciones con permisos; F10 RC estable 1.0.0, soporte y operaciones. No asignar fechas sin conocer recursos.
