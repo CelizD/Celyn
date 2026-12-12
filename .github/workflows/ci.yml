@@ -55,6 +55,50 @@ jobs:
           npm ci --prefix desktop
           xvfb-run -a npm run e2e:desktop
 
+  # Cadena de suministro (F06.08 / AT-08): SCA con excepciones caducables, secretos, SAST local y SBOM CycloneDX.
+  # Cada puerta se ejecuta aunque otra falle, para ver todos los resultados; el trabajo falla si cualquiera falla.
+  supply-chain:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout (SHA-256)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin "https://github.com/${{ github.repository }}.git"
+          AUTH="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          git -c "http.extraheader=$AUTH" fetch --depth=1 origin "${{ github.ref }}"
+          git checkout --force FETCH_HEAD
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm ci --prefix desktop
+      - name: Instalar Semgrep (versión fijada)
+        run: pipx install semgrep==1.189.0
+      - name: Pruebas de la lógica de las puertas
+        run: npm run test:scripts
+      - name: SCA (npm audit con excepciones caducables)
+        if: ${{ !cancelled() }}
+        run: node scripts/audit-gate.mjs supply-chain
+      - name: Secretos en archivos versionados
+        if: ${{ !cancelled() }}
+        run: node scripts/secret-scan.mjs
+      - name: SAST (reglas locales de Semgrep)
+        if: ${{ !cancelled() }}
+        run: node scripts/sast-check.mjs supply-chain
+      - name: SBOM CycloneDX
+        if: ${{ !cancelled() }}
+        run: node scripts/sbom.mjs supply-chain
+      - name: Publicar evidencias
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: supply-chain
+          path: supply-chain/
+          if-no-files-found: error
+
   # Windows y macOS: comprobación de tipos, pruebas unitarias (incluye terminales reales) y compilación.
   # Las pruebas E2E de navegador siguen en Linux; todos los trabajos son bloqueantes.
   portable:

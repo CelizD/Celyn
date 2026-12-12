@@ -16,5 +16,6 @@
 - Instaladores, mejoras de escritorio y permisos de publicación (tag 61cc02d).
 ## Próxima versión propuesta (sin publicar)
 - F06.07 (candidato): auditoría encadenada con rotación y permisos 0600; escrituras atómicas de ajustes y datos; backups con manifiesto SHA-256 verificado antes de restaurar.
+- F06.08 (candidato): trabajo de CI `supply-chain` con puerta SCA (npm audit con excepciones caducables), escáner de secretos, SAST con reglas locales de Semgrep y SBOM CycloneDX.
 - Seguridad, revocación, Electron, CI bloqueante, persistencia y migración de marca.
 Notas reconstruidas de commits; no constituyen inventario completo de releases históricas.
