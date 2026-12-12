@@ -147,22 +147,8 @@ export const SECURITY_HEADERS: Record<string, string> = {
 export const setCookie = (res: http.ServerResponse) =>
   res.setHeader("set-cookie", `kern=${createSession()}; Secure; HttpOnly; SameSite=Strict; Path=/; Max-Age=${SESSION_TTL_MS / 1000}`);
 
-// ---------- audit log ----------
-const AUDIT = path.join(KERN_HOME, "audit.log");
-export const AUDIT_FILE = AUDIT;
-export async function audit(event: string, data: Record<string, unknown> = {}, ip = "") {
-  try {
-    await fs.mkdir(KERN_HOME, { recursive: true });
-    await fs.appendFile(AUDIT, JSON.stringify({ t: new Date().toISOString(), event, ip, ...data }) + "\n");
-  } catch {}
-}
-export async function readAudit(n = 200) {
-  try {
-    return (await fs.readFile(AUDIT, "utf8")).split("\n").filter(Boolean).slice(-n).map((l) => JSON.parse(l));
-  } catch {
-    return [];
-  }
-}
+// ---------- audit log (ver audit.ts) ----------
+export { audit, readAudit, verifyAudit, auditStatus, AUDIT_FILE } from "./audit.js";
 
 // ---------- static app (headless mode) ----------
 const here = path.dirname(fileURLToPath(import.meta.url));
