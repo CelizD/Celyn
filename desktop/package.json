@@ -69,7 +69,7 @@
       {
         "provider": "github",
         "owner": "CelizD",
-        "repo": "Kern"
+        "repo": "Celyn"
       }
     ],
     "electronLanguages": [
@@ -80,7 +80,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/CelizD/Kern"
+    "url": "https://github.com/CelizD/Celyn"
   },
   "license": "PolyForm-Noncommercial-1.0.0",
   "overrides": {

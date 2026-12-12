@@ -45,5 +45,13 @@ test("mínimo privilegio", () => {
   must(run(swap(CI, "permissions:\n  contents: read\n", "")), /ci\.yml: falta permissions/);
   must(run(swap(CI, "permissions:\n  contents: read\n", "permissions:\n  contents: write\n")), /escritura/);
   must(run(CI, swap(REL, "permissions:\n  contents: read\n\njobs:", "permissions:\n  contents: write\n\njobs:")), /solo al trabajo que publica|falta permissions/);
-  must(run(CI, swap(REL, "    permissions:\n      contents: write\n", "")), /necesita contents: write/);
+  must(run(CI, swap(REL, "    permissions:\n      contents: write\n", "    permissions:\n      contents: read\n")), /necesita contents: write/);
+  must(run(CI, swap(REL, "    permissions:\n      contents: read\n    strategy", "    permissions:\n      contents: write\n    strategy")), /build no debe tener permisos de escritura/);
+  must(run(CI, swap(REL, "      id-token: write\n", "")), /id-token: write/);
+});
+test("la publicación verifica integridad, atestigua y depende de build", () => {
+  must(run(CI, swap(REL, "    needs: build\n", "")), /publish no depende de build/);
+  must(run(CI, swap(REL, "release-integrity.mjs verify release", "echo verify release")), /no verifica la integridad/);
+  must(run(CI, swap(REL, "actions/attest@v4", "actions/noop@v4")), /atestación de procedencia/);
+  must(run(CI, REL.replace(/\n  publish:[\s\S]*$/, "\n")), /falta el trabajo publish/);
 });

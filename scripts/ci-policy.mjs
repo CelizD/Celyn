@@ -49,7 +49,15 @@ export function checkPolicy({ ci, release }) {
   const top = relC.split(/^jobs:/m)[0];
   if (/:\s*write\b/.test(top)) bad.push("release.yml: la escritura debe concederse solo al trabajo que publica, no a todo el flujo");
   if (rj.ci && /:\s*write\b/.test(rj.ci)) bad.push("release.yml: el trabajo ci no debe tener permisos de escritura");
-  if (rj.build !== undefined && !/contents:\s*write/.test(rj.build)) bad.push("release.yml: build necesita contents: write para adjuntar los instaladores");
+  if (rj.build !== undefined && /:\s*write\b/.test(rj.build)) bad.push("release.yml: build no debe tener permisos de escritura (solo publish)");
+  if (rj.publish === undefined) bad.push("release.yml: falta el trabajo publish (manifiesto, atestación y adjuntado)");
+  else {
+    if (!/^\s{4}needs:\s*(?:build\s*$|\[[^\]]*\bbuild\b[^\]]*\])/m.test(rj.publish)) bad.push("release.yml: publish no depende de build (needs: build)");
+    if (!/contents:\s*write/.test(rj.publish)) bad.push("release.yml: publish necesita contents: write para adjuntar a la release");
+    for (const k of ["id-token", "attestations"]) if (!new RegExp(k + ":\\s*write").test(rj.publish)) bad.push(`release.yml: publish necesita ${k}: write para la atestación`);
+    if (!/release-integrity\.mjs verify/.test(rj.publish)) bad.push("release.yml: publish no verifica la integridad (release-integrity.mjs verify)");
+    if (!/actions\/attest@/.test(rj.publish)) bad.push("release.yml: publish no emite la atestación de procedencia");
+  }
   return bad;
 }
 
