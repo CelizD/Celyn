@@ -6,3 +6,4 @@ desktop/daemon
 desktop/release
 *.pem
 .kern-license
+supply-chain/

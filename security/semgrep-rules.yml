@@ -1,0 +1,67 @@
+# Reglas SAST locales y deterministas (F06.08 / AT-08). No sustituyen a un conjunto de reglas de registro (p. ej. CodeQL);
+# cubren patrones concretos de riesgo de este proyecto. Gravedad ERROR = bloquea el CI; WARNING = se informa.
+rules:
+  - id: celyn-no-eval
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: "Evitar eval()/new Function(): ejecuta texto como código."
+    pattern-either:
+      - pattern: eval(...)
+      - pattern: new Function(...)
+  - id: celyn-tls-verification-disabled
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: "No desactivar la verificación de certificados TLS."
+    pattern-either:
+      - pattern: "{..., rejectUnauthorized: false, ...}"
+      - pattern: process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0"
+  - id: celyn-weak-hash
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: "MD5/SHA-1 no son aptos para integridad ni credenciales; usar SHA-256 o superior."
+    pattern-either:
+      - pattern: $C.createHash("md5")
+      - pattern: $C.createHash("sha1")
+  - id: celyn-math-random-credential
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: "Math.random() no es criptográficamente seguro; usar node:crypto para tokens, ids de sesión y claves."
+    paths:
+      include:
+        - "**/packages/daemon/src/security.ts"
+        - "**/packages/daemon/src/share.ts"
+        - "**/packages/daemon/src/vault.ts"
+        - "**/packages/daemon/src/oauth.ts"
+        - "**/packages/daemon/src/license.ts"
+        - "**/desktop/main.cjs"
+    pattern: Math.random()
+  - id: celyn-cors-wildcard
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: "No permitir cualquier origen en CORS."
+    pattern-either:
+      - pattern: $R.setHeader("access-control-allow-origin", "*")
+      - pattern: $R.setHeader("Access-Control-Allow-Origin", "*")
+  - id: celyn-electron-insecure-webprefs
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: "Mantener sandbox y aislamiento de contexto de Electron; no activar nodeIntegration ni desactivar webSecurity."
+    pattern-either:
+      - pattern: "{..., nodeIntegration: true, ...}"
+      - pattern: "{..., contextIsolation: false, ...}"
+      - pattern: "{..., sandbox: false, ...}"
+      - pattern: "{..., webSecurity: false, ...}"
+  - id: celyn-spawn-shell-true
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: "shell:true interpreta metacaracteres; confirmar que la entrada procede del propietario y no de un tercero."
+    pattern-either:
+      - pattern: "$F(..., { ..., shell: true, ... })"
+  - id: celyn-innerhtml-dynamic
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: "Asignar HTML dinámico a innerHTML exige escapar los datos no confiables."
+    patterns:
+      - pattern: $EL.innerHTML = $V
+      - pattern-not: $EL.innerHTML = "..."
+      - pattern-not: $EL.innerHTML = ""
