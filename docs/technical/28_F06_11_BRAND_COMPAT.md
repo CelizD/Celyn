@@ -19,6 +19,6 @@ Renombrar directamente rompería datos (ADR-016). Se aplica **alias sin migraci�
 
 ## Pendiente / límites
 - **Actualización real v0.1.1 → candidata** con instalador (Windows/macOS/Linux): no ejecutada. Es la evidencia que falta para AT-11.
-- Los E2E siguen usando `KERN_*`; la ruta `CELYN_*` se prueba en pruebas unitarias, no de extremo a extremo con el daemon real.
+- Los E2E generales siguen usando `KERN_*`, pero hay pruebas de extremo a extremo solo con `CELYN_*`: daemon real (home, puerto, token, límites, sin ninguna `KERN_*`), prioridad `CELYN_*` > `KERN_*` y la app de escritorio. Aún no se prueba el instalador empaquetado con `CELYN_*`.
 - No hay migración a `~/.celyn` ni renombrado de `executableName`/paquetes: decisión del propietario, y cualquier cambio exigirá migración reversible con copia previa.
 - Variables nuevas `CELYN_` en `limits.ts` se derivan quitando `KERN_`; si se añade una variable con otro nombre histórico habrá que registrarla.

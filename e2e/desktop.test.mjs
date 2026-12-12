@@ -168,3 +168,20 @@ test("AT-03: daemon impostor no recibe credenciales ni abre ventana", { timeout:
     assert.ok(requests.every(r => r.url.startsWith("/api/desktop-proof?nonce=") && !r.authorization));
   } finally { proc.kill(); await new Promise(r => fake.close(r)); fs.rmSync(home, { recursive: true, force: true }); }
 });
+
+test("escritorio con marca Celyn: solo CELYN_* (puerto, home, sin actualizaciones) y ninguna KERN_*", async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "celyn-desk-"));
+  const PORT2 = 7835;
+  const env = {};
+  for (const [k, v] of Object.entries(process.env)) if (!k.startsWith("KERN_") && !k.startsWith("CELYN_")) env[k] = v;
+  Object.assign(env, { CELYN_PORT: String(PORT2), CELYN_HOME: home, CELYN_LAN_FILE: path.join(home, "lan.json"), CELYN_NO_UPDATE: "1", CELYN_NO_BACKUP: "1", CELYN_QUICK_KEY: "CommandOrControl+Alt+F7" });
+  const app = await electron.launch({ executablePath: require("electron"), args: [path.join(ROOT, "desktop"), ...(process.platform === "linux" ? ["--no-sandbox"] : [])], env });
+  try {
+    const page = await app.firstWindow();
+    await page.waitForFunction(() => window.kern, null, { timeout: 30000 });
+    assert.equal(await page.title(), "Celyn");
+    assert.equal(await page.evaluate(async () => (await fetch("/api/info")).status), 200, "el daemon responde en CELYN_PORT");
+    assert.equal((await fetch(`http://127.0.0.1:${PORT2}/api/info`)).status, 401, "sin credenciales se rechaza");
+    assert.ok(fs.readdirSync(home).length > 0, "los datos se escriben en CELYN_HOME");
+  } finally { await app.close().catch(() => {}); fs.rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); }
+});
