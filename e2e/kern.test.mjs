@@ -1705,6 +1705,8 @@ test("copia de seguridad: se hace a mano, no guarda secretos y se puede restaura
     const before = await page.evaluate(async () => (await (await fetch("/api/backups")).json()).backups.length);
     await act(`Copia de seguridad: restaurar ${name}`);
     await page.waitForFunction((n) => fetch("/api/backups").then((r) => r.json()).then((j) => j.backups.length > n), before);
+    // La copia «previa» se crea ANTES de escribir los archivos: esperar el resultado real, no solo el conteo (las escrituras atómicas con fsync alargan la ventana).
+    await page.waitForFunction(() => fetch("/api/layout/copia-prueba").then((r) => r.text()).then((t) => /"type":"notes"/.test(t)), null, { timeout: 15000 });
     const fixed = await page.evaluate(async () => JSON.stringify(await (await fetch("/api/layout/copia-prueba")).json()));
     assert.match(fixed, /"type":"notes"/);
     assert.equal(fixed.includes('"panels":[]'), false);
