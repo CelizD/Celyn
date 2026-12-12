@@ -1,3 +1,4 @@
+import { envv } from "./env.js";
 import { spawn } from "node:child_process";
 import fs from "node:fs/promises";
 import { createWriteStream, type WriteStream } from "node:fs";
@@ -88,7 +89,7 @@ export class AgentManager {
     await fs.writeFile(MEMORY_FILE, await fs.readFile(MEMORY_FILE, "utf8").catch(() => "# Memoria compartida de agentes\n\n"), { flag: "w" });
 
     const prompt = [ROLES[role], o.prompt, `Memoria compartida (lee y escribe aquí para coordinarte con otros agentes): ${MEMORY_FILE}`].filter(Boolean).join("\n\n");
-    const command = o.command || process.env.KERN_AGENT_CMD || 'claude "$KERN_PROMPT"';
+    const command = o.command || envv("AGENT_CMD") || 'claude "$KERN_PROMPT"';
     const info: AgentInfo = { id: o.id, name: o.name || `${role}-${o.id.slice(0, 4)}`, role, repo: top, worktree, branch, command, prompt, createdAt: Date.now() };
     this.agents.set(o.id, info);
     await this.save();

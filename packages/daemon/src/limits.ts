@@ -1,7 +1,8 @@
+import { envv } from "./env.js";
 import type { IncomingMessage } from "node:http";
 
 function bounded(name: string, fallback: number, ceiling: number): number {
-  const n = Number(process.env[name]);
+  const n = Number(envv(name.replace(/^KERN_/, "")));
   return Number.isSafeInteger(n) && n > 0 ? Math.min(n, ceiling) : fallback;
 }
 export const limits = {

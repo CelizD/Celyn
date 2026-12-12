@@ -1,3 +1,4 @@
+import { envv } from "./env.js";
 import { execFile } from "node:child_process";
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -98,7 +99,7 @@ const exec = (cmd: string, args: string[], cwd?: string) =>
   new Promise<string>((res, rej) => execFile(cmd, args, { cwd, timeout: 8000 }, (e, o, er) => (e ? rej(new Error(er.trim() || e.message)) : res(o))));
 
 // ---------- GitHub ----------
-export const GH = () => process.env.KERN_GITHUB_API ?? "https://api.github.com";
+export const GH = () => envv("GITHUB_API") ?? "https://api.github.com";
 
 export async function githubToken() {
   return process.env.GITHUB_TOKEN || (await secret("github_token")) || (await exec("gh", ["auth", "token"]).then((t) => t.trim()).catch(() => ""));
@@ -158,7 +159,7 @@ export async function githubOverview(o: { repo?: string; cwd?: string }) {
 export async function linearIssues() {
   const key = process.env.LINEAR_API_KEY || (await secret("linear_key"));
   if (!key) throw new Error("Falta la clave de Linear (paleta → Configurar Linear…)");
-  const r = await fetch(process.env.KERN_LINEAR_API ?? "https://api.linear.app/graphql", {
+  const r = await fetch(envv("LINEAR_API") ?? "https://api.linear.app/graphql", {
     method: "POST",
     headers: { "content-type": "application/json", authorization: key },
     body: JSON.stringify({ query: `{ viewer { name assignedIssues(first: 30, filter: { state: { type: { nin: ["completed","canceled"] } } }) { nodes { identifier title url priority state { name } } } } }` }),
@@ -183,7 +184,7 @@ export async function notify(text: string): Promise<string[]> {
 
 // ---------- GitLab (gitlab.com o instancia propia) ----------
 export async function gitlabBase() {
-  const u = process.env.KERN_GITLAB_API || (await secret("gitlab_url")) || "https://gitlab.com";
+  const u = envv("GITLAB_API") || (await secret("gitlab_url")) || "https://gitlab.com";
   return u.replace(/\/+$/, "").replace(/\/api\/v4$/, "");
 }
 export async function gitlabToken() {

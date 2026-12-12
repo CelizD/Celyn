@@ -1,3 +1,4 @@
+import { envv } from "./env.js";
 import { limits, InputError } from "./limits.js";
 import { endTerminalShares } from "./share.js";
 import * as pty from "node-pty";
@@ -85,7 +86,7 @@ export class PtyManager {
       if (s.buffer.length > MAX_BUFFER) s.buffer = s.buffer.slice(-MAX_BUFFER);
       s.listeners.forEach((l) => l({ type: "output", data }));
     });
-    const stopWatch = watchForeground(() => proc.process, (ev) => s.listeners.forEach((l) => l(ev)), { every: Number(process.env.KERN_FG_POLL) || 1000, shell: sh });
+    const stopWatch = watchForeground(() => proc.process, (ev) => s.listeners.forEach((l) => l(ev)), { every: Number(envv("FG_POLL")) || 1000, shell: sh });
     proc.onExit(({ exitCode }) => {
       stopWatch();
       rec?.end();

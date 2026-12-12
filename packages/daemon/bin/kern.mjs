@@ -4,7 +4,10 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-const BASE = process.env.KERN_URL ?? `http://127.0.0.1:${process.env.KERN_PORT ?? 7777}`;
+// Marca compatible (F06.11): CELYN_* tiene prioridad sobre el histórico KERN_*
+const E = (n) => process.env["CELYN_" + n] ?? process.env["KERN_" + n];
+const both = (o) => Object.fromEntries(Object.entries(o).flatMap(([k, v]) => [["KERN_" + k, v], ["CELYN_" + k, v]]));
+const BASE = E("URL") ?? `http://127.0.0.1:${E("PORT") ?? 7777}`;
 const [cmd, ...rest] = process.argv.slice(2);
 
 const opts = {};
@@ -16,7 +19,7 @@ for (let i = 0; i < rest.length; i++) {
 
 async function post(p, body) {
   try {
-    const r = await fetch(BASE + p, { method: "POST", headers: { "content-type": "application/json", ...(process.env.KERN_TOKEN ? { authorization: "Bearer " + process.env.KERN_TOKEN } : {}) }, body: JSON.stringify(body) });
+    const r = await fetch(BASE + p, { method: "POST", headers: { "content-type": "application/json", ...(E("TOKEN") ? { authorization: "Bearer " + E("TOKEN") } : {}) }, body: JSON.stringify(body) });
     const j = await r.json();
     if (!r.ok) { console.error("error:", j.error); process.exit(1); }
     return j;
@@ -52,22 +55,22 @@ switch (cmd) {
       await new Promise((res, rej) => spawn(npm, ["run", "build"], { cwd: root, stdio: "inherit", shell: sh }).on("exit", (c) => (c === 0 ? res() : rej(new Error("build falló")))));
     }
     const { randomBytes } = await import("node:crypto");
-    const token = String(opts.token ?? process.env.KERN_TOKEN ?? randomBytes(16).toString("hex"));
-    const port = String(opts.port ?? process.env.KERN_PORT ?? 7777);
-    const host = String(opts.host ?? process.env.KERN_HOST ?? "127.0.0.1");
+    const token = String(opts.token ?? E("TOKEN") ?? randomBytes(16).toString("hex"));
+    const port = String(opts.port ?? E("PORT") ?? 7777);
+    const host = String(opts.host ?? E("HOST") ?? "127.0.0.1");
     const remote = !["127.0.0.1", "localhost", "::1"].includes(host);
-    if (remote && (!process.env.KERN_TLS_CERT || !process.env.KERN_TLS_KEY || !process.env.KERN_TLS_HOST)) {
+    if (remote && (!E("TLS_CERT") || !E("TLS_KEY") || !E("TLS_HOST"))) {
       console.error("Acceso remoto requiere KERN_TLS_CERT, KERN_TLS_KEY y KERN_TLS_HOST."); process.exit(1);
     }
-    const tls = !!process.env.KERN_TLS_CERT && !!process.env.KERN_TLS_KEY;
-    console.log(`Celyn → ${tls ? "https" : "http"}://${process.env.KERN_TLS_HOST || "localhost"}:${port}/`);
+    const tls = !!E("TLS_CERT") && !!E("TLS_KEY");
+    console.log(`Celyn → ${tls ? "https" : "http"}://${E("TLS_HOST") || "localhost"}:${port}/`);
     console.log("Token de administración (privado, no incluir en enlaces remotos): " + token);
     console.log("Para acceso remoto usa una invitación emitida por POST /api/lan autenticado.");
-    spawn(npm, ["run", "start", "-w", "@kern/daemon"], { cwd: root, stdio: "inherit", shell: sh, env: { ...process.env, KERN_TOKEN: token, KERN_PORT: port, KERN_HOST: host } });
+    spawn(npm, ["run", "start", "-w", "@kern/daemon"], { cwd: root, stdio: "inherit", shell: sh, env: { ...process.env, ...both({ TOKEN: token, PORT: port, HOST: host }) } });
     break;
   }
   case "audit": {
-    const r = await (await fetch(BASE + "/api/audit?n=" + (opts.n ?? 50), { headers: process.env.KERN_TOKEN ? { authorization: "Bearer " + process.env.KERN_TOKEN } : {} })).json();
+    const r = await (await fetch(BASE + "/api/audit?n=" + (opts.n ?? 50), { headers: E("TOKEN") ? { authorization: "Bearer " + E("TOKEN") } : {} })).json();
     r.events.forEach((e) => console.log(`${e.t}  ${e.event}  ${e.path ?? e.id ?? ""} ${e.ip ?? ""}`));
     break;
   }

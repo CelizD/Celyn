@@ -23,7 +23,8 @@
     "vitest": "^5.1.2"
   },
   "bin": {
-    "kern": "bin/kern.mjs"
+    "kern": "bin/kern.mjs",
+    "celyn": "bin/kern.mjs"
   },
   "license": "PolyForm-Noncommercial-1.0.0"
 }
