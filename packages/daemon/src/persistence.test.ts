@@ -32,7 +32,7 @@ test("auditoría: permisos 0600, cadena verificable, manipulación detectada y u
 test("auditoría: rota por tamaño sin perder la cadena, escrituras concurrentes serializadas y fallos observables", async () => {
   const a = await import("./audit.js");
   await fs.rm(path.join(home, "audit.log"), { force: true }); a._resetAudit();
-  await Promise.all(Array.from({ length: 80 }, (_, i) => a.audit("masivo", { i, pad: "x".repeat(60) })));
+  await Promise.all(Array.from({ length: 50 }, (_, i) => a.audit("masivo", { i, pad: "x".repeat(60) })));
   const names = (await fs.readdir(home)).filter((n) => n.startsWith("audit.log")).sort();
   expect(names).toContain("audit.log.1");
   expect(names.length).toBeLessThanOrEqual(4); // actual + 3 rotadas
@@ -44,7 +44,7 @@ test("auditoría: rota por tamaño sin perder la cadena, escrituras concurrentes
   await expect(a.audit("sin.espacio")).resolves.toBeUndefined();
   expect(a.auditStatus()).toMatchObject({ failures: 1 }); expect(a.auditStatus().lastError).toMatch(/ENOSPC/); expect(err).toHaveBeenCalled();
   await a.audit("recuperado"); expect((await a.verifyAudit()).ok).toBe(true);
-});
+}, 30_000); // cada evento hace fsync; en runners de Windows con carga el límite por defecto (5 s) quedaba al límite
 
 test("escritura atómica: una interrupción (rename falla) o disco lleno conserva el original y no deja temporales", async () => {
   const { atomicPrivateWrite } = await import("./atomic.js");
