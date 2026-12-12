@@ -1922,3 +1922,26 @@ test("apagado ordenado: SIGTERM sale con código 0, registra daemon.stop y deja 
     for (let i = 1; i < lines.length; i++) assert.equal(lines[i].prev, lines[i - 1].h, "cadena rota en la línea " + (i + 1));
   } finally { await dd.stop(); }
 });
+
+test("marca Celyn: el daemon funciona solo con variables CELYN_* (home, puerto, token, límites) y sin ninguna KERN_*", { timeout: 30000 }, async () => {
+  const token = "celyn-token-0123456789abcdef";
+  const s = await startDaemon({ port: 7921, token, brand: "celyn", env: { KERN_MAX_BODY_BYTES: "1024" } });
+  const auth = { authorization: "Bearer " + token };
+  try {
+    assert.equal((await fetch(s.url + "/api/info")).status, 401, "sin token debe rechazarse (CELYN_TOKEN aplicado)");
+    const info = await fetch(s.url + "/api/info", { headers: auth });
+    assert.equal(info.status, 200);
+    assert.equal((await info.json()).auth, true);
+    const post = (body) => fetch(s.url + "/api/command", { method: "POST", headers: { ...auth, "content-type": "application/json" }, body });
+    assert.equal((await post("x".repeat(2048))).status, 413, "CELYN_MAX_BODY_BYTES aplicado");
+    assert.ok(fs.existsSync(path.join(s.home, "audit.log")), "la auditoría se escribe en CELYN_HOME");
+  } finally { await s.stop(); }
+});
+
+test("marca Celyn: si CELYN_* y KERN_* definen lo mismo, gana CELYN_*", { timeout: 30000 }, async () => {
+  const s = await startDaemon({ port: 7922, brand: "celyn", env: { KERN_MAX_BODY_BYTES: "1024" }, rawEnv: { KERN_MAX_BODY_BYTES: "10485760" } });
+  try {
+    const post = (body) => fetch(s.url + "/api/command", { method: "POST", headers: { "content-type": "application/json" }, body });
+    assert.equal((await post("x".repeat(2048))).status, 413, "el límite de CELYN_ (1024) debe imponerse al de KERN_ (10 MiB)");
+  } finally { await s.stop(); }
+});

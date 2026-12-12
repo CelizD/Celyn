@@ -9,14 +9,20 @@ import { chromium } from "playwright";
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
-export async function startDaemon({ port, token = "", env = {} }) {
+/** brand "celyn": las variables de configuración se pasan solo como CELYN_* (y se descartan las KERN_* heredadas del entorno). */
+export async function startDaemon({ port, token = "", env = {}, brand = "kern", rawEnv = {} }) {
   if (!fs.existsSync(path.join(ROOT, "packages/app/dist/index.html"))) throw new Error("Falta compilar la interfaz: npm run build");
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "kern-e2e-"));
   // La copia automática (a los 8 s) escribe en KERN_HOME y competía con el borrado del fixture al cerrar pruebas largas (ENOTEMPTY).
-  const proc = spawn(process.execPath, ["--import", "tsx", path.join(ROOT, "packages/daemon/src/index.ts")], {
-    cwd: ROOT, stdio: "ignore",
-    env: { ...process.env, KERN_HOME: home, KERN_PORT: String(port), KERN_HOST: "127.0.0.1", KERN_TOKEN: token, KERN_VAULT_KEY: crypto.randomBytes(32).toString("base64"), KERN_NO_BACKUP: "1", ...env },
-  });
+  let full = { ...process.env, KERN_HOME: home, KERN_PORT: String(port), KERN_HOST: "127.0.0.1", KERN_TOKEN: token, KERN_VAULT_KEY: crypto.randomBytes(32).toString("base64"), KERN_NO_BACKUP: "1", ...env };
+  if (brand === "celyn") {
+    const out = {};
+    for (const [k, v] of Object.entries(full)) { out[k.startsWith("KERN_") ? "CELYN_" + k.slice(5) : k] = v; }
+    for (const k of Object.keys(out)) if (k.startsWith("KERN_")) delete out[k];
+    full = out;
+  }
+  full = { ...full, ...rawEnv }; // variables tal cual, sin conversión de marca (para probar la prioridad CELYN_ > KERN_)
+  const proc = spawn(process.execPath, ["--import", "tsx", path.join(ROOT, "packages/daemon/src/index.ts")], { cwd: ROOT, stdio: "ignore", env: full });
   const url = `http://127.0.0.1:${port}`;
   for (let i = 0; i < 80; i++) {
     try { if ((await fetch(url + "/api/info", { headers: token ? { authorization: "Bearer " + token } : {} })).ok) break; } catch {}
