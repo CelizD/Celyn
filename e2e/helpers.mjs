@@ -12,9 +12,10 @@ export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "
 export async function startDaemon({ port, token = "", env = {} }) {
   if (!fs.existsSync(path.join(ROOT, "packages/app/dist/index.html"))) throw new Error("Falta compilar la interfaz: npm run build");
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "kern-e2e-"));
+  // La copia automática (a los 8 s) escribe en KERN_HOME y competía con el borrado del fixture al cerrar pruebas largas (ENOTEMPTY).
   const proc = spawn(process.execPath, [path.join(ROOT, "node_modules/tsx/dist/cli.mjs"), path.join(ROOT, "packages/daemon/src/index.ts")], {
     cwd: ROOT, stdio: "ignore",
-    env: { ...process.env, KERN_HOME: home, KERN_PORT: String(port), KERN_HOST: "127.0.0.1", KERN_TOKEN: token, KERN_VAULT_KEY: crypto.randomBytes(32).toString("base64"), ...env },
+    env: { ...process.env, KERN_HOME: home, KERN_PORT: String(port), KERN_HOST: "127.0.0.1", KERN_TOKEN: token, KERN_VAULT_KEY: crypto.randomBytes(32).toString("base64"), KERN_NO_BACKUP: "1", ...env },
   });
   const url = `http://127.0.0.1:${port}`;
   for (let i = 0; i < 80; i++) {

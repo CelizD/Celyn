@@ -5,13 +5,15 @@ import os from "node:os";
 import path from "node:path";
 
 let home = "";
+// Los modos POSIX no existen en NTFS (stat devuelve 0o666): la comprobación 0600 solo aplica fuera de Windows (límite documentado en el doc 24).
+const expectPrivate = async (p: string) => { if (process.platform !== "win32") expect((await fs.stat(p)).mode & 0o777).toBe(0o600); };
 beforeAll(async () => { home = await fs.mkdtemp(path.join(os.tmpdir(), "kern-at07-")); process.env.KERN_HOME = home; process.env.KERN_AUDIT_MAX_BYTES = "2048"; process.env.KERN_AUDIT_KEEP = "3"; });
 afterEach(() => vi.restoreAllMocks());
 
 test("auditoría: permisos 0600, cadena verificable, manipulación detectada y un campo 'h' del llamador no la rompe", async () => {
   const a = await import("./audit.js");
   for (let i = 0; i < 5; i++) await a.audit("evento." + i, { i, h: "falso", prev: "falso" }, "127.0.0.1");
-  expect(((await fs.stat(path.join(home, "audit.log"))).mode & 0o777)).toBe(0o600);
+  await expectPrivate(path.join(home, "audit.log"));
   expect(await a.verifyAudit()).toMatchObject({ ok: true, chained: 5, brokenAt: null });
   const lines = (await fs.readFile(path.join(home, "audit.log"), "utf8")).split("\n").filter(Boolean);
   // 1) alterar un evento
@@ -35,7 +37,7 @@ test("auditoría: rota por tamaño sin perder la cadena, escrituras concurrentes
   expect(names).toContain("audit.log.1");
   expect(names.length).toBeLessThanOrEqual(4); // actual + 3 rotadas
   expect((await a.verifyAudit()).ok).toBe(true);
-  expect(((await fs.stat(path.join(home, "audit.log.1"))).mode & 0o777)).toBe(0o600);
+  await expectPrivate(path.join(home, "audit.log.1"));
   // disco lleno / fallo de E/S: no lanza, queda contado y visible, y se recupera después
   vi.spyOn(fs, "open").mockRejectedValueOnce(Object.assign(new Error("ENOSPC: no space left on device"), { code: "ENOSPC" }));
   const err = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -68,7 +70,7 @@ test("ajustes: un settings.json corrupto se conserva como .corrupt-* antes de re
   expect(bad.length).toBe(1);
   expect(await fs.readFile(path.join(home, bad[0]), "utf8")).toBe("{ROTO");
   expect(JSON.parse(await fs.readFile(path.join(home, "settings.json"), "utf8")).historyDays).toBe(7);
-  expect(((await fs.stat(path.join(home, "settings.json"))).mode & 0o777)).toBe(0o600);
+  await expectPrivate(path.join(home, "settings.json"));
 });
 
 test("backup: manifiesto SHA-256; una copia manipulada, incompleta o con JSON inválido se rechaza sin tocar los datos; una interrupción no deja copia a medias", async () => {
