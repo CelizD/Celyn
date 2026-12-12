@@ -1,7 +1,7 @@
 import { envv } from "./env.js";
 import { spawn } from "node:child_process";
 import fs from "node:fs/promises";
-import { createWriteStream, type WriteStream } from "node:fs";
+import { createWriteStream, mkdirSync, type WriteStream } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { KERN_HOME } from "./layouts.js";
@@ -32,6 +32,18 @@ export const ROLES: Record<string, string> = {
 export const MEMORY_FILE = path.join(KERN_HOME, "memory.md");
 const REGISTRY = path.join(KERN_HOME, "agents.json");
 export const REPLAYS = path.join(KERN_HOME, "replays");
+
+/**
+ * Abre el archivo de grabación de un agente. La carpeta se crea ANTES de abrir el archivo (antes se creaba sin esperar y,
+ * con la carpeta inexistente, el `ENOENT` del flujo no tenía manejador y tumbaba el daemon entero) y un error del flujo
+ * solo pierde la grabación: nunca debe terminar el proceso.
+ */
+export function openReplay(id: string, dir = REPLAYS): WriteStream {
+  try { mkdirSync(dir, { recursive: true }); } catch { /* el error del flujo lo recoge */ }
+  const rec = createWriteStream(path.join(dir, id + ".jsonl"), { flags: "a" });
+  rec.on("error", (e) => console.error("[agents] no se pudo grabar el replay:", String((e as Error).message).slice(0, 120)));
+  return rec;
+}
 
 /** Shell + args to run an agent command. On Windows uses PowerShell and maps $KERN_X -> $env:KERN_X. */
 export function shellFor(command: string, platform = process.platform): { shell: string; args: string[] } {
@@ -103,8 +115,7 @@ export class AgentManager {
     const live: Live = { lastOutput: Date.now(), tail: "", exited: false };
     this.live.set(info.id, live);
     // grabación para replay: una línea JSON por evento {t: ms desde el inicio, d: datos}
-    fs.mkdir(REPLAYS, { recursive: true }).catch(() => {});
-    const rec: WriteStream = createWriteStream(path.join(REPLAYS, info.id + ".jsonl"), { flags: "a" });
+    const rec = openReplay(info.id);
     const t0 = Date.now();
     s.listeners.add((ev) => {
       if (ev.type === "output") {
