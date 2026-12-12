@@ -72,6 +72,7 @@ kern layout apply layout.yaml
 kern layout debug
 kern new terminal --cwd ~/mi-app
 kern open --layout debug --project ~/mi-app
+kern hooks                  # muestra la ruta del archivo de hooks
 ```
 
 ## Fase 5 — Escala
@@ -161,7 +162,7 @@ Tres paneles nuevos (menú lateral → Crear, o `Ctrl+K`):
 - **Enlaces visuales**: `Ctrl+K` → «enlazar» une el panel activo con otro mediante una línea punteada que los sigue al moverlos. Se guarda en el layout; doble clic sobre la línea la quita.
 - **Notas en Markdown**: barra de formato (negrita, cursiva, título, listas, tareas, código, enlace), `Ctrl+I` cursiva y `Ctrl+Shift+P` para alternar la vista previa. Las casillas `- [ ]` se marcan desde la vista previa. El HTML se escapa siempre.
 - **SQL**: además de archivos SQLite, el panel acepta URLs `postgres://usuario:clave@host:5432/base` y `mysql://…` (también MariaDB). Devuelve hasta 1000 filas, con 30 s de límite, y la contraseña se oculta en los errores. Pulsa Guardar para guardar la URL con un nombre (`@mi-base`): se guarda en `~/.kern/secrets.json` (permisos 600, solo escritura desde la interfaz) y la contraseña ya no queda en el layout. Las URL directas nuevas no se guardan en el layout; usa Guardar para persistir la referencia cifrada. Las URL antiguas se migran a alias al abrir el layout; si el vault está bloqueado, se conserva el archivo y se rechaza la apertura o sobrescritura.
-- **Actualizaciones automáticas** (app instalada): Celyn comprueba GitHub Releases al arrancar y cada 6 h, descarga la nueva versión y te avisa para reiniciar (o se instala al cerrar). «Buscar actualizaciones de Celyn» en `Ctrl+K` lo fuerza. Para publicar una versión: `git tag v0.1.0 && git push origin v0.1.0`; el workflow *Instalador* sube el `.exe`, su `.blockmap` y `latest.yml`. Sin certificado de firma, Windows mostrará el aviso de SmartScreen en la primera instalación.
+- **Actualizaciones automáticas** (app instalada): Celyn comprueba GitHub Releases al arrancar y cada 6 h, descarga la nueva versión y te avisa para reiniciar (o se instala al cerrar). «Buscar actualizaciones de Celyn» en `Ctrl+K` lo fuerza. Para publicar una versión: `git tag vX.Y.Z && git push origin vX.Y.Z`; el workflow *Instalador* exige antes que el CI completo pase, construye los instaladores, genera `SHA256SUMS` y `release-manifest.json` (se comprueban con `node scripts/release-integrity.mjs verify <carpeta>`), emite una atestación de procedencia y lo sube todo a la release junto con los `.blockmap` y `latest*.yml`. La atestación acredita qué commit y workflow construyeron los archivos; no es firma de código. Sin certificado de firma, Windows mostrará el aviso de SmartScreen en la primera instalación.
 - **Teclado del editor**: `Ctrl+K` → «Teclado del editor: Vim / Emacs / normal». Se recuerda y se aplica a todos los editores abiertos.
 
 Pruebas con bases reales: `KERN_TEST_PG=postgres://… KERN_TEST_MYSQL=mysql://… npm test` (se omiten si no están definidas).
@@ -172,7 +173,7 @@ Pruebas con bases reales: `KERN_TEST_PG=postgres://… KERN_TEST_MYSQL=mysql://�
 - **Exportar / importar layouts**: a un archivo `.json` con ids nuevos; no incluye agentes ni URLs de bases de datos con contraseña.
 - **Terminal con pestañas y vista dividida**: botón **+** dentro del panel y **⫿ Dividir**. Cada pestaña es una sesión persistente.
 - **Markdown en el editor**: al abrir un `.md` aparece **Vista previa** (mismo renderizado seguro que las notas).
-- **Buscar y reemplazar en el proyecto**: panel con resultados agrupados por archivo; un clic abre el editor en la línea exacta. Filtro por archivos (`*.ts,*.md`), mayúsculas y regex. Reemplazar actúa solo en los archivos marcados y no se puede deshacer (usa git).
+- **Buscar y reemplazar en el proyecto**: panel con resultados agrupados por archivo; un clic abre el editor en la línea exacta. Filtro por archivos (`*.ts,*.md`), mayúsculas y regex. Reemplazar actúa solo en los archivos marcados ; **Deshacer** revierte el último reemplazo (y git sigue siendo la red de seguridad).
 - **Panel de logs**: sigue un archivo (`tail -f`, detecta rotaciones) o un contenedor (`docker:nombre`), con filtro, solo errores y colores por nivel.
 - **Tema automático**: `Ctrl+K` → «Tema automático»: seguir al sistema, o claro de día (7:00–19:00) y oscuro de noche.
 - **Agentes encadenados**: con un agente activo, «Encadenar agentes: A → B» dibuja una flecha. Cuando A termina, su resultado (última salida y archivos cambiados) se escribe en el agente B y se envía. Queda en el registro de auditoría.
