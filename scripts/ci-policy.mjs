@@ -56,6 +56,7 @@ export function checkPolicy({ ci, release }) {
     if (!/contents:\s*write/.test(rj.publish)) bad.push("release.yml: publish necesita contents: write para adjuntar a la release");
     for (const k of ["id-token", "attestations"]) if (!new RegExp(k + ":\\s*write").test(rj.publish)) bad.push(`release.yml: publish necesita ${k}: write para la atestación`);
     if (!/release-integrity\.mjs verify/.test(rj.publish)) bad.push("release.yml: publish no verifica la integridad (release-integrity.mjs verify)");
+    if (!/prerelease:\s*\$\{\{\s*contains\(github\.ref_name,\s*'-'\)\s*\}\}/.test(rj.publish)) bad.push("release.yml: publish no marca como prerelease las etiquetas con guion (un candidato sin firmar no debe ser la última release)");
     if (!/actions\/attest@/.test(rj.publish)) bad.push("release.yml: publish no emite la atestación de procedencia");
   }
   return bad;
