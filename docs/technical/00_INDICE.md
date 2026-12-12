@@ -9,6 +9,6 @@ Establecer la línea base funcional, arquitectura, riesgos y contratos de desarr
 ## Orden de lectura
 01 auditoría; 02 especificación maestra; 03 arquitectura y persistencia; 04 seguridad; 05 contratos API; 06 pruebas; 07 entrega; 08 licencias; 09 hoja de ruta; 10 decisiones; CONTRIBUTING.md (contribución); SECURITY.md (seguridad pública); CHANGELOG.md (historial); AGENTS.md (agentes); 15 acta de línea base. Integridad: `SHA256SUMS.txt`.
 ## Control
-La versión 1.0 de los documentos no cambia la versión de software. Los requisitos MUST son obligatorios para una fase aprobada; SHOULD son recomendados. La evidencia observada se distingue de criterios futuros. Las decisiones pendientes requieren registro en 10. No almacenar credenciales, datos de usuarios ni certificados en este paquete.
+La versión 1.0 de los documentos no cambia la versión de software. Versión de software: la fuente de verdad es la etiqueta git (`v0.1.1` → commit base); los `package.json` conservan `0.0.1` como marcador y `release.yml` fija la versión del instalador desde la etiqueta. Los requisitos MUST son obligatorios para una fase aprobada; SHOULD son recomendados. La evidencia observada se distingue de criterios futuros. Las decisiones pendientes requieren registro en 10. No almacenar credenciales, datos de usuarios ni certificados en este paquete.
 ## Fuentes
 Repositorio Celyn v0.1.1, README, docs/guia.md, packages, desktop y workflows. CI #54: https://github.com/CelizD/Celyn/actions/runs/48223354982 ; instalador #19: https://github.com/CelizD/Celyn/actions/runs/48223354955 .
