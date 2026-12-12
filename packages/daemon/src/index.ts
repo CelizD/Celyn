@@ -1,3 +1,5 @@
+import { recoverRestore } from "./restoreJournal.js";
+import { atomicPrivateWrite } from "./atomic.js";
 import { collectImports } from "./imports.js";
 import crypto from "node:crypto";
 import http from "node:http";
@@ -31,7 +33,7 @@ import { listSessions, searchHistory, exportSession, clearHistory, purgeHistory 
 import { getSettings, updateSettings } from "./settings.js";
 import { makeStreamRedactor, redact as redactText } from "./redact.js";
 import { vaultStatus, setSecret, dbConnectionNames, dbConnectionUrl, githubOverview, gitlabOverview, connections, linearIssues, notify } from "./integrations.js";
-import { TOKEN, HOST, TLS_CERT, TLS_KEY, TLS_HOST, TLS_ENABLED, isSecureRequest, authed, setCookie, validToken, validLocalQueryToken, assertSafeBind, cookieToken, sessionValid, touchSession, createInvite, consumeInvite, sameOrigin, hostAllowed, blocked, recordFail, SECURITY_HEADERS, audit, readAudit, AUDIT_FILE, APP_DIST, serveStatic, listPlugins, servePlugin, PLUGINS_DIR } from "./security.js";
+import { TOKEN, HOST, TLS_CERT, TLS_KEY, TLS_HOST, TLS_ENABLED, isSecureRequest, authed, setCookie, validToken, validLocalQueryToken, assertSafeBind, cookieToken, sessionValid, touchSession, createInvite, consumeInvite, sameOrigin, hostAllowed, blocked, recordFail, SECURITY_HEADERS, audit, auditDetails, AUDIT_FILE, APP_DIST, serveStatic, listPlugins, servePlugin, PLUGINS_DIR } from "./security.js";
 
 assertSafeBind(HOST, TOKEN, TLS_CERT, TLS_KEY, TLS_HOST);
 const tlsOptions = TLS_ENABLED ? { cert: await fs.readFile(TLS_CERT), key: await fs.readFile(TLS_KEY), minVersion: "TLSv1.2" as const } : null; // fail closed before starting agents or listening
@@ -41,12 +43,14 @@ delete process.env.KERN_TOKEN; // do not propagate owner credentials to child te
 const PORT = Number(process.env.KERN_PORT ?? 7777);
 const manager = new PtyManager();
 const agents = new AgentManager(manager);
+if (await recoverRestore(KERN_HOME)) await audit("backup.recovered");
 await agents.load();
 
 const bodies = new WeakMap<http.IncomingMessage, unknown>();
 async function body(req: http.IncomingMessage): Promise<any> { return bodies.get(req) ?? {}; }
 const httpRate = new RateLimit(limits.httpRate);
 let activeRequests = 0;
+let restoring = false;
 
 const git = (cwd: string, args: string[]) =>
   new Promise<string>((resolve, reject) =>
@@ -79,6 +83,7 @@ const handleRequest: http.RequestListener = async (req, res) => {
     res.setHeader("connection", "close"); res.setHeader("retry-after", "1"); req.resume();
     return send(429, { error: "Límite de solicitudes" });
   }
+  if (restoring) { req.resume(); return send(409, { error: "Restauración en curso" }); }
   activeRequests++;
   try {
   if (!hostAllowed(req) || !sameOrigin(req)) {
@@ -136,7 +141,7 @@ const handleRequest: http.RequestListener = async (req, res) => {
       bodies.set(req, value);
     }
     if (url.pathname.startsWith("/api/") && req.method !== "GET" && req.method !== "OPTIONS") audit("api." + req.method, { path: url.pathname, client: req.headers["x-kern-client"] }, ip);
-    if (url.pathname === "/api/audit") return send(200, { file: AUDIT_FILE, events: await readAudit(Number(url.searchParams.get("n") ?? 200)) });
+    if (url.pathname === "/api/audit") return send(200, { file: AUDIT_FILE, ...await auditDetails(Number(url.searchParams.get("n") ?? 200)) });
     if (url.pathname === "/api/plugins") return send(200, { plugins: await listPlugins(), dir: PLUGINS_DIR });
     if (url.pathname.startsWith("/plugins/")) { if (await servePlugin(url.pathname.slice(9), res)) return; return send(404, { error: "not found" }); }
     if (url.pathname === "/api/lan" && (req.method === "GET" || req.method === "POST")) {
@@ -180,7 +185,7 @@ const handleRequest: http.RequestListener = async (req, res) => {
     if (url.pathname === "/api/agents/chain" && req.method === "POST") {
       const b = await body(req);
       chains = (Array.isArray(b.links) ? b.links : []).filter((l: unknown) => Array.isArray(l) && l.length === 2).map((l: string[]) => [String(l[0]), String(l[1])] as [string, string]);
-      await fs.mkdir(KERN_HOME, { recursive: true }); await fs.writeFile(CHAINS, JSON.stringify(chains));
+      await fs.mkdir(KERN_HOME, { recursive: true }); await atomicPrivateWrite(CHAINS, JSON.stringify(chains));
       return send(200, { ok: true, links: chains.length });
     }
     if (url.pathname === "/api/agents" && req.method === "GET") return send(200, { agents: agents.list(), roles: Object.keys(ROLES), memory: MEMORY_FILE });
@@ -328,8 +333,11 @@ const handleRequest: http.RequestListener = async (req, res) => {
       } catch (e) { return send(400, { error: String((e as Error).message) }); }
     }
     if (url.pathname === "/api/backups/restore" && req.method === "POST") {
-      try { const b = await body(req); const r = await restoreBackup(String(b.name ?? "")); audit("backup.restore", { name: b.name }, ip); return send(200, r); }
-      catch (e) { return send(400, { error: String((e as Error).message) }); }
+      if (activeRequests !== 1) return send(409, { error: "Hay otras solicitudes activas; reintenta la restauración" });
+      restoring = true;
+      try { const b = await body(req); const r = await restoreBackup(String(b.name ?? "")); chains = JSON.parse(await fs.readFile(CHAINS, "utf8").catch(e => { if (e.code === "ENOENT") return "[]"; throw e; })); audit("backup.restore", { name: b.name }, ip); return send(200, r); }
+      catch (e) { audit("backup.restore.failed", {}, ip); return send(400, { error: String((e as Error).message) }); }
+      finally { restoring = await fs.stat(path.join(KERN_HOME, ".restore-pending.json")).then(() => true, () => false); }
     }
     if (url.pathname === "/api/tasks") {
       const dir = resolveFile(url.searchParams.get("dir") ?? "~");
@@ -387,11 +395,11 @@ const handleRequest: http.RequestListener = async (req, res) => {
     }
     if (url.pathname === "/api/macros") {
       const f = path.join(KERN_HOME, "macros.json");
-      if (req.method === "PUT") { await fs.mkdir(KERN_HOME, { recursive: true }); await fs.writeFile(f, JSON.stringify(await body(req), null, 2)); return send(200, { ok: true }); }
+      if (req.method === "PUT") { await fs.mkdir(KERN_HOME, { recursive: true }); await atomicPrivateWrite(f, JSON.stringify(await body(req), null, 2)); return send(200, { ok: true }); }
       return send(200, JSON.parse(await fs.readFile(f, "utf8").catch(() => "{}")));
     }
     if (url.pathname === "/api/hooks") {
-      if (req.method === "PUT") { await fs.writeFile(HOOKS_FILE, JSON.stringify(await body(req), null, 2)); return send(200, { ok: true }); }
+      if (req.method === "PUT") { await atomicPrivateWrite(HOOKS_FILE, JSON.stringify(await body(req), null, 2)); return send(200, { ok: true }); }
       return send(200, { hooks: await loadHooks(), file: HOOKS_FILE });
     }
     // Layouts as code: JSON or YAML text -> saved layout
@@ -649,7 +657,7 @@ setInterval(async () => {
 
 purgeHistory(getSettings().historyDays).catch(() => {});
 // copia automática de layouts y ajustes: poco después de arrancar y luego cada 6 horas (solo si algo cambió)
-if (!process.env.KERN_NO_BACKUP) { setTimeout(() => makeBackup().catch(() => {}), 8000).unref(); setInterval(() => makeBackup().catch(() => {}), 6 * 3600_000).unref(); }
+if (!process.env.KERN_NO_BACKUP) { setTimeout(() => makeBackup().catch(() => { audit("backup.auto.failed"); }), 8000).unref(); setInterval(() => makeBackup().catch(() => { audit("backup.auto.failed"); }), 6 * 3600_000).unref(); }
 setInterval(() => purgeHistory(getSettings().historyDays).catch(() => {}), 6 * 3600_000);
 
 server.listen(PORT, HOST, () => {

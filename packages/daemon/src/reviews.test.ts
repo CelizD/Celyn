@@ -1,8 +1,13 @@
-import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { reviewDetail, postComment, submitReview, withHeader } from "./reviews.js";
 
+// This suite tests review transport and must never query the host OS keychain.
+vi.mock("./vault.js", async importOriginal => ({
+  ...await importOriginal<typeof import("./vault.js")>(),
+  masterKey: async () => ({ key: null, how: "none" }),
+}));
 const calls: { method: string; url: string; body: any; auth: string; pt: string }[] = [];
 let srv: http.Server;
 

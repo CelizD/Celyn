@@ -1,3 +1,4 @@
+import { atomicPrivateWrite } from "./atomic.js";
 import { spawn } from "node:child_process";
 import fs from "node:fs/promises";
 import { createWriteStream, type WriteStream } from "node:fs";
@@ -72,7 +73,7 @@ export class AgentManager {
   }
   private async save() {
     await fs.mkdir(KERN_HOME, { recursive: true });
-    await fs.writeFile(REGISTRY, JSON.stringify([...this.agents.values()], null, 2));
+    await atomicPrivateWrite(REGISTRY, JSON.stringify([...this.agents.values()], null, 2));
   }
 
   async create(o: { id: string; name?: string; role?: string; repo: string; command?: string; prompt?: string }) {

@@ -212,7 +212,7 @@ test("seguridad: con token todo exige autenticación y los secretos no se devuel
     assert.deepEqual(JSON.parse(txt).configured, ["linear_key"]);
     const audit = await (await fetch(s.url + "/api/audit", { headers: h })).json();
     assert.ok(audit.events.some((e) => e.event === "auth.fail"));
-  } finally { s.stop(); }
+  } finally { await s.stop(); }
 });
 
 test("cuentas: conectar GitHub y GitLab (servidores simulados) y ver PRs/MRs con su CI", async () => {
@@ -257,7 +257,7 @@ test("cuentas: conectar GitHub y GitLab (servidores simulados) y ver PRs/MRs con
       await app.page.waitForFunction(() => document.body.innerText.includes("Merge requests (1)") && document.body.innerText.includes("#5") && !!document.querySelector(".dot.err"));
       assert.deepEqual(app.errors, []);
     } finally { await app.browser.close(); }
-  } finally { s.stop(); mock.close(); }
+  } finally { await s.stop(); mock.close(); }
 });
 
 test("estilo: bienvenida con saludo, menú lateral (paneles, crear, ir a) y tema claro/oscuro persistente", async () => {
@@ -637,7 +637,7 @@ test("compartir terminal en solo lectura: enlace temporal, sin escritura y revoc
     assert.deepEqual(await terminalClose, [1008, "Terminal cerrada"]);
     assert.equal((await fetch(s.url + "/s/" + t3)).status, 404);
     owner.close();
-  } finally { s.stop(); }
+  } finally { await s.stop(); }
 });
 
 test("inicio de sesión con código de dispositivo (GitHub y GitLab simulados)", async () => {
@@ -670,7 +670,7 @@ test("inicio de sesión con código de dispositivo (GitHub y GitLab simulados)",
       await app.act("Conectar cuentas");
       await app.page.waitForSelector("button[data-o='GitHub']");
     } finally { await app.browser.close(); }
-  } finally { s.stop(); mock.close(); }
+  } finally { await s.stop(); mock.close(); }
 });
 
 test("secretos: se tachan en el historial y en la terminal compartida; el estado del cifrado se informa", async () => {
@@ -702,7 +702,7 @@ test("secretos: se tachan en el historial y en la terminal compartida; el estado
     assert.equal(cfg.historyDays, 7); assert.equal(cfg.historyRedact, true);
     assert.equal((await (await fetch(s.url + "/api/secrets", { headers: J })).json()).protection, "none");
     safe.close(); raw.close(); owner.close();
-  } finally { s.stop(); }
+  } finally { await s.stop(); }
 });
 
 test("editor de .env, variables en plantillas, QR del móvil y navegación con Alt+flechas", async () => {
@@ -915,14 +915,14 @@ test("si el daemon se cae aparece el aviso de conexión y se recupera solo", asy
     const app = await openApp(s2.url);
     try {
       await app.page.evaluate(() => window.kern.newPanel("notes", {}, "n"));
-      s2.stop();
+      await s2.stop();
       await app.page.waitForSelector("#conn-banner", { timeout: 15000 });
       assert.match(await app.page.locator("#conn-banner").innerText(), /Sin conexión con el daemon/);
       s2 = await startDaemon({ port });
       await app.page.waitForSelector("#conn-banner", { state: "detached", timeout: 30000 });
       await app.page.waitForFunction(() => /recuperada/.test(document.querySelector("#toasts")?.textContent ?? ""));
     } finally { await app.browser.close(); }
-  } finally { s2.stop(); }
+  } finally { await s2.stop(); }
 });
 
 test("visita guiada: se abre desde la paleta, avanza con Intro y no vuelve a aparecer sola", async () => {
@@ -1085,7 +1085,7 @@ test("revisión de PR: archivos, diff con comentarios, comentar una línea y apr
       assert.deepEqual(posts[1].body, { event: "APPROVE" });
       assert.equal(posts[1].url, "/repos/o/r/pulls/7/reviews");
     } finally { await app.browser.close(); }
-  } finally { s2.stop(); fake.close(); }
+  } finally { await s2.stop(); fake.close(); }
 });
 
 test("enlaces en la terminal: Ctrl+clic en ruta:línea:col abre el editor en esa línea", async () => {
@@ -1248,7 +1248,7 @@ test("terminal SSH: reintenta sola cuando la conexión falla y para al salir con
     await app.page.waitForTimeout(4000);
     assert.equal(fs.readFileSync(counter, "utf8").trim(), "3", "al salir con código 0 ya no reconecta");
     assert.deepEqual(app.errors, []);
-  } finally { await app.browser.close(); s.stop(); }
+  } finally { await app.browser.close(); await s.stop(); }
 });
 
 // Accesibilidad: axe-core (WCAG 2.1 A/AA) en los cuatro temas y en las vistas principales
@@ -1746,7 +1746,7 @@ test("licencia comercial: clave firmada se activa, la falsa o vencida se rechaza
     await page.waitForTimeout(400);
     assert.equal((await status()).state, "noncommercial");
     assert.deepEqual(app.errors, []);
-  } finally { await app.browser.close(); s.stop(); }
+  } finally { await app.browser.close(); await s.stop(); }
 });
 
 test("licencia: sin clave pública configurada la app no pide nada y no deja activar", async () => {
@@ -1755,7 +1755,7 @@ test("licencia: sin clave pública configurada la app no pide nada y no deja act
     assert.deepEqual(await (await fetch(s.url + "/api/license")).json(), { state: "noncommercial", configured: false });
     const r = await fetch(s.url + "/api/license", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ key: "KERN-a.b" }) });
     assert.equal(r.status, 400);
-  } finally { s.stop(); }
+  } finally { await s.stop(); }
 });
 
 test("AT-03: plugins privilegiados requieren consentimiento explícito", async () => {
@@ -1769,7 +1769,7 @@ test("AT-03: plugins privilegiados requieren consentimiento explícito", async (
       assert.deepEqual(listed.plugins, enabled === "1" ? ["fixture.js"] : []);
       assert.equal((await fetch(s.url + "/plugins/fixture.js")).status, enabled === "1" ? 200 : 404);
       assert.equal((await fetch(s.url + "/api/desktop-proof?nonce=" + "a".repeat(64))).status, 404);
-    } finally { s.stop(); }
+    } finally { await s.stop(); }
   }
 });
 
@@ -1809,7 +1809,7 @@ test("AT-05: vault bloqueado preserva archivo y layout antiguos; no escribe ni b
     assert.equal(r.ok, false); assert.ok(!(await r.text()).includes("legacy-fixture-password"));
     assert.equal((await fetch(s.url + "/api/layout/legacy", { method: "PUT", headers: { "content-type": "application/json" }, body: "{}" })).ok, false);
     assert.equal(fs.readFileSync(lf, "utf8"), layout);
-  } finally { s.stop(); }
+  } finally { await s.stop(); }
 });
 
 test("AT-05: migra URL SQL y secreto legado antes de entregar layout", async () => {
@@ -1827,7 +1827,7 @@ test("AT-05: migra URL SQL y secreto legado antes de entregar layout", async () 
     assert.ok(Object.values(stored).every(v => v.startsWith("enc2:")));
     assert.ok(!JSON.stringify(stored).includes("synthetic-"));
     assert.deepEqual((await (await fetch(s.url + "/api/sql/connections")).json()).names, [layout.panels[0].props.db.slice(1)]);
-  } finally { s.stop(); }
+  } finally { await s.stop(); }
 });
 
 test("AT-06: oversized HTTP, invalid schemas, WS frames and terminal quota leave daemon responsive", { timeout: 30000 }, async () => {
@@ -1869,7 +1869,7 @@ test("AT-06: oversized HTTP, invalid schemas, WS frames and terminal quota leave
     assert.equal((await fetch(s.url + "/api/info")).status, 200);
     const cleanup = await connect();
     cleanup.send(JSON.stringify({ type: "kill", id: "quota-one" }));
-  } finally { for (const ws of peers) ws.terminate(); s.stop(); }
+  } finally { for (const ws of peers) ws.terminate(); await s.stop(); }
 });
 
 test("AT-06: HTTP concurrency, repeated rejections and recovery", { timeout: 30000 }, async () => {
@@ -1894,5 +1894,5 @@ test("AT-06: HTTP concurrency, repeated rejections and recovery", { timeout: 300
     }
     assert.equal((await fetch(s.url + "/api/info")).status, 200);
     assert.equal((await fetch(s.url + "/api/settings")).status, 200);
-  } finally { held?.destroy(); s.stop(); }
+  } finally { held?.destroy(); await s.stop(); }
 });

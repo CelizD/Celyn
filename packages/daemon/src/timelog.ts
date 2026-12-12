@@ -1,3 +1,4 @@
+import { atomicPrivateWrite } from "./atomic.js";
 // Registro de tiempo por proyecto: segundos por día, en ~/.kern/time.json
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -5,7 +6,7 @@ import { KERN_HOME } from "./layouts.js";
 
 type Log = Record<string, Record<string, number>>;
 const FILE = () => path.join(KERN_HOME, "time.json");
-const readAll = async (): Promise<Log> => JSON.parse(await fs.readFile(FILE(), "utf8").catch(() => "{}"));
+const readAll = async (): Promise<Log> => JSON.parse(await fs.readFile(FILE(), "utf8").catch(e => { if (e.code === "ENOENT") return "{}"; throw e; }));
 export const dayKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
 /** Suma segundos a un proyecto en un día (por defecto hoy); un solo aporte no pasa de 12 h */
@@ -16,7 +17,7 @@ export async function addTime(dir: string, secs: number, day = dayKey()) {
   all[dir] ??= {};
   all[dir][day] = (all[dir][day] ?? 0) + s;
   await fs.mkdir(KERN_HOME, { recursive: true });
-  await fs.writeFile(FILE(), JSON.stringify(all, null, 2));
+  await atomicPrivateWrite(FILE(), JSON.stringify(all, null, 2));
   return all[dir][day];
 }
 
