@@ -29,6 +29,7 @@ function makeRawRecorder(id: string): Recorder {
     await fs.mkdir(HISTORY_DIR, { recursive: true });
     bytes = await fs.stat(file).then((s) => s.size).catch(() => 0);
     stream = createWriteStream(file, { flags: "a" });
+    stream.on("error", () => {}); // disco lleno o carpeta borrada: se pierde el historial, no el daemon
   };
   const ready = open();
   const pending: string[] = [];
@@ -39,7 +40,7 @@ function makeRawRecorder(id: string): Recorder {
       bytes += line.length;
       if (bytes > MAX_BYTES) {
         stream.end();
-        fs.rename(file, path.join(HISTORY_DIR, id + ".1.jsonl")).catch(() => {}).finally(() => { bytes = 0; stream = createWriteStream(file, { flags: "a" }); });
+        fs.rename(file, path.join(HISTORY_DIR, id + ".1.jsonl")).catch(() => {}).finally(() => { bytes = 0; stream = createWriteStream(file, { flags: "a" }); stream.on("error", () => {}); });
         return;
       }
       stream.write(line);

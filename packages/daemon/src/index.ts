@@ -4,7 +4,7 @@ import crypto from "node:crypto";
 import http from "node:http";
 import https from "node:https";
 import fs from "node:fs/promises";
-import { atomicPrivateWrite } from "./atomic.js";
+import { atomicPrivateWrite, atomicUserWrite } from "./atomic.js";
 import os from "node:os";
 import path from "node:path";
 import { execFile } from "node:child_process";
@@ -468,7 +468,7 @@ const handleRequest: http.RequestListener = async (req, res) => {
       }
       if (req.method === "PUT") {
         await fs.mkdir(path.dirname(file), { recursive: true });
-        await fs.writeFile(file, (await body(req)).content ?? "");
+        await atomicUserWrite(file, (await body(req)).content ?? "");
         return send(200, { ok: true });
       }
     }
