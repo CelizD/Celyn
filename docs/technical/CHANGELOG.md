@@ -17,5 +17,6 @@
 ## Próxima versión propuesta (sin publicar)
 - F06.07 (candidato): auditoría encadenada con rotación y permisos 0600; escrituras atómicas de ajustes y datos; backups con manifiesto SHA-256 verificado antes de restaurar.
 - F06.08 (candidato): trabajo de CI `supply-chain` con puerta SCA (npm audit con excepciones caducables), escáner de secretos, SAST con reglas locales de Semgrep y SBOM CycloneDX.
+- F06.09 (candidato): la publicación (`release.yml`) depende del CI completo, permisos mínimos por trabajo y guarda automática contra tolerancia a fallos.
 - Seguridad, revocación, Electron, CI bloqueante, persistencia y migración de marca.
 Notas reconstruidas de commits; no constituyen inventario completo de releases históricas.

@@ -18,8 +18,9 @@
     "shots": "node scripts/shots.mjs",
     "perf": "node scripts/perf.mjs",
     "license": "tsx scripts/license.ts",
-    "test:scripts": "node --test scripts/supply-chain.test.mjs",
-    "supply-chain": "node scripts/audit-gate.mjs && node scripts/secret-scan.mjs && node scripts/sbom.mjs"
+    "test:scripts": "node --test scripts/supply-chain.test.mjs scripts/ci-policy.test.mjs",
+    "supply-chain": "node scripts/audit-gate.mjs && node scripts/secret-scan.mjs && node scripts/sbom.mjs",
+    "ci-policy": "node scripts/ci-policy.mjs"
   },
   "devDependencies": {
     "axe-core": "^4.14.1",
