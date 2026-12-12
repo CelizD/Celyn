@@ -1,6 +1,6 @@
 # F06.07 — Auditoría y persistencia (AT-07)
 
-**Estado:** candidato, pendiente de CI y revisión; no se declara cierre de AT-07. Base: main tras PR #11.
+**Estado:** integrado en `main` (PR #13) con CI verde en Linux, Windows y macOS; no se declara cierre de AT-07 (pendiente validación manual de `fsync` y permisos en Windows y registro del gate). Base: main tras PR #11.
 
 ## Cambios
 - **Auditoría (`audit.ts`):** cada evento lleva `prev` y `h` (SHA-256 encadenado); `GET /api/audit` devuelve además `status` (fallos de escritura) e `integrity` (resultado de verificar la cadena). Archivo `audit.log` con permisos 0600, rotación por tamaño (`KERN_AUDIT_MAX_BYTES`, 5 MiB por defecto; `KERN_AUDIT_KEEP`, 5 archivos) que conserva la continuidad de la cadena, escrituras serializadas y `fsync`. Los fallos de escritura no tumban la petición pero se cuentan, se registran en stderr y son visibles en `status`. Los campos reservados (`t`, `event`, `ip`, `prev`, `h`) no pueden ser sobrescritos por el llamador. Lectura tolerante: una línea ilegible se informa como `audit.corrupt-line`.
