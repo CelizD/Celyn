@@ -139,7 +139,7 @@ test("seguridad: TLS obligatorio, invitación LAN y origen exacto", async () => 
   const cert = path.join(home, "cert.pem"), key = path.join(home, "key.pem");
   const token = "token-regresion-0123456789", port = 7898;
   const env = { ...process.env, KERN_HOME: home, KERN_HOST: "0.0.0.0", KERN_PORT: String(port), KERN_TOKEN: token, KERN_TLS_HOST: "celyn.test", KERN_TLS_CERT: "", KERN_TLS_KEY: "" };
-  const args = [path.join(ROOT, "node_modules/tsx/dist/cli.mjs"), path.join(ROOT, "packages/daemon/src/index.ts")];
+  const args = ["--import", "tsx", path.join(ROOT, "packages/daemon/src/index.ts")];
   let child;
   try {
     const denied = spawn(process.execPath, args, { cwd: ROOT, env, stdio: "ignore" });
@@ -185,7 +185,16 @@ test("seguridad: TLS obligatorio, invitación LAN y origen exacto", async () => 
     await connect("https://celyn.test:" + port);
     await assert.rejects(() => connect("http://celyn.test:" + port));
 
-  } finally { child?.kill(); fs.rmSync(home, { recursive: true, force: true }); }
+  } finally {
+    // Esperar la salida del daemon antes de borrar KERN_HOME (una escritura tardía de la auditoría recreaba archivos: ENOTEMPTY).
+    if (child && child.exitCode === null && child.signalCode === null) {
+      const done = new Promise((r) => child.once("exit", r));
+      child.kill();
+      await Promise.race([done, new Promise((r) => setTimeout(r, 5000))]);
+      if (child.exitCode === null && child.signalCode === null) { child.kill("SIGKILL"); await done; }
+    }
+    fs.rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
 });
 
 test("seguridad: con token todo exige autenticación y los secretos no se devuelven", async () => {
