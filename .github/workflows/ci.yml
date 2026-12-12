@@ -23,6 +23,8 @@ jobs:
         with:
           node-version: 22
       - run: npm ci
+      - name: Integridad de la documentación técnica
+        run: cd docs/technical && sha256sum -c SHA256SUMS.txt
       - name: Evidencia de auditoría npm (total y producción)
         shell: bash
         run: |
