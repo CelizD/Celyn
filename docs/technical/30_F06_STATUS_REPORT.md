@@ -34,7 +34,7 @@ Leyenda de evidencia: **CI** = pruebas automáticas en las tres plataformas; **M
 2. ~~Auto-descarga/instalación~~ ya requieren consentimiento (doc 27); `electron-updater` sigue validando solo el `sha512` de la misma release de GitHub (quien edite la release puede servir otro binario) hasta que haya firma.
 3. `innerHTML` dinámico: triado (doc 31; 4 clases de hallazgos corregidas, trinquete en CI) pero sin revisión humana independiente; no se afirma ausencia de XSS.
 4. La cadena de auditoría no resiste a quien reescriba todo `audit.log`; el `manifest.json` de backups no resiste a quien escriba en su directorio.
-5. 11 vulnerabilidades moderadas en dependencias del escritorio; npm sugiere un cambio mayor (electron-builder@24.13.3) no aplicado.
+5. 11 vulnerabilidades moderadas en dependencias del escritorio (solo de empaquetado; producción 0). Evaluado: bajar a 24.13.3 empeora (16, con 7 altas y 1 crítica) y los `overrides` a glob 15/minimatch 11 introducen una alta nueva; no se cambia nada (doc 25).
 6. Acciones de terceros ya fijadas por hash de commit (guardado por `ci-policy`); Semgrep sin verificación de hash.
 
 **Gobierno y procesos**
@@ -61,7 +61,7 @@ Leyenda de evidencia: **CI** = pruebas automáticas en las tres plataformas; **M
 ## 5. Trabajo que puede hacerse sin el propietario
 - Medición de throughput de auditoría bajo ráfagas y cierre ordenado en Windows (requiere IPC desde Electron).
 - Probar la ruta `CELYN_*` en E2E.
-- Evaluar bajar electron-builder (cambio mayor) en una rama con pruebas de empaquetado.
+- Revisar electron-builder cuando publique una versión con `glob`/`minimatch` corregidos (la evaluación de bajarlo ya se hizo: descartada, doc 25).
 
 ## 6. Condición para el acta
 Según doc 15, el cierre exige: matriz AT con resultados, commit candidato, PR, URL de ejecuciones, hashes, SBOM, riesgos residuales y decisión explícita; sin críticos/altos abiertos salvo excepción válida. Hoy faltan, como mínimo, los puntos 1–7 de §4. **Este informe no sustituye esa decisión y no atribuye firma ni aprobación a nadie.**

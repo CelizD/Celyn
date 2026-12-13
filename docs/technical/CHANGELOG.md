@@ -24,6 +24,7 @@
 - Corrección: guardar un archivo desde el editor (`PUT /api/file`) ya no lo deja truncado mientras se escribe: temporal en la misma carpeta + renombrado, conservando modo y enlaces simbólicos (antes un lector, herramienta o corte veía el archivo vacío). Causa de una prueba E2E inestable.
 - Corrección: lanzar un agente ya no puede tumbar el daemon: la grabación de replay creaba su carpeta sin esperar y un error del flujo sin manejador terminaba el proceso (visto en macOS en CI como ventana cerrada sola); igual protección para el historial de terminales.
 - Pruebas: el E2E de formateo al guardar espera a `kern:saved`; el E2E de diálogos de escritorio incluye una traza del proceso principal si la ventana se cierra sola.
+- Dependencias: evaluada y descartada la bajada de electron-builder (empeora a 16 vulnerabilidades) y los `overrides` de glob/minimatch; sin cambios de código; razones en el doc 25.
 - Publicación: las etiquetas con guion (candidatas) se publican como prerelease para que no las reciban las instalaciones existentes.
 - Actualizaciones: ya no se descarga ni instala nada sin confirmación; no se ofrecen versiones iguales/anteriores/prelanzamientos; las compilaciones locales no se actualizan solas (doc 27).
 - F06.08 (candidato, complemento): triaje de innerHTML; `esc` único con comillas, `num`, `openExternal` (solo http/https) y trinquete en CI (doc 31).
