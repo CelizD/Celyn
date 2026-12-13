@@ -27,6 +27,13 @@ Reglas SAST (8; 6 `ERROR` y 2 `WARNING`): sin `eval`/`new Function`, sin TLS des
 ## Moderadas de escritorio (sin excepción: no bloquean)
 11 paquetes del empaquetado (`electron-builder`, `app-builder-lib`, `dmg-builder`, `@electron/asar`, `@electron/universal`, `electron-builder-squirrel-windows`, `electron-winstaller`, `rimraf`, `temp`, `glob`, `minimatch`). Avisos reales: `glob` (patrón `ignore` absoluto omitido) y `minimatch` (denegación de servicio por patrones). Son herramientas de compilación, no código en ejecución del usuario. La corrección que propone npm es `electron-builder@24.13.3` (degradación mayor), no aplicada por compatibilidad; ver doc 23.
 
+### Evaluación de bajar electron-builder (2026-12-13): descartada
+- **Bajar a 24.13.3** (lo que sugiere `npm audit fix --force`): probado en una carpeta aparte; el escritorio pasa de 11 moderadas a **16 vulnerabilidades (8 moderadas, 7 altas, 1 crítica)** por `tar` y otras. Es peor, no mejor: npm propone el cambio mayor solo porque esa versión es anterior a la que arrastra `glob`/`minimatch` afectados.
+- **Subir**: 26.18.0 es la última publicada (`dist-tags.latest`); no hay versión más nueva que corrija la cadena.
+- **Forzar `overrides` a `glob@15` y `minimatch@11`** (las únicas versiones sin aviso): se instalan, pero cambian de versión mayor para consumidores diseñados para `glob@7`/`minimatch@3-10` y el árbol resultante dejó **1 vulnerabilidad alta nueva (`tar`)** en la prueba. No se adopta sin una prueba de empaquetado real en los 3 sistemas, y ese riesgo no compensa un aviso moderado.
+- **Riesgo real:** `npm audit --omit=dev` del escritorio da **0**; los paquetes afectados solo existen al empaquetar (en la máquina del desarrollador o del CI), procesan nuestros propios archivos y patrones, y no van en el instalador. Sin cambios de dependencias; se mantiene el aviso sin excepción para que reaparezca si hay una versión corregida.
+- **Revisar** cuando salga una versión de `electron-builder` que dependa de `@electron/asar` y `@electron/universal` con `glob`/`minimatch` corregidos.
+
 ## Límites y riesgos residuales
 - **No se usa CodeQL.** Aunque el repositorio es público, el CI usa un checkout manual SHA-256 y no pude verificar la compatibilidad de CodeQL con ese formato ni probarlo aquí. Las reglas locales son específicas y deterministas, pero **no sustituyen** un análisis semántico completo. Queda como candidata.
 - Los 90 avisos `innerHTML` dinámico: triados en el doc 31 (hallazgos corregidos; sin afirmar ausencia de XSS).
