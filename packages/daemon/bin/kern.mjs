@@ -14,17 +14,20 @@ for (let i = 0; i < rest.length; i++) {
   else pos.push(rest[i]);
 }
 
-async function post(p, body) {
+async function api(p, init = {}) {
+  let r;
   try {
-    const r = await fetch(BASE + p, { method: "POST", headers: { "content-type": "application/json", ...(process.env.KERN_TOKEN ? { authorization: "Bearer " + process.env.KERN_TOKEN } : {}) }, body: JSON.stringify(body) });
-    const j = await r.json();
-    if (!r.ok) { console.error("error:", j.error); process.exit(1); }
-    return j;
+    r = await fetch(BASE + p, { ...init, headers: { ...init.headers, ...(process.env.KERN_TOKEN ? { authorization: "Bearer " + process.env.KERN_TOKEN } : {}) } });
   } catch {
     console.error(`No se pudo conectar con el daemon en ${BASE}. Ejecuta: kern up`);
     process.exit(1);
   }
+  if (r.status === 401) { console.error("El daemon pide una clave: define KERN_TOKEN con el mismo valor con que lo arrancaste."); process.exit(1); }
+  const j = await r.json().catch(() => ({ error: `respuesta inesperada (${r.status})` }));
+  if (!r.ok || j.error) { console.error("error:", j.error ?? r.status); process.exit(1); }
+  return j;
 }
+const post = (p, body) => api(p, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 const command = (body) => post("/api/command", body).then((j) => { if (!j.clients) console.error("(aviso: no hay ninguna interfaz abierta)"); });
 
 const help = `kern — CLI de Celyn
@@ -55,13 +58,13 @@ switch (cmd) {
     const token = String(opts.token ?? process.env.KERN_TOKEN ?? randomBytes(16).toString("hex"));
     const port = String(opts.port ?? process.env.KERN_PORT ?? 7777);
     const host = String(opts.host ?? "0.0.0.0");
-    console.log(`\nKern headless → http://localhost:${port}/?token=${token}`);
+    console.log(`\nKern headless → http://localhost:${port}/?token=${encodeURIComponent(token)}`);
     console.log("Desde otro dispositivo usa la IP de esta máquina en lugar de localhost.\n");
     spawn(npm, ["run", "start", "-w", "@kern/daemon"], { cwd: root, stdio: "inherit", shell: sh, env: { ...process.env, KERN_TOKEN: token, KERN_PORT: port, KERN_HOST: host } });
     break;
   }
   case "audit": {
-    const r = await (await fetch(BASE + "/api/audit?n=" + (opts.n ?? 50), { headers: process.env.KERN_TOKEN ? { authorization: "Bearer " + process.env.KERN_TOKEN } : {} })).json();
+    const r = await api("/api/audit?n=" + (Number(opts.n) || 50));
     r.events.forEach((e) => console.log(`${e.t}  ${e.event}  ${e.path ?? e.id ?? ""} ${e.ip ?? ""}`));
     break;
   }
@@ -91,7 +94,7 @@ switch (cmd) {
     break;
   }
   case "hooks": {
-    const r = await (await fetch(BASE + "/api/hooks")).json();
+    const r = await api("/api/hooks");
     console.log(r.file);
     break;
   }

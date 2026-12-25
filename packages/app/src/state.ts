@@ -47,13 +47,17 @@ export const clientId = Math.random().toString(36).slice(2, 10);
 export const uid = () => Math.random().toString(36).slice(2, 10);
 
 export async function saveLayout(name: string, l: Layout) {
-  await fetch(`/api/layout/${encodeURIComponent(name)}`, {
+  const r = await fetch(`/api/layout/${encodeURIComponent(name)}`, {
     method: "PUT", headers: { "content-type": "application/json", "x-kern-client": clientId }, body: JSON.stringify({ ...l, version: LAYOUT_VERSION }),
   });
+  if (!r.ok) throw new Error(((await r.json().catch(() => null)) as any)?.error ?? "no se pudo guardar el layout");
 }
+/** null solo si no existe; si no se puede leer, da error (tratarlo como vacío acabaría guardando un lienzo en blanco encima) */
 export async function loadLayout(name: string): Promise<Layout | null> {
   const r = await fetch(`/api/layout/${encodeURIComponent(name)}`);
-  return r.ok ? migrateLayout(await r.json()) : null;
+  if (r.status === 404) return null;
+  if (!r.ok) throw new Error(((await r.json().catch(() => null)) as any)?.error ?? "no se pudo leer el layout");
+  return migrateLayout(await r.json());
 }
 export async function listLayouts(): Promise<string[]> {
   return (await fetch("/api/layouts")).json();

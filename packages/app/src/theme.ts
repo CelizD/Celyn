@@ -64,7 +64,12 @@ export function initTheme() {
   setInterval(() => { if (getThemeMode() === "time") applyMode(); }, 60_000);
 }
 
-export const onTheme = (cb: (t: Theme) => void) => window.addEventListener("kern:theme", (e) => cb((e as CustomEvent<Theme>).detail));
+/** Devuelve la función para dejar de escuchar (hay que llamarla al cerrar el panel) */
+export const onTheme = (cb: (t: Theme) => void) => {
+  const h = (e: Event) => cb((e as CustomEvent<Theme>).detail);
+  window.addEventListener("kern:theme", h);
+  return () => window.removeEventListener("kern:theme", h);
+};
 
 const LIGHT_ANSI = {
   black: "#141413", red: "#b3261e", green: "#1e7a34", yellow: "#8a6100", blue: "#1f5fbf", magenta: "#8e3b9e", cyan: "#11787a", white: "#6b6a63",

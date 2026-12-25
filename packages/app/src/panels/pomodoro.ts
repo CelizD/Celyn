@@ -21,14 +21,19 @@ export function createPomodoro(props: Record<string, any>, onChange: () => void)
   const q = <T extends HTMLElement>(s: string) => el.querySelector<T>(s)!;
   const dir = q<HTMLInputElement>(".dir"), work = q<HTMLInputElement>(".work"), brk = q<HTMLInputElement>(".brk");
   dir.value = props.dir ?? "~"; work.value = String(props.work ?? 25); brk.value = String(props.brk ?? 5);
-  let phase: "work" | "break" = props.phase ?? "work", endsAt: number = props.endsAt ?? 0, running = !!props.running, left = 0, credited = Date.now(), pending = 0;
+  let phase: "work" | "break" = props.phase ?? "work", endsAt: number = props.endsAt ?? 0, running = !!props.running, left = 0, credited = Date.now(), pending = 0, owner = dir.value; // owner: carpeta a la que pertenece el tiempo pendiente
   const mins = (i: HTMLInputElement, d: number) => Math.min(180, Math.max(0.05, parseFloat(i.value.replace(",", ".")) || d));
   const total = () => (phase === "work" ? mins(work, 25) : mins(brk, 5)) * 60;
   const save = () => { props.dir = dir.value; props.work = work.value; props.brk = brk.value; props.phase = phase; props.endsAt = endsAt; props.running = running; onChange(); };
 
   const flush = async () => {
     const s = Math.round(pending); if (s < 1) return; pending -= s;
-    try { draw(await (await fetch("/api/time", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ dir: dir.value, secs: s }) })).json()); } catch { pending += s; }
+    const to = owner;
+    try {
+      const r = await fetch("/api/time", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ dir: to, secs: s }) });
+      if (!r.ok) throw 0;
+      const j = await r.json(); if (to === owner) draw(j);
+    } catch { if (to === owner) pending += s; }
   };
   const loadReport = async () => { try { draw(await (await fetch("/api/time?dir=" + encodeURIComponent(dir.value))).json()); } catch {} };
   function draw(r?: { days: { day: string; secs: number }[]; total: number }) {
@@ -64,7 +69,7 @@ export function createPomodoro(props: Record<string, any>, onChange: () => void)
   });
   q(".reset").addEventListener("click", () => { running = false; phase = "work"; left = 0; void flush(); save(); show(); });
   for (const i of [work, brk]) i.addEventListener("change", () => { if (!running) left = 0; save(); show(); });
-  dir.addEventListener("change", () => { void flush(); save(); void loadReport(); });
+  dir.addEventListener("change", () => { void flush(); owner = dir.value; pending = 0; save(); void loadReport(); });
   const timer = setInterval(tick, 500);
   show(); void loadReport();
   return {

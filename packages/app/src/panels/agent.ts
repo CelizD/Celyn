@@ -80,7 +80,7 @@ export function createAgent(props: Record<string, any>, setTitle: (t: string) =>
 
   // ---- replay: reconstruye la terminal del agente hasta cualquier instante ----
   let events: { t: number; d: string }[] = [];
-  let rterm: Terminal | undefined;
+  let rterm: Terminal | undefined, offTheme = () => {};
   let pos = 0, playing: number | undefined;
   const seek = el.querySelector<HTMLInputElement>(".rp-seek")!;
   const playBtn = el.querySelector<HTMLButtonElement>(".rp-play")!;
@@ -106,7 +106,7 @@ export function createAgent(props: Record<string, any>, setTitle: (t: string) =>
     const r = await (await fetch(`/api/agent/${id}/replay`)).json();
     events = r.events ?? [];
     const host = el.querySelector<HTMLElement>(".rp-term")!;
-    if (!rterm) { rterm = new Terminal({ fontSize: 13, theme: xtermTheme(), allowTransparency: true, disableStdin: true, convertEol: false }); rterm.open(host); onTheme(() => { if (rterm) rterm.options.theme = xtermTheme(); }); }
+    if (!rterm) { rterm = new Terminal({ fontSize: 13, theme: xtermTheme(), allowTransparency: true, disableStdin: true, convertEol: false }); rterm.open(host); offTheme = onTheme(() => { if (rterm) rterm.options.theme = xtermTheme(); }); }
     rterm.reset(); pos = 0;
     seek.max = String(events.length);
     renderTo(events.length);
@@ -173,7 +173,7 @@ export function createAgent(props: Record<string, any>, setTitle: (t: string) =>
     el,
     onResize: () => term.onResize?.(),
     focus: () => term.focus?.(),
-    dispose: (permanent) => { unsub(); stopReplay(); rterm?.dispose(); term.dispose?.(permanent); },
+    dispose: (permanent) => { unsub(); stopReplay(); offTheme(); rterm?.dispose(); term.dispose?.(permanent); },
     searchText: () => diffText + "\n" + (term.searchText?.() ?? ""),
   };
 }

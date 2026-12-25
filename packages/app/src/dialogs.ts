@@ -31,10 +31,17 @@ function modal(message: string, opts: { input?: "line" | "area"; def?: string; o
   });
 }
 
+/** Las macros graban y repiten las respuestas también con los diálogos propios. answer() devuelve undefined si no hay nada que repetir */
+export const dialogHooks: { answer?: () => string | null | undefined; record?: (r: string | null) => void } = {};
+
 /** Pregunta un texto: devuelve null si se cancela (igual que prompt) */
 export async function askText(message: string, def = ""): Promise<string | null> {
   if (!custom()) return prompt(message, def);
-  return modal(message, { input: def.includes("\n") ? "area" : "line", def });
+  const auto = dialogHooks.answer?.();
+  if (auto !== undefined) return auto;
+  const r = await modal(message, { input: def.includes("\n") ? "area" : "line", def });
+  dialogHooks.record?.(r);
+  return r;
 }
 /** Pide confirmación (igual que confirm) */
 export async function askConfirm(message: string): Promise<boolean> {

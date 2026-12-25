@@ -16,7 +16,7 @@ export function createTerminal(id: string, cwd?: string, run?: string, envFile?:
   const el = document.createElement("div");
   el.style.cssText = "width:100%;height:100%";
   const term = new Terminal({ fontFamily: "ui-monospace, Menlo, monospace", fontSize: 13, theme: xtermTheme(), cursorBlink: true, allowTransparency: true });
-  onTheme(() => { try { term.options.theme = xtermTheme(); } catch {} });
+  const offTheme = onTheme(() => { try { term.options.theme = xtermTheme(); } catch {} });
   const fit = new FitAddon();
   const ser = new SerializeAddon();
   term.loadAddon(fit); term.loadAddon(ser);
@@ -44,7 +44,7 @@ export function createTerminal(id: string, cwd?: string, run?: string, envFile?:
     },
   });
 
-  let ran = false;
+  let ran = false, closed = false;
   const start = () => {
     try { fit.fit(); } catch {}
     socket.send({ type: "create", id, cols: term.cols, rows: term.rows, cwd, envFile });
@@ -66,15 +66,15 @@ export function createTerminal(id: string, cwd?: string, run?: string, envFile?:
   });
   term.onData((data) => socket.send({ type: "input", id, data }));
   term.onResize(({ cols, rows }) => socket.send({ type: "resize", id, cols, rows }));
-  socket.onReconnect(start);
-  requestAnimationFrame(start);
+  const offReconnect = socket.onReconnect(start); // sin darse de baja, una terminal cerrada resucitaría al reconectar
+  requestAnimationFrame(() => { if (!closed) start(); });
 
   return {
     el,
     onResize() { try { fit.fit(); } catch {} },
     focus() { term.focus(); },
     insertText(t: string) { term.paste(t); term.focus(); },
-    dispose(permanent?: boolean) { if (permanent) socket.send({ type: "kill", id }); socket.unsubscribe(id); term.dispose(); },
+    dispose(permanent?: boolean) { closed = true; offReconnect(); offTheme(); if (permanent) socket.send({ type: "kill", id }); socket.unsubscribe(id); term.dispose(); },
     searchText() { return ser.serialize().replace(/\x1b\[[0-9;?]*[A-Za-z]/g, ""); },
   };
 }

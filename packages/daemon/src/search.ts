@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { expand } from "./project.js";
 import { KERN_HOME } from "./layouts.js";
+import { writeAtomic } from "./store.js";
 
 const SKIP = new Set([".git", "node_modules", "dist", ".next", "build", "coverage", "__pycache__", ".venv", "target"]);
 const MAX_FILE = 1_000_000;
@@ -24,8 +25,8 @@ async function* walk(dir: string): AsyncGenerator<string> {
   let ents;
   try { ents = await fs.readdir(dir, { withFileTypes: true }); } catch { return; }
   for (const e of ents.sort((a, b) => a.name.localeCompare(b.name))) {
-    if (e.isDirectory()) { if (!SKIP.has(e.name) && !e.name.startsWith(".git")) yield* walk(path.join(dir, e.name)); }
-    else if (e.isFile()) yield path.join(dir, e.name);
+    if (e.isDirectory()) { if (!SKIP.has(e.name)) yield* walk(path.join(dir, e.name)); }
+    else if (e.isFile() && e.name !== ".git") yield path.join(dir, e.name);
   }
 }
 
@@ -43,7 +44,7 @@ export async function searchFiles(cwd: string, q: string, o: SearchOpts = {}) {
   const root = expand(cwd || "~");
   const re = matcher(q, o);
   const inc = globRe(o.include);
-  const max = Math.min(o.max ?? 500, 2000);
+  const max = Math.min(Number(o.max) || 500, 2000);
   const matches: Match[] = [];
   let files = 0, truncated = false;
   outer: for await (const file of walk(root)) {
@@ -54,7 +55,7 @@ export async function searchFiles(cwd: string, q: string, o: SearchOpts = {}) {
     let hit = false;
     for (let i = 0; i < lines.length; i++) {
       re.lastIndex = 0;
-      const m = re.exec(lines[i]);
+      const m = re.exec(lines[i].replace(/\r$/, ""));
       if (!m) continue;
       hit = true;
       matches.push({ file: path.relative(root, file).split(path.sep).join("/"), path: file, line: i + 1, col: m.index + 1, text: lines[i].trim().slice(0, 300) });
@@ -85,17 +86,29 @@ export async function undoReplace() {
 export async function replaceFiles(cwd: string, q: string, repl: string, o: SearchOpts, files: string[]) {
   const root = expand(cwd || "~");
   const re = matcher(q, o);
-  let changed = 0, replacements = 0;
+  let replacements = 0, skipped = 0;
   const undo: UndoEntry[] = [];
+  // primero se calcula todo: si un archivo no vale, no se ha tocado ninguno
   for (const rel of files) {
     const file = path.resolve(root, rel);
-    if (file !== root && !file.startsWith(root + path.sep)) throw new Error("Archivo fuera del proyecto: " + rel);
+    if (!file.startsWith(root.endsWith(path.sep) ? root : root + path.sep)) throw new Error("Archivo fuera del proyecto: " + rel);
     const text = await readText(file);
     if (text === null) continue;
     let n = 0;
-    const out = text.replace(re, (...a) => { n++; return o.regex ? repl.replace(/\$(\d+|&)/g, (_, g) => (g === "&" ? a[0] : a[+g] ?? "")) : repl; });
-    if (n) { await fs.writeFile(file, out); undo.push({ file, before: text, after: out }); changed++; replacements += n; }
+    const one = (line: string) => line.replace(re, (...a) => {
+      n++;
+      const groups = a.findIndex((x) => typeof x === "number"); // [coincidencia, ...grupos, posición, texto]
+      return o.regex ? repl.replace(/\$(\$|\d+|&)/g, (m, g) => (g === "$" ? "$" : g === "&" ? a[0] : +g < groups ? a[+g] ?? "" : m)) : repl;
+    });
+    // línea a línea, igual que la búsqueda: se cambia lo mismo que se enseñó
+    const out = text.split("\n").map((l) => (l.endsWith("\r") ? one(l.slice(0, -1)) + "\r" : one(l))).join("\n");
+    if (!n || out === text) continue;
+    if (!(await fs.readFile(file)).equals(Buffer.from(text))) { skipped++; continue; } // no es UTF-8: reescribirlo lo estropearía
+    undo.push({ file, before: text, after: out }); replacements += n;
   }
-  if (undo.length) { await fs.mkdir(KERN_HOME, { recursive: true }); await fs.writeFile(UNDO, JSON.stringify(undo), { mode: 0o600 }); }
-  return { changed, replacements };
+  if (undo.length) {
+    await writeAtomic(UNDO, JSON.stringify(undo), 0o600); // antes de tocar nada: siempre se puede deshacer
+    for (const u of undo) await fs.writeFile(u.file, u.after);
+  }
+  return { changed: undo.length, replacements, ...(skipped ? { skipped } : {}) };
 }

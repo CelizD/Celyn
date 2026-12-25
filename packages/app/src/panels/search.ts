@@ -1,7 +1,7 @@
 import { askConfirm } from "../dialogs";
 import type { PanelContent } from "../panel";
 import { icon, withIcon, dot } from "../icons";
-const esc = (s: string) => String(s).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]!);
+const esc = (s: string) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 const field = "background:var(--code-bg);color:inherit;border:1px solid var(--border);border-radius:8px;padding:3px 8px";
 interface M { file: string; path: string; line: number; col: number; text: string }
 
@@ -68,7 +68,7 @@ export function createSearch(props: Record<string, any>, onChange: () => void, o
     if (!last.length || !files.length) { toast("Busca primero y marca archivos"); return; }
     if (!await askConfirm(`¿Reemplazar «${qi.value}» por «${rep.value}» en ${files.length} archivo(s)? Puedes deshacerlo con «Deshacer».`)) return;
     const { ok, j } = await post("/api/replace", { cwd: cwd.value, q: qi.value, replace: rep.value, regex: rx, caseSensitive: cs, files });
-    toast(ok ? `${j.replacements} reemplazos en ${j.changed} archivos` : j.error);
+    toast(ok ? `${j.replacements} reemplazos en ${j.changed} archivos${j.skipped ? ` · ${j.skipped} sin tocar (no son UTF-8)` : ""}` : j.error);
     if (ok) search();
   };
   q(".undoRep").onclick = async () => {

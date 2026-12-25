@@ -21,7 +21,14 @@ export function createTasks(props: Record<string, any>, onChange: () => void, to
   dir.value = props.dir ?? "~";
   let tasks: Task[] = [], timer: ReturnType<typeof setTimeout> | undefined;
   const url = () => "/api/tasks?dir=" + encodeURIComponent(dir.value);
-  const save = () => { clearTimeout(timer); timer = setTimeout(() => fetch(url(), { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ tasks }) }).catch(() => toast("No se pudieron guardar las tareas")), 250); };
+  let loadedUrl = "", loadSeq = 0, pending: (() => void) | undefined;
+  const save = () => {
+    clearTimeout(timer);
+    if (!loadedUrl) { toast("Las tareas no se han podido cargar: no se guarda para no pisar las que haya"); return; }
+    const to = loadedUrl, body = JSON.stringify({ tasks }); // la carpeta de estas tareas, aunque cambie antes de guardar
+    pending = () => { pending = undefined; clearTimeout(timer); fetch(to, { method: "PUT", headers: { "content-type": "application/json" }, body }).then((r) => { if (!r.ok) throw 0; }).catch(() => toast("No se pudieron guardar las tareas")); };
+    timer = setTimeout(pending, 250);
+  };
   const draw = () => {
     const open = tasks.filter((t) => !t.done).length;
     st.textContent = tasks.length ? `${open} pendiente${open === 1 ? "" : "s"} de ${tasks.length}` : "Sin tareas. Escribe una abajo o importa los TODO del código.";
@@ -37,11 +44,19 @@ export function createTasks(props: Record<string, any>, onChange: () => void, to
   };
   const load = async () => {
     props.dir = dir.value; if (dir.value && dir.value !== "~") localStorage.setItem("kern.repo", dir.value); onChange();
-    try { tasks = (await (await fetch(url())).json()).tasks ?? []; } catch { tasks = []; }
+    pending?.();
+    const u = url(), n = ++loadSeq;
+    if (u !== loadedUrl) { loadedUrl = ""; tasks = []; }
+    try {
+      const r = await fetch(u), j = await r.json();
+      if (n !== loadSeq) return;
+      if (!r.ok) throw new Error(j.error);
+      tasks = j.tasks ?? []; loadedUrl = u;
+    } catch (e) { if (n !== loadSeq) return; tasks = []; loadedUrl = ""; draw(); st.textContent = "No se pudieron cargar las tareas: " + (e as Error).message; return; }
     draw();
   };
   const add = (text: string, src?: string) => { text = text.trim(); if (!text || tasks.some((t) => t.text === text && t.src === src)) return false; tasks.push({ id: Math.random().toString(36).slice(2, 10) + Date.now().toString(36), text, done: false, ...(src ? { src } : {}), created: Date.now() }); return true; };
-  const addNew = () => { if (add(nw.value)) { nw.value = ""; draw(); save(); } };
+  const addNew = () => { if (!loadedUrl) { save(); return; } if (add(nw.value)) { nw.value = ""; draw(); save(); } };
   q(".add").addEventListener("click", addNew);
   nw.addEventListener("keydown", (e) => { if (e.key === "Enter") addNew(); });
   dir.addEventListener("keydown", (e) => { if (e.key === "Enter") void load(); });
@@ -56,5 +71,5 @@ export function createTasks(props: Record<string, any>, onChange: () => void, to
     } catch (e) { toast("Error: " + (e as Error).message); }
   });
   void load();
-  return { el, focus() { nw.focus(); }, searchText: () => tasks.map((t) => t.text).join("\n") };
+  return { el, dispose() { pending?.(); }, focus() { nw.focus(); }, searchText: () => tasks.map((t) => t.text).join("\n") };
 }

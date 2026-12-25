@@ -51,6 +51,10 @@ export function makeStreamRedactor(emit: (safe: string) => void, holdMs = 120) {
     track(rest);
     if (rest) emit(redact(rest));
   };
+  // «-----BEGIN PRI» cortado a mitad: si se emite así, el cuerpo de la clave saldría sin tachar. Se espera al resto (con tope)
+  const HALF = /-----[A-Z][A-Z ]*-{0,4}$/;
+  let waits = 0;
+  const onTimer = () => { if (HALF.test(tail) && waits++ < 25) { timer = setTimeout(onTimer, holdMs); return; } flush(); };
   const flush = () => { clearTimeout(timer); timer = undefined; if (tail) { const t = tail; tail = ""; send(t); } };
   return {
     /** Lo que ya había en pantalla antes de conectarse el visor */
@@ -59,8 +63,8 @@ export function makeStreamRedactor(emit: (safe: string) => void, holdMs = 120) {
       const buf = tail + data;
       const cut = Math.max(buf.lastIndexOf("\n"), buf.lastIndexOf("\r"));
       if (cut >= 0) { tail = buf.slice(cut + 1); send(buf.slice(0, cut + 1)); } else tail = buf;
-      clearTimeout(timer);
-      if (tail) timer = setTimeout(flush, holdMs);
+      clearTimeout(timer); waits = 0;
+      if (tail) timer = setTimeout(onTimer, holdMs);
     },
     flush,
   };

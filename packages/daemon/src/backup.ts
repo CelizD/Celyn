@@ -4,6 +4,7 @@ import fs from "node:fs/promises";
 import crypto from "node:crypto";
 import path from "node:path";
 import { KERN_HOME } from "./layouts.js";
+import { locked, writeAtomic } from "./store.js";
 
 const FILES = ["settings.json", "macros.json", "hooks.json", "chains.json", "tasks.json", "time.json"];
 const dirBackups = () => path.join(KERN_HOME, "backups");
@@ -52,6 +53,6 @@ export async function restoreBackup(name: string): Promise<{ restored: number; s
   const files = await collectFrom(src);
   if (!files.size) throw new Error("La copia está vacía o no existe");
   const saved = (await makeBackup({ force: true, label: "previa" })).name;
-  for (const [rel, buf] of files) { await fs.mkdir(path.dirname(path.join(KERN_HOME, rel)), { recursive: true }); await fs.writeFile(path.join(KERN_HOME, rel), buf); }
+  for (const [rel, buf] of files) { const f = path.join(KERN_HOME, rel); await locked(f, () => writeAtomic(f, buf)); }
   return { restored: files.size, saved };
 }

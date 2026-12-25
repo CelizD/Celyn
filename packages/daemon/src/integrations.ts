@@ -1,33 +1,41 @@
 import { execFile } from "node:child_process";
-import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { KERN_HOME } from "./layouts.js";
+import { locked, readJson, writeAtomic } from "./store.js";
 import { masterKey, encrypt, decrypt, isEncrypted } from "./vault.js";
 
 // ---------- secretos (solo escritura desde la UI) ----------
 export const SECRET_KEYS = ["github_token", "gitlab_token", "gitlab_url", "github_client_id", "gitlab_client_id", "linear_key", "slack_webhook", "discord_webhook"] as const;
 const FILE = path.join(KERN_HOME, "secrets.json");
 
-async function readSecrets(): Promise<Record<string, string>> {
-  let raw: Record<string, string>;
-  try { raw = JSON.parse(await fs.readFile(FILE, "utf8")); } catch { return {}; }
+/** Los valores que se pueden leer y, aparte, los cifrados que ahora no (llavero bloqueado): nunca se descartan al guardar */
+async function openSecrets(): Promise<{ plain: Record<string, string>; sealed: Record<string, string>; legacy: boolean; key: Buffer | null }> {
+  const raw = await readJson<Record<string, string>>(FILE, {});
   const { key } = await masterKey();
-  const out: Record<string, string> = {};
+  const plain: Record<string, string> = {}, sealed: Record<string, string> = {};
   let legacy = false;
   for (const [k, v] of Object.entries(raw)) {
-    if (!isEncrypted(v)) { out[k] = v; legacy = true; continue; }
-    if (!key) continue;                       // cifrado pero sin clave disponible: no se puede leer
-    try { out[k] = decrypt(v, key); } catch {}
+    if (typeof v !== "string") continue;
+    if (!isEncrypted(v)) { plain[k] = v; legacy = true; continue; }
+    try { if (!key) throw new Error("sin clave"); plain[k] = decrypt(v, key); } catch { sealed[k] = v; }
   }
-  if (legacy && key) writeSecrets(out).catch(() => {}); // migra los secretos antiguos en texto plano
-  return out;
+  return { plain, sealed, legacy, key };
 }
-async function writeSecrets(s: Record<string, string>) {
-  const { key } = await masterKey();
-  const stored = Object.fromEntries(Object.entries(s).map(([k, v]) => [k, key ? encrypt(v, key) : v]));
-  await fs.mkdir(KERN_HOME, { recursive: true });
-  await fs.writeFile(FILE, JSON.stringify(stored, null, 2), { mode: 0o600 });
+async function changeSecrets(change: (s: Record<string, string>, sealed: Record<string, string>) => void) {
+  await locked(FILE, async () => {
+    const { plain, sealed, key } = await openSecrets();
+    change(plain, sealed);
+    const stored = { ...sealed, ...Object.fromEntries(Object.entries(plain).map(([k, v]) => [k, key ? encrypt(v, key) : v])) };
+    await writeAtomic(FILE, JSON.stringify(stored, null, 2), 0o600);
+  });
+}
+async function readSecrets(): Promise<Record<string, string>> {
+  try {
+    const { plain, legacy, key } = await openSecrets();
+    if (legacy && key) changeSecrets(() => {}).catch(() => {}); // migra los secretos antiguos en texto plano
+    return plain;
+  } catch { return {}; }
 }
 export async function secretsProtection() { return (await masterKey()).how; }
 export async function secretNames() {
@@ -47,9 +55,7 @@ export async function dbConnectionUrl(name: string) {
 export async function setSecret(key: string, value: string) {
   if (!(SECRET_KEYS as readonly string[]).includes(key) && !DB_KEY.test(key)) throw new Error("clave no permitida");
   if (DB_KEY.test(key) && value && !/^(postgres(ql)?|mysql|mariadb):\/\//i.test(value)) throw new Error("La conexión debe ser una URL postgres:// o mysql://");
-  const s = await readSecrets();
-  if (value) s[key] = value; else delete s[key];
-  await writeSecrets(s);
+  await changeSecrets((s, sealed) => { delete sealed[key]; if (value) s[key] = value; else delete s[key]; });
 }
 export const secret = async (k: string) => (await readSecrets())[k] ?? "";
 
@@ -135,8 +141,12 @@ export async function notify(text: string): Promise<string[]> {
   const discord = process.env.DISCORD_WEBHOOK_URL || (await secret("discord_webhook"));
   const post = (url: string, body: unknown) => fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(10000) })
     .then((r) => { if (!r.ok) throw new Error(String(r.status)); });
-  if (slack) { await post(slack, { text }); sent.push("slack"); }
-  if (discord) { await post(discord, { content: text.slice(0, 1900) }); sent.push("discord"); }
+  // si uno falla, el otro se envía igualmente
+  const failed: string[] = [];
+  const attempt = async (name: string, url: string, body: unknown) => { try { await post(url, body); sent.push(name); } catch (e) { failed.push(`${name}: ${(e as Error).message}`); } };
+  if (slack) await attempt("slack", slack, { text });
+  if (discord) await attempt("discord", discord, { content: text.slice(0, 1900) });
+  if (failed.length) throw new Error(failed.join("; ") + (sent.length ? ` (sí se envió a ${sent.join(", ")})` : ""));
   return sent;
 }
 
@@ -149,6 +159,9 @@ export async function gitlabToken() {
   return process.env.GITLAB_TOKEN || (await secret("gitlab_token"));
 }
 
+/** Los tokens de «Iniciar sesión» (OAuth, 64 hexadecimales) solo valen como Bearer; los personales van en PRIVATE-TOKEN */
+export const gitlabAuth = (token: string): Record<string, string> => (!token ? {} : /^[0-9a-f]{64}$/.test(token) ? { authorization: `Bearer ${token}` } : { "private-token": token });
+
 /** Ruta del proyecto (grupo/sub/nombre) a partir del remoto, si es del host indicado */
 export function parseGitlabProject(remote: string, host: string): string | null {
   const r = remote.trim().replace(/\.git$/, "");
@@ -158,7 +171,7 @@ export function parseGitlabProject(remote: string, host: string): string | null 
 }
 
 async function gl<T>(base: string, p: string, token: string): Promise<T> {
-  const r = await fetch(`${base}/api/v4${p}`, { headers: { ...(token ? { "private-token": token } : {}), "user-agent": "kern" }, signal: AbortSignal.timeout(15000) });
+  const r = await fetch(`${base}/api/v4${p}`, { headers: { ...gitlabAuth(token), "user-agent": "kern" }, signal: AbortSignal.timeout(15000) });
   if (!r.ok) throw new Error(`GitLab ${r.status}: ${(await r.text()).slice(0, 160)}`);
   return r.json() as Promise<T>;
 }

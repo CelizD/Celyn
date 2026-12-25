@@ -1,9 +1,11 @@
 import { spawn } from "node:child_process";
 import fs from "node:fs/promises";
-import { createWriteStream, type WriteStream } from "node:fs";
+import { createWriteStream, mkdirSync, type WriteStream } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { KERN_HOME } from "./layouts.js";
+import { GIT_BASE, parseStatus, safePath } from "./gitops.js";
+import { locked, writeAtomic } from "./store.js";
 import type { PtyManager } from "./pty.js";
 
 export type AgentStatus = "working" | "waiting" | "idle" | "done";
@@ -44,6 +46,8 @@ export function shellFor(command: string, platform = process.platform): { shell:
 export function run(cwd: string, cmd: string, args: string[], input?: string): Promise<string> {
   return new Promise((resolve, reject) => {
     const p = spawn(cmd, args, { cwd });
+    p.stdout.setEncoding("utf8"); p.stderr.setEncoding("utf8");
+    p.stdin.on("error", () => {}); // el proceso puede terminar sin leer la entrada
     let out = "", err = "";
     p.stdout.on("data", (d) => (out += d));
     p.stderr.on("data", (d) => (err += d));
@@ -53,7 +57,7 @@ export function run(cwd: string, cmd: string, args: string[], input?: string): P
     else p.stdin.end();
   });
 }
-const git = (cwd: string, args: string[], input?: string) => run(cwd, "git", args, input);
+const git = (cwd: string, args: string[], input?: string) => run(cwd, "git", [...GIT_BASE, ...args], input);
 
 const WAIT_RE = /\[y\/n\]|\(y\/n\)|\(y\/N\)|\(Y\/n\)|do you want|proceed\?|approve|continue\?|esperando/i;
 
@@ -67,25 +71,27 @@ export class AgentManager {
   async load() {
     try {
       const list: AgentInfo[] = JSON.parse(await fs.readFile(REGISTRY, "utf8"));
-      list.forEach((a) => this.agents.set(a.id, a));
+      if (Array.isArray(list)) list.filter((a) => a && typeof a.id === "string").forEach((a) => this.agents.set(a.id, a));
     } catch {}
   }
   private async save() {
-    await fs.mkdir(KERN_HOME, { recursive: true });
-    await fs.writeFile(REGISTRY, JSON.stringify([...this.agents.values()], null, 2));
+    await locked(REGISTRY, () => writeAtomic(REGISTRY, JSON.stringify([...this.agents.values()], null, 2)));
   }
 
   async create(o: { id: string; name?: string; role?: string; repo: string; command?: string; prompt?: string }) {
+    if (!/^[\w-]{1,64}$/.test(String(o.id ?? ""))) throw new Error("id de agente no válido"); // forma parte de rutas y del nombre de la rama
+    if (this.agents.has(o.id)) throw new Error("Ya existe un agente con ese id");
+    if (typeof o.repo !== "string" || !o.repo) throw new Error("Indica la carpeta del repositorio");
     const repo = path.resolve(o.repo.startsWith("~") ? path.join(os.homedir(), o.repo.slice(1)) : o.repo);
     const top = (await git(repo, ["rev-parse", "--show-toplevel"]).catch(() => { throw new Error("No es un repositorio git: " + repo); })).trim();
     await git(top, ["rev-parse", "HEAD"]).catch(() => { throw new Error("El repositorio no tiene commits todavía"); });
-    const role = o.role && o.role in ROLES ? o.role : "libre";
+    const role = o.role && Object.hasOwn(ROLES, o.role) ? o.role : "libre";
     const branch = `kern/${o.id}`;
     const worktree = path.join(KERN_HOME, "worktrees", o.id);
     await fs.mkdir(path.dirname(worktree), { recursive: true });
     await git(top, ["worktree", "add", "-b", branch, worktree]);
     await fs.mkdir(KERN_HOME, { recursive: true });
-    await fs.writeFile(MEMORY_FILE, await fs.readFile(MEMORY_FILE, "utf8").catch(() => "# Memoria compartida de agentes\n\n"), { flag: "w" });
+    await fs.writeFile(MEMORY_FILE, "# Memoria compartida de agentes\n\n", { flag: "wx" }).catch(() => {}); // solo si no existe: otro agente puede estar escribiendo en ella
 
     const prompt = [ROLES[role], o.prompt, `Memoria compartida (lee y escribe aquí para coordinarte con otros agentes): ${MEMORY_FILE}`].filter(Boolean).join("\n\n");
     const command = o.command || process.env.KERN_AGENT_CMD || 'claude "$KERN_PROMPT"';
@@ -102,8 +108,9 @@ export class AgentManager {
     const live: Live = { lastOutput: Date.now(), tail: "", exited: false };
     this.live.set(info.id, live);
     // grabación para replay: una línea JSON por evento {t: ms desde el inicio, d: datos}
-    fs.mkdir(REPLAYS, { recursive: true }).catch(() => {});
+    try { mkdirSync(REPLAYS, { recursive: true }); } catch {}
     const rec: WriteStream = createWriteStream(path.join(REPLAYS, info.id + ".jsonl"), { flags: "a" });
+    rec.on("error", () => {}); // sin espacio o sin permisos no hay repetición, pero el agente sigue
     const t0 = Date.now();
     s.listeners.add((ev) => {
       if (ev.type === "output") {
@@ -138,22 +145,23 @@ export class AgentManager {
     let out = "";
     try { out = (await fs.readFile(path.join(REPLAYS, id + ".jsonl"), "utf8")).split("\n").filter(Boolean).slice(-200).map((l) => { try { return JSON.parse(l).d as string; } catch { return ""; } }).join(""); } catch {}
     const plain = out.replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, "").replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, "").replace(/\r/g, "").replace(/[\x00-\x08\x0b-\x1f]/g, "").trim();
-    const files = (await git(a.worktree, ["status", "--porcelain"]).catch(() => "")).split("\n").filter(Boolean).map((l) => l.slice(3)).slice(0, 30);
+    const files = parseStatus(await git(a.worktree, ["status", "--porcelain=v1", "-z"]).catch(() => "")).map((f) => f.path).slice(0, 30);
     return { name: a.name, branch: a.branch, worktree: a.worktree, tail: plain.slice(-1500), files };
   }
 
   async diff(id: string) {
     const a = this.get(id);
     await git(a.worktree, ["add", "-N", "."]).catch(() => {});
-    return git(a.worktree, ["diff"]);
+    return git(a.worktree, ["diff", "--no-ext-diff"]);
   }
 
   async hunk(id: string, action: "approve" | "reject", patch: string, file: string, isNew: boolean) {
     const a = this.get(id);
     if (isNew) {
-      if (action === "approve") await git(a.worktree, ["add", "--", file]);
+      file = safePath(file); // nunca fuera del worktree
+      if (action === "approve") await git(a.worktree, ["--literal-pathspecs", "add", "--", file]);
       else {
-        await git(a.worktree, ["rm", "-f", "--cached", "--", file]).catch(() => {});
+        await git(a.worktree, ["--literal-pathspecs", "rm", "-f", "--cached", "--", file]).catch(() => {});
         await fs.rm(path.join(a.worktree, file), { force: true });
       }
       return;
@@ -171,7 +179,7 @@ export class AgentManager {
     this.get(id);
     try {
       const raw = await fs.readFile(path.join(REPLAYS, id + ".jsonl"), "utf8");
-      return raw.split("\n").filter(Boolean).map((l) => JSON.parse(l) as { t: number; d: string }).slice(-20000);
+      return raw.split("\n").filter(Boolean).slice(-20000).flatMap((l) => { try { return [JSON.parse(l) as { t: number; d: string }]; } catch { return []; } });
     } catch { return []; }
   }
 

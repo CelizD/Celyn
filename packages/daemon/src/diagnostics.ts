@@ -28,6 +28,21 @@ export function parseProblems(output: string, source: string): Problem[] {
   return out;
 }
 
+/** Lee la salida de `eslint -f json` (ESLint 9 quitó el formato «unix») */
+export function parseEslintJson(text: string, root: string): Problem[] | null {
+  const i = text.indexOf("["), j = text.lastIndexOf("]");
+  if (i < 0 || j < i) return null;
+  let d: any;
+  try { d = JSON.parse(text.slice(i, j + 1)); } catch { return null; }
+  if (!Array.isArray(d)) return null;
+  return d.flatMap((f: any) => (f?.messages ?? []).map((m: any): Problem => {
+    const rel = path.relative(root, String(f.filePath));
+    return { file: rel.startsWith("..") ? String(f.filePath) : rel.split(path.sep).join("/"), line: m.line ?? 1, col: m.column ?? 1, severity: m.severity === 2 ? "error" : "warning", message: String(m.message) + (m.ruleId ? ` (${m.ruleId})` : ""), source: "eslint" };
+  }));
+}
+/** Límite para salidas que hay que interpretar enteras (JSON) */
+const PARSE_MAX = 30_000_000;
+
 const exists = (p: string) => fs.access(p).then(() => true, () => false);
 
 export async function detectProblemTools(cwd: string): Promise<{ name: string; command: string }[]> {
@@ -38,10 +53,10 @@ export async function detectProblemTools(cwd: string): Promise<{ name: string; c
   if (await exists(path.join(dir, "tsconfig.json"))) tools.push({ name: "tsc", command: "npx --no-install tsc --noEmit --pretty false" });
   else if (pkg.scripts?.typecheck) tools.push({ name: "tsc", command: "npm run typecheck --silent -- --pretty false" });
   const eslintCfg = ["eslint.config.js", "eslint.config.mjs", "eslint.config.cjs", "eslint.config.ts", ".eslintrc", ".eslintrc.js", ".eslintrc.cjs", ".eslintrc.json", ".eslintrc.yml"];
-  if (pkg.eslintConfig || (await Promise.all(eslintCfg.map((f) => exists(path.join(dir, f))))).some(Boolean)) tools.push({ name: "eslint", command: "npx --no-install eslint . -f unix" });
+  if (pkg.eslintConfig || (await Promise.all(eslintCfg.map((f) => exists(path.join(dir, f))))).some(Boolean)) tools.push({ name: "eslint", command: "npx --no-install eslint . -f json" });
   if (await exists(path.join(dir, "Cargo.toml"))) tools.push({ name: "cargo", command: "cargo check --message-format short" });
   if (await exists(path.join(dir, "go.mod"))) tools.push({ name: "go vet", command: "go vet ./..." });
-  if ((await exists(path.join(dir, "pyproject.toml"))) && (await exists(path.join(dir, "ruff.toml")))) tools.push({ name: "ruff", command: "ruff check --output-format concise ." });
+  if ((await exists(path.join(dir, "ruff.toml"))) || (await exists(path.join(dir, ".ruff.toml"))) || /^\s*\[tool\.ruff\b/m.test(await fs.readFile(path.join(dir, "pyproject.toml"), "utf8").catch(() => ""))) tools.push({ name: "ruff", command: "ruff check --output-format concise ." });
   return tools;
 }
 
@@ -62,8 +77,8 @@ export async function runProblems(cwd: string, timeoutMs = 180_000) {
   const tools = await detectProblemTools(root);
   if (!tools.length) return { root, tools: [], problems: [] as (Problem & { path: string })[], note: "No encontré tsconfig, ESLint, Cargo ni Go en esta carpeta." };
   const results = await Promise.all(tools.map(async (t) => {
-    const r = await runCheck(root, t.command, timeoutMs);
-    return { t, r, problems: parseProblems(r.output, t.name) };
+    const r = await runCheck(root, t.command, timeoutMs, PARSE_MAX);
+    return { t, r, problems: (t.name === "eslint" && parseEslintJson(r.stdout, root)) || parseProblems(r.output, t.name) };
   }));
   const problems = [];
   for (const { problems: ps } of results) for (const p of ps) problems.push({ ...p, path: await resolveProblemFile(root, p.file) });
@@ -75,7 +90,8 @@ export async function runProblems(cwd: string, timeoutMs = 180_000) {
 export interface TestCase { name: string; file?: string; status: "pass" | "fail" | "skip"; ms?: number; error?: string }
 
 export function parseVitestJson(text: string): TestCase[] | null {
-  const i = text.indexOf("{"), j = text.lastIndexOf("}");
+  const k = text.search(/\{\s*"num[A-Z]/); // los tests pueden haber escrito llaves antes del informe
+  const i = k >= 0 ? k : text.indexOf("{"), j = text.lastIndexOf("}");
   if (i < 0 || j < i) return null;
   let d: any;
   try { d = JSON.parse(text.slice(i, j + 1)); } catch { return null; }
@@ -101,6 +117,13 @@ export function parseTestText(output: string): TestCase[] {
     m = /^\s*([✖✗×✕])\s+(.*?)(?:\s+\((\d+(?:\.\d+)?)\s*ms\))?\s*$/.exec(l);
     if (m && !/^\d+ (tests?|failed|passed)/i.test(m[2])) { out.push({ name: m[2], status: "fail", ms: m[3] ? Math.round(+m[3]) : undefined }); continue; }
     m = /^(\S+::\S.*?)\s+(PASSED|FAILED|SKIPPED|ERROR)\b/.exec(l);
+    if (!m) {
+      const g = /^\s*--- (PASS|FAIL|SKIP): (\S+)(?: \((\d+(?:\.\d+)?)s\))?/.exec(l); // go test -v
+      if (g) { out.push({ name: g[2], status: g[1] === "PASS" ? "pass" : g[1] === "SKIP" ? "skip" : "fail", ms: g[3] ? Math.round(+g[3] * 1000) : undefined }); continue; }
+      const c = /^test (.+?) \.\.\. (ok|FAILED|ignored)\b/.exec(l); // cargo test
+      if (c) out.push({ name: c[1], status: c[2] === "ok" ? "pass" : c[2] === "ignored" ? "skip" : "fail" });
+      continue;
+    }
     if (m) out.push({ name: m[1], status: m[2] === "PASSED" ? "pass" : m[2] === "SKIPPED" ? "skip" : "fail" });
   }
   return out;
@@ -138,8 +161,8 @@ export async function runTests(cwd: string, opts: { coverage?: boolean; only?: s
   const root = expand(cwd || "~");
   const det = opts.command ? { runner: "custom", command: opts.command } : await detectTestCommand(root, !!opts.coverage);
   const cmd = opts.only?.length && (det as any).rerun ? (det as any).rerun(opts.only) : det.command;
-  const r = await runCheck(root, cmd, 600_000);
-  const tests = parseVitestJson(r.output) ?? parseTestText(r.output);
+  const r = await runCheck(root, cmd, 600_000, PARSE_MAX);
+  const tests = parseVitestJson(r.stdout) ?? parseVitestJson(r.output) ?? parseTestText(r.output);
   const coverage = opts.coverage ? await readCoverage(root) : null;
   return { root, runner: det.runner, command: cmd, code: r.code, ms: r.ms, timedOut: r.timedOut, tests, coverage, output: tests.length ? "" : r.output.slice(-4000), canRerun: !!(det as any).rerun };
 }
@@ -171,8 +194,8 @@ export function parseAudit(json: string) {
 export async function runAudit(cwd: string) {
   const root = expand(cwd || "~");
   if (!(await exists(path.join(root, "package.json")))) throw new Error("Solo se puede auditar un proyecto con package.json");
-  const r = await runCheck(root, "npm audit --json", 120_000);
-  try { return { root, ...parseAudit(r.output.slice(r.output.indexOf("{"))) }; }
+  const r = await runCheck(root, "npm audit --json", 120_000, PARSE_MAX);
+  try { return { root, ...parseAudit(r.stdout.slice(r.stdout.indexOf("{"))) }; }
   catch (e) { throw new Error(r.output.trim().split("\n").slice(-3).join(" ") || (e as Error).message); }
 }
 
@@ -188,7 +211,9 @@ export async function formatFile(file: string): Promise<{ formatted: boolean; co
   }
   if (!bin) return { formatted: false, note: "Prettier no está instalado en el proyecto" };
   const out = await new Promise<{ code: number | null; out: string; err: string }>((resolve) => {
-    const p = spawn(bin, [abs], { cwd: dir, shell: process.platform === "win32" });
+    const win = process.platform === "win32"; // en Windows pasa por cmd: las rutas con espacios necesitan comillas
+    const p = spawn(win ? `"${bin}"` : bin, [win ? `"${abs}"` : abs], { cwd: dir, shell: win });
+    p.stdout.setEncoding("utf8"); p.stderr.setEncoding("utf8"); // una letra partida entre trozos acabaría corrupta en el editor
     let o = "", e = "";
     p.stdout.on("data", (d) => (o += d)); p.stderr.on("data", (d) => (e += d));
     p.on("error", (er) => resolve({ code: 1, out: "", err: String(er.message) }));

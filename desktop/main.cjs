@@ -59,6 +59,13 @@ async function ensureDaemon() {
   throw new Error("El daemon no arrancó. ¿Está instalado Node y hecho `npm install`?");
 }
 
+/** Abre en el sistema solo webs y correos: otros esquemas (file:, smb:, programas) podrían ejecutar cosas */
+function openOutside(url) {
+  let p = "";
+  try { p = new URL(url).protocol; } catch {}
+  if (["http:", "https:", "mailto:"].includes(p)) shell.openExternal(url).catch(() => {});
+}
+
 function createWindow() {
   win = new BrowserWindow({
     width: 1500, height: 900, backgroundColor: nativeTheme.shouldUseDarkColors ? "#262624" : "#FAF9F5", title: "Celyn", icon: path.join(__dirname, "build", "icon.png"),
@@ -67,7 +74,11 @@ function createWindow() {
   Menu.setApplicationMenu(null);
   win.loadURL(BASE + "/" + tokenQuery()); // con acceso desde el móvil el daemon pide el token (queda en una cookie)
   // enlaces externos al navegador del sistema
-  win.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: "deny" }; });
+  win.webContents.setWindowOpenHandler(({ url }) => { openOutside(url); return { action: "deny" }; });
+  // la ventana tiene acceso a kernDesktop: nunca debe acabar mostrando otra web
+  win.webContents.on("will-navigate", (e, url) => { let same = false; try { same = new URL(url).origin === BASE; } catch {} if (!same) { e.preventDefault(); openOutside(url); } });
+  // el navegador interno va sin preload ni Node, aunque alguien lo pida en el HTML
+  win.webContents.on("will-attach-webview", (_e, prefs) => { delete prefs.preload; prefs.nodeIntegration = false; prefs.contextIsolation = true; });
   win.on("closed", () => (win = null));
 }
 

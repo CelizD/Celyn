@@ -1,7 +1,7 @@
 // Tareas y notas por proyecto: viven en ~/.kern/tasks.json, una lista por carpeta de proyecto.
-import fs from "node:fs/promises";
 import path from "node:path";
 import { KERN_HOME } from "./layouts.js";
+import { locked, readJson, writeAtomic } from "./store.js";
 
 export interface Task { id: string; text: string; done: boolean; src?: string; created: number }
 const FILE = () => path.join(KERN_HOME, "tasks.json");
@@ -21,15 +21,16 @@ export function cleanTasks(raw: unknown): Task[] {
   return out;
 }
 
-const readAll = async (): Promise<Record<string, Task[]>> => JSON.parse(await fs.readFile(FILE(), "utf8").catch(() => "{}"));
+const readAll = () => readJson<Record<string, Task[]>>(FILE(), {});
 export async function loadTasks(dir: string): Promise<Task[]> { return cleanTasks((await readAll())[dir]); }
 export async function saveTasks(dir: string, tasks: unknown): Promise<Task[]> {
-  const all = await readAll();
   const t = cleanTasks(tasks);
-  if (t.length) all[dir] = t; else delete all[dir];
-  await fs.mkdir(KERN_HOME, { recursive: true });
-  await fs.writeFile(FILE(), JSON.stringify(all, null, 2));
-  return t;
+  return locked(FILE(), async () => {
+    const all = await readAll();
+    if (t.length) all[dir] = t; else delete all[dir];
+    await writeAtomic(FILE(), JSON.stringify(all, null, 2));
+    return t;
+  });
 }
 
 /** Frase corta con el estado del proyecto, para que Voran la diga al abrir Celyn */

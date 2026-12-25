@@ -16,18 +16,22 @@ const eq = (a: string, b: string) => {
 function cookieToken(req: http.IncomingMessage) {
   return /(?:^|;\s*)kern=([^;]+)/.exec(req.headers.cookie ?? "")?.[1] ?? "";
 }
+const decoded = (v: string) => { try { return decodeURIComponent(v); } catch { return v; } };
 
 /** true when no token is configured, or the request carries the right one */
 export function authed(req: http.IncomingMessage, url: URL): boolean {
   if (!TOKEN) return true;
   const bearer = /^Bearer (.+)$/.exec(String(req.headers.authorization ?? ""))?.[1] ?? "";
-  return [bearer, cookieToken(req), url.searchParams.get("token") ?? ""].some((t) => t && eq(t, TOKEN));
+  return [bearer, cookieToken(req), decoded(cookieToken(req)), url.searchParams.get("token") ?? ""].some((t) => t && eq(t, TOKEN));
 }
 
 // ---------- defensa contra páginas web ajenas y fuerza bruta ----------
 const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]", "::1"]);
 const extraHosts = new Set((process.env.KERN_ALLOWED_HOSTS ?? "").split(",").map((h) => h.trim().toLowerCase()).filter(Boolean));
 const hostName = (h: string) => h.toLowerCase().replace(/:\d+$/, "");
+
+/** true si solo se puede entrar desde este equipo */
+export const isLoopbackHost = (h: string) => LOOPBACK.has(h.toLowerCase());
 
 /** Si la petición trae Origin (navegadores en POST, PUT, DELETE y WebSocket), debe ser el mismo sitio.
  *  Impide que cualquier página que visites use el daemon de tu máquina. */
@@ -81,7 +85,7 @@ export const SECURITY_HEADERS: Record<string, string> = {
 };
 
 export const setCookie = (res: http.ServerResponse) =>
-  res.setHeader("set-cookie", `kern=${TOKEN}; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000`);
+  res.setHeader("set-cookie", `kern=${encodeURIComponent(TOKEN)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000`);
 
 // ---------- audit log ----------
 const AUDIT = path.join(KERN_HOME, "audit.log");
@@ -94,7 +98,8 @@ export async function audit(event: string, data: Record<string, unknown> = {}, i
 }
 export async function readAudit(n = 200) {
   try {
-    return (await fs.readFile(AUDIT, "utf8")).split("\n").filter(Boolean).slice(-n).map((l) => JSON.parse(l));
+    const lines = (await fs.readFile(AUDIT, "utf8")).split("\n").filter(Boolean).slice(-(Math.max(1, Math.round(n)) || 200));
+    return lines.flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } }); // una línea a medias no oculta las demás
   } catch {
     return [];
   }
