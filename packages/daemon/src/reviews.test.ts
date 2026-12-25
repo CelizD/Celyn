@@ -1,4 +1,10 @@
-import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
+// Aislamiento: sin esto, "no escribe sin token" consultaba el ~/.kern real y, en Windows, el llavero del SO (powershell.exe, lento en frío).
+await vi.hoisted(async () => {
+  const fs = await import("node:fs"), os = await import("node:os"), path = await import("node:path"), crypto = await import("node:crypto");
+  process.env.KERN_HOME = fs.mkdtempSync(path.join(os.tmpdir(), "kern-rev-"));
+  process.env.KERN_VAULT_KEY = crypto.randomBytes(32).toString("base64");
+});
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { reviewDetail, postComment, submitReview, withHeader } from "./reviews.js";

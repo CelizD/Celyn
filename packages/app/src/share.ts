@@ -18,6 +18,6 @@ function connect() {
     else if (m.type === "output") term.write(m.data);
     else if (m.type === "exit") { ended = true; state.textContent = "terminal cerrada"; }
   };
-  ws.onclose = () => { if (ended) return; state.textContent = "enlace caducado o sin conexión"; };
+  ws.onclose = (event) => { if (ended) return; state.textContent = event.code === 1008 ? event.reason || "enlace no disponible" : "enlace caducado o sin conexión"; };
 }
 connect();

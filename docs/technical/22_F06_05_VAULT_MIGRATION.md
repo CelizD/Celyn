@@ -1,0 +1,11 @@
+# F06.05 — Vault y migración (AT-05)
+
+Base: PR #6 integrado, commit 05f2b9017502a02382e4cba1d973cdacc36dff586fb34d1afbc5dfc6b0e651a0.
+Candidato a revisión, no acredita cierre.
+
+- AES-256-GCM con nonce aleatorio por elemento y AAD que vincula el nombre de la credencial (enc2). Compatibilidad de lectura enc1; migración íntegra y sincronizada a enc2. No descarta entradas que no se descifren.
+- DPAPI CurrentUser, macOS Keychain y Linux Secret Service; si no hay clave o falla, bloquea operaciones de escritura/borrado y no utiliza valores en texto plano. No crea clave de reemplazo si existe un vault cifrado. Una clave externa de 32 bytes Base64 puede ser inyectada explícitamente por un gestor de secretos remoto/local; no es fallback ni se escribe en disco.
+- Todas las operaciones del vault se serializan dentro del daemon. Escritura mediante archivo temporal exclusivo 0600 y rename en el mismo directorio; original intacto si falla. En Windows se aplican permisos del directorio de perfil, no se presume ACL efectiva por chmod.
+- GET secretos devuelve solo metadata y locked; UI no simula éxito cuando falla el guardado. Las URLs SQL no se guardan directamente en layouts nuevos; migración legacy a alias antes de devolver/reescribir datos. Si no se puede migrar, preserva original y bloquea sobrescritura. Copias nuevas migran las URLs conocidas y restauración las verifica.
+- Pruebas: clave ausente, errónea, datos mezclados/corruptos, cifrado manipulado y trasposición de nombre, concurrencia, recuperación enc1, migración de plaintext y de SQL, preservación byte a byte al fallar.
+- CI emplea clave externa aleatoria por fixture; pruebas unitarias inyectan la clave. No certifica funcionamiento de llaveros reales en ambientes interactivos ni ACL NTFS. Se requiere validación manual por SO antes de producción. No hay cifrado de otros datos arbitrarios (p. ej. notas o consultas donde el propietario pegó secretos); backups históricos, exportaciones y copias del SO pueden contener datos legados y requieren inventario, rotación de credenciales y limpieza autorizada. No prometer borrado seguro de bloques antiguos. El vault y la clave requieren respaldo protegido independiente; sin clave original no hay recuperación criptográfica. Un único daemon por KERN_HOME es el modelo soportado.

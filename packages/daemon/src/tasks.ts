@@ -1,7 +1,7 @@
 // Tareas y notas por proyecto: viven en ~/.kern/tasks.json, una lista por carpeta de proyecto.
+import { atomicPrivateWrite, locked, readJsonFile } from "./atomic.js";
 import path from "node:path";
 import { KERN_HOME } from "./layouts.js";
-import { locked, readJson, writeAtomic } from "./store.js";
 
 export interface Task { id: string; text: string; done: boolean; src?: string; created: number }
 const FILE = () => path.join(KERN_HOME, "tasks.json");
@@ -21,14 +21,14 @@ export function cleanTasks(raw: unknown): Task[] {
   return out;
 }
 
-const readAll = () => readJson<Record<string, Task[]>>(FILE(), {});
+const readAll = () => readJsonFile<Record<string, Task[]>>(FILE(), {});
 export async function loadTasks(dir: string): Promise<Task[]> { return cleanTasks((await readAll())[dir]); }
 export async function saveTasks(dir: string, tasks: unknown): Promise<Task[]> {
   const t = cleanTasks(tasks);
   return locked(FILE(), async () => {
     const all = await readAll();
     if (t.length) all[dir] = t; else delete all[dir];
-    await writeAtomic(FILE(), JSON.stringify(all, null, 2));
+    await atomicPrivateWrite(FILE(), JSON.stringify(all, null, 2));
     return t;
   });
 }

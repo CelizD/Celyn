@@ -2,8 +2,8 @@ import { askText, askConfirm } from "../dialogs";
 import { say } from "../say";
 import type { PanelContent } from "../panel";
 import { icon, withIcon } from "../icons";
+import { esc, num } from "../html.js";
 
-const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 type F = { x: string; y: string; path: string; from?: string; staged: boolean; unstaged: boolean; conflict: boolean };
 /** Un renombrado son dos rutas: la nueva y la vieja */
 const both = (f: F) => (f.from ? [f.path, f.from] : [f.path]);
@@ -85,13 +85,15 @@ export function createGit(props: Record<string, any>, onChange: () => void, open
   const act = async (fn: () => Promise<unknown>, ok?: string) => { try { clearMsg(); await fn(); if (ok) { toast(ok); say(ok + ".", "ok"); } } catch (e) { fail(e); } await refresh(); };
 
   const btn = (label: string, cls: string, title: string) => `<button class="${cls}" title="${title}" aria-label="${title}" style="padding:0 6px;font-size:11px">${label}</button>`;
+  /** El daemon admite 500 rutas por petición */
+  const many = async (op: string, paths: string[]) => { for (let i = 0; i < paths.length; i += 400) await api(op, root, { paths: paths.slice(i, i + 400) }); };
   const group = (title: string, list: F[], kind: "conflict" | "staged" | "unstaged") => {
     if (!list.length) return;
     const h = document.createElement("div");
     h.style.cssText = "padding:4px 8px;color:var(--dim);display:flex;align-items:center;gap:6px;background:var(--panel-2)";
     h.innerHTML = `<b style="flex:1">${title} (${list.length})</b>` + (kind === "staged" ? btn("Quitar todo", "all-un", "Quitar todo del commit") : kind === "unstaged" ? btn("Preparar todo", "all-st", "Preparar todos los cambios") : "");
-    h.querySelector(".all-un")?.addEventListener("click", () => act(() => api("unstage", root, { paths: list.flatMap(both) })));
-    h.querySelector(".all-st")?.addEventListener("click", () => act(() => api("stage", root, { paths: list.map((f) => f.path) })));
+    h.querySelector(".all-un")?.addEventListener("click", () => act(() => many("unstage", list.flatMap(both))));
+    h.querySelector(".all-st")?.addEventListener("click", () => act(() => many("stage", list.map((f) => f.path))));
     filesEl.append(h);
     for (const f of list) {
       const untracked = f.x === "?";
@@ -176,7 +178,7 @@ export function createGit(props: Record<string, any>, onChange: () => void, open
 
   const showBlame = async () => {
     const j = await api("blame", root, { path: sel!.path });
-    diffEl.innerHTML = j.lines.map((l: any) => `<div style="display:flex;gap:8px;padding:0 8px;white-space:pre" title="${esc(l.summary)}"><span style="color:var(--dim);width:68px">${esc(l.hash)}</span><span style="color:var(--dim);width:90px;overflow:hidden">${esc(l.author)}</span><span style="color:var(--dim);width:76px">${esc(l.date)}</span><span style="color:var(--dim);width:28px;text-align:right">${l.line}</span><span>${esc(l.text)}</span></div>`).join("");
+    diffEl.innerHTML = j.lines.map((l: any) => `<div style="display:flex;gap:8px;padding:0 8px;white-space:pre" title="${esc(l.summary)}"><span style="color:var(--dim);width:68px">${esc(l.hash)}</span><span style="color:var(--dim);width:90px;overflow:hidden">${esc(l.author)}</span><span style="color:var(--dim);width:76px">${esc(l.date)}</span><span style="color:var(--dim);width:28px;text-align:right">${num(l.line)}</span><span>${esc(l.text)}</span></div>`).join("");
   };
 
   const loadHistory = async () => {
@@ -205,7 +207,7 @@ export function createGit(props: Record<string, any>, onChange: () => void, open
       if (!r.ok) { info.textContent = ""; filesEl.innerHTML = `<div style="padding:8px;color:var(--danger)">${esc(j.error)}</div>`; return; }
       root = j.root || cwdIn.value; files = j.files;
       text = j.files.map((f: any) => f.path).join("\n") + "\n" + j.log.join("\n");
-      info.innerHTML = `${icon("branch", 14)} ${esc(j.branch || "(sin rama)")}${j.ahead ? ` · ${j.ahead} por subir` : ""}${j.behind ? ` · ${j.behind} por bajar` : ""}`;
+      info.innerHTML = `${icon("branch", 14)} ${esc(j.branch || "(sin rama)")}${j.ahead ? ` · ${num(j.ahead)} por subir` : ""}${j.behind ? ` · ${num(j.behind)} por bajar` : ""}`;
       if (sel && !files.some((f) => f.path === sel!.path)) sel = null;
       if (!sel && files.length) { const f = files.find((f) => f.conflict) ?? files[0]; sel = { path: f.path, staged: !f.conflict && f.staged && !f.unstaged, untracked: f.x === "?" }; }
       refreshList();

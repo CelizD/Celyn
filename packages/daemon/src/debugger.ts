@@ -1,3 +1,4 @@
+import { envv } from "./env.js";
 // Depurador: Node/TypeScript con --inspect-brk (protocolo del inspector, CDP) y Python con bdb (puente en socket local).
 import { spawn, type ChildProcess } from "node:child_process";
 import { StringDecoder } from "node:string_decoder";
@@ -196,7 +197,7 @@ class Session implements Dbg {
 
 
 /** Intérprete de Python: KERN_PYTHON, o `python` en Windows y `python3` en el resto */
-const pythonBin = () => process.env.KERN_PYTHON || (process.platform === "win32" ? "python" : "python3");
+const pythonBin = () => envv("PYTHON") || (process.platform === "win32" ? "python" : "python3");
 
 /** Copia el puente de Python a una carpeta propia y privada (un nombre fijo en /tmp lo podría crear antes otro usuario) */
 let bridgeDir = "";

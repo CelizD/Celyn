@@ -2,7 +2,7 @@
 
 **CELYN · documentación técnica v1.0 | 09-12-2026 (Tijuana)**
 
-**Estado:** propuesta para revisión y aprobación; no acredita implementación nueva. Base: [v0.1.1](https://github.com/CelizD/Celyn/tree/v0.1.1), commit `72964751b96d12e116e1a40e5975bafc00c4f57faf2f7dbf84076e11010dc9a3`.
+**Estado:** diseño y apertura de F06 aprobados por el propietario (ver Firmas/decisión); acta formal de cierre pendiente; no acredita implementación nueva. Base: [v0.1.1](https://github.com/CelizD/Celyn/tree/v0.1.1), commit `72964751b96d12e116e1a40e5975bafc00c4f57faf2f7dbf84076e11010dc9a3`.
 
 ## Identificación
 Proyecto Celyn (Kern), titular CelizD. v0.1.1. Alcance: código existente y evidencias de CI, no certificación formal retrospectiva.

@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { expand } from "./project.js";
 import { KERN_HOME } from "./layouts.js";
-import { writeAtomic } from "./store.js";
+import { atomicPrivateWrite } from "./atomic.js";
 
 const SKIP = new Set([".git", "node_modules", "dist", ".next", "build", "coverage", "__pycache__", ".venv", "target"]);
 const MAX_FILE = 1_000_000;
@@ -107,7 +107,7 @@ export async function replaceFiles(cwd: string, q: string, repl: string, o: Sear
     undo.push({ file, before: text, after: out }); replacements += n;
   }
   if (undo.length) {
-    await writeAtomic(UNDO, JSON.stringify(undo), 0o600); // antes de tocar nada: siempre se puede deshacer
+    await atomicPrivateWrite(UNDO, JSON.stringify(undo)); // antes de tocar nada: siempre se puede deshacer
     for (const u of undo) await fs.writeFile(u.file, u.after);
   }
   return { changed: undo.length, replacements, ...(skipped ? { skipped } : {}) };

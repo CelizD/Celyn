@@ -50,13 +50,13 @@ export async function saveLayout(name: string, l: Layout) {
   const r = await fetch(`/api/layout/${encodeURIComponent(name)}`, {
     method: "PUT", headers: { "content-type": "application/json", "x-kern-client": clientId }, body: JSON.stringify({ ...l, version: LAYOUT_VERSION }),
   });
-  if (!r.ok) throw new Error(((await r.json().catch(() => null)) as any)?.error ?? "no se pudo guardar el layout");
+  if (!r.ok) throw new Error(((await r.json().catch(() => null)) as any)?.error ?? "error " + r.status);
 }
 /** null solo si no existe; si no se puede leer, da error (tratarlo como vacío acabaría guardando un lienzo en blanco encima) */
 export async function loadLayout(name: string): Promise<Layout | null> {
   const r = await fetch(`/api/layout/${encodeURIComponent(name)}`);
   if (r.status === 404) return null;
-  if (!r.ok) throw new Error(((await r.json().catch(() => null)) as any)?.error ?? "no se pudo leer el layout");
+  if (!r.ok) throw new Error("desbloquea el vault o comprueba los datos originales");
   return migrateLayout(await r.json());
 }
 export async function listLayouts(): Promise<string[]> {

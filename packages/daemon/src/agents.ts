@@ -1,3 +1,4 @@
+import { envv } from "./env.js";
 import { spawn } from "node:child_process";
 import fs from "node:fs/promises";
 import { createWriteStream, mkdirSync, type WriteStream } from "node:fs";
@@ -5,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { KERN_HOME } from "./layouts.js";
 import { GIT_BASE, parseStatus, safePath } from "./gitops.js";
-import { locked, writeAtomic } from "./store.js";
+import { atomicPrivateWrite, locked } from "./atomic.js";
 import type { PtyManager } from "./pty.js";
 
 export type AgentStatus = "working" | "waiting" | "idle" | "done";
@@ -33,6 +34,18 @@ export const ROLES: Record<string, string> = {
 export const MEMORY_FILE = path.join(KERN_HOME, "memory.md");
 const REGISTRY = path.join(KERN_HOME, "agents.json");
 export const REPLAYS = path.join(KERN_HOME, "replays");
+
+/**
+ * Abre el archivo de grabación de un agente. La carpeta se crea ANTES de abrir el archivo (antes se creaba sin esperar y,
+ * con la carpeta inexistente, el `ENOENT` del flujo no tenía manejador y tumbaba el daemon entero) y un error del flujo
+ * solo pierde la grabación: nunca debe terminar el proceso.
+ */
+export function openReplay(id: string, dir = REPLAYS): WriteStream {
+  try { mkdirSync(dir, { recursive: true }); } catch { /* el error del flujo lo recoge */ }
+  const rec = createWriteStream(path.join(dir, id + ".jsonl"), { flags: "a" });
+  rec.on("error", (e) => console.error("[agents] no se pudo grabar el replay:", String((e as Error).message).slice(0, 120)));
+  return rec;
+}
 
 /** Shell + args to run an agent command. On Windows uses PowerShell and maps $KERN_X -> $env:KERN_X. */
 export function shellFor(command: string, platform = process.platform): { shell: string; args: string[] } {
@@ -75,7 +88,7 @@ export class AgentManager {
     } catch {}
   }
   private async save() {
-    await locked(REGISTRY, () => writeAtomic(REGISTRY, JSON.stringify([...this.agents.values()], null, 2)));
+    await locked(REGISTRY, () => atomicPrivateWrite(REGISTRY, JSON.stringify([...this.agents.values()], null, 2)));
   }
 
   async create(o: { id: string; name?: string; role?: string; repo: string; command?: string; prompt?: string }) {
@@ -94,7 +107,7 @@ export class AgentManager {
     await fs.writeFile(MEMORY_FILE, "# Memoria compartida de agentes\n\n", { flag: "wx" }).catch(() => {}); // solo si no existe: otro agente puede estar escribiendo en ella
 
     const prompt = [ROLES[role], o.prompt, `Memoria compartida (lee y escribe aquí para coordinarte con otros agentes): ${MEMORY_FILE}`].filter(Boolean).join("\n\n");
-    const command = o.command || process.env.KERN_AGENT_CMD || 'claude "$KERN_PROMPT"';
+    const command = o.command || envv("AGENT_CMD") || 'claude "$KERN_PROMPT"';
     const info: AgentInfo = { id: o.id, name: o.name || `${role}-${o.id.slice(0, 4)}`, role, repo: top, worktree, branch, command, prompt, createdAt: Date.now() };
     this.agents.set(o.id, info);
     await this.save();
@@ -108,9 +121,7 @@ export class AgentManager {
     const live: Live = { lastOutput: Date.now(), tail: "", exited: false };
     this.live.set(info.id, live);
     // grabación para replay: una línea JSON por evento {t: ms desde el inicio, d: datos}
-    try { mkdirSync(REPLAYS, { recursive: true }); } catch {}
-    const rec: WriteStream = createWriteStream(path.join(REPLAYS, info.id + ".jsonl"), { flags: "a" });
-    rec.on("error", () => {}); // sin espacio o sin permisos no hay repetición, pero el agente sigue
+    const rec = openReplay(info.id);
     const t0 = Date.now();
     s.listeners.add((ev) => {
       if (ev.type === "output") {

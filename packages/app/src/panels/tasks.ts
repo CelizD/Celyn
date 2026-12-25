@@ -1,6 +1,6 @@
 import type { PanelContent } from "../panel";
 import { icon } from "../icons";
-const esc = (s: unknown) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+import { esc } from "../html.js";
 const field = "background:var(--code-bg);color:inherit;border:1px solid var(--border);border-radius:8px;padding:3px 8px";
 interface Task { id: string; text: string; done: boolean; src?: string; created: number }
 

@@ -1,7 +1,7 @@
 import { askConfirm } from "../dialogs";
 import type { PanelContent } from "../panel";
 import { icon, withIcon, dot } from "../icons";
-const esc = (s: string) => String(s).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]!);
+import { esc } from "../html.js";
 const fmt = (t: number) => new Date(t).toLocaleString();
 
 interface Deps { label: (sessionId: string) => string | undefined; goTo: (sessionId: string) => boolean; toast: (m: string) => void }

@@ -1,7 +1,7 @@
 import { askText, askConfirm } from "../dialogs";
 import type { PanelContent } from "../panel";
 import { icon, withIcon, dot } from "../icons";
-const esc = (s: string) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+import { esc } from "../html.js";
 const field = "background:var(--code-bg);color:inherit;border:1px solid var(--border);border-radius:4px;padding:4px 6px;font:12px ui-monospace,monospace";
 
 export function createSql(props: Record<string, any>, onChange: () => void): PanelContent {
@@ -16,7 +16,7 @@ export function createSql(props: Record<string, any>, onChange: () => void): Pan
   const st = el.querySelector<HTMLElement>(".st")!, res = el.querySelector<HTMLElement>(".res")!;
   db.value = props.db ?? "~/kern.db"; q.value = props.query ?? "";
   let text = "";
-  const save = () => { props.db = db.value; props.query = q.value; onChange(); };
+  const save = () => { props.db = /^(postgres(ql)?|mysql|mariadb):\/\//i.test(db.value.trim()) ? "" : db.value; props.query = q.value; onChange(); };
   db.addEventListener("input", save); q.addEventListener("input", save);
 
   const names = el.querySelector<HTMLDataListElement>("#dbnames")!;
@@ -35,7 +35,7 @@ export function createSql(props: Record<string, any>, onChange: () => void): Pan
   };
   forgetBtn.onclick = async () => {
     if (!await askConfirm(`¿Olvidar la conexión ${db.value}?`)) return;
-    await putSecret("db:" + db.value.slice(1), ""); db.value = ""; save(); sync(); loadNames();
+    const r = await putSecret("db:" + db.value.slice(1), ""); if (!r.ok) { st.textContent = "Vault bloqueado; no se eliminó la conexión"; return; } db.value = ""; save(); sync(); loadNames();
   };
   db.addEventListener("input", sync);
   sync(); loadNames();

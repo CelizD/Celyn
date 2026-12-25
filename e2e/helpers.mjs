@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -8,20 +9,39 @@ import { chromium } from "playwright";
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
-export async function startDaemon({ port, token = "", env = {} }) {
+/** brand "celyn": las variables de configuración se pasan solo como CELYN_* (y se descartan las KERN_* heredadas del entorno). */
+export async function startDaemon({ port, token = "", env = {}, brand = "kern", rawEnv = {} }) {
   if (!fs.existsSync(path.join(ROOT, "packages/app/dist/index.html"))) throw new Error("Falta compilar la interfaz: npm run build");
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "kern-e2e-"));
-  const run = () => spawn(process.execPath, [path.join(ROOT, "node_modules/tsx/dist/cli.mjs"), path.join(ROOT, "packages/daemon/src/index.ts")], {
-    cwd: ROOT, stdio: "ignore",
-    env: { ...process.env, KERN_HOME: home, KERN_PORT: String(port), KERN_HOST: "127.0.0.1", KERN_TOKEN: token, ...env },
-  });
+  // La copia automática (a los 8 s) escribe en KERN_HOME y competía con el borrado del fixture al cerrar pruebas largas (ENOTEMPTY).
+  let full = { ...process.env, KERN_HOME: home, KERN_PORT: String(port), KERN_HOST: "127.0.0.1", KERN_TOKEN: token, KERN_VAULT_KEY: crypto.randomBytes(32).toString("base64"), KERN_NO_BACKUP: "1", ...env };
+  if (brand === "celyn") {
+    const out = {};
+    for (const [k, v] of Object.entries(full)) { out[k.startsWith("KERN_") ? "CELYN_" + k.slice(5) : k] = v; }
+    for (const k of Object.keys(out)) if (k.startsWith("KERN_")) delete out[k];
+    full = out;
+  }
+  full = { ...full, ...rawEnv }; // variables tal cual, sin conversión de marca (para probar la prioridad CELYN_ > KERN_)
+  const run = () => spawn(process.execPath, ["--import", "tsx", path.join(ROOT, "packages/daemon/src/index.ts")], { cwd: ROOT, stdio: "ignore", env: full });
   let proc = run();
   const url = `http://127.0.0.1:${port}`;
   for (let i = 0; i < 80; i++) {
     try { if ((await fetch(url + "/api/info", { headers: token ? { authorization: "Bearer " + token } : {} })).ok) break; } catch {}
     await new Promise((r) => setTimeout(r, 250));
   }
-  return { url, home, kill: () => new Promise((r) => { proc.once("exit", r); proc.kill(); }), restart: () => { proc = run(); }, stop: () => { proc.kill(); fs.rmSync(home, { recursive: true, force: true }); } };
+  // El daemon es el propio proceso (sin envoltorio tsx). stop() espera a que muera antes de borrar KERN_HOME:
+  // si no, escrituras tardías (p. ej. auditoría) recreaban archivos durante el borrado y daban ENOTEMPTY.
+  const alive = () => proc.exitCode === null && proc.signalCode === null;
+  const stop = async () => {
+    if (alive()) {
+      const done = new Promise((r) => proc.once("exit", r));
+      proc.kill();
+      await Promise.race([done, new Promise((r) => setTimeout(r, 5000))]);
+      if (alive()) { proc.kill("SIGKILL"); await done; }
+    }
+    fs.rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  };
+  return { url, home, stop, proc, kill: () => new Promise((r) => { proc.once("exit", r); proc.kill(); }), restart: () => { proc = run(); } };
 }
 
 export async function openApp(url) {
@@ -32,7 +52,7 @@ export async function openApp(url) {
   const answers = [];
   page.on("dialog", (d) => d.accept(answers.shift() ?? ""));
   // cada prueba trabaja en su propio layout para no contaminarse
-  await page.addInitScript(() => { if (!sessionStorage.getItem("e2e")) { sessionStorage.setItem("e2e", "1"); localStorage.setItem("kern.layout", "t" + Math.random().toString(36).slice(2, 8)); } });
+  await page.addInitScript(() => { if (window.top !== window) return; if (!sessionStorage.getItem("e2e")) { sessionStorage.setItem("e2e", "1"); localStorage.setItem("kern.layout", "t" + Math.random().toString(36).slice(2, 8)); } });
   await page.goto(url);
   await page.waitForFunction(() => window.kern);
   const act = async (label) => {

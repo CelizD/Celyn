@@ -1,6 +1,6 @@
 import type { PanelContent } from "../panel";
 import { icon, withIcon, dot } from "../icons";
-const esc = (s: string) => String(s).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]!);
+import { esc } from "../html.js";
 const field = "background:var(--code-bg);color:inherit;border:1px solid var(--border);border-radius:8px;padding:3px 8px";
 const MAX_LINES = 5000;
 

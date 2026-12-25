@@ -1,6 +1,6 @@
-# Empezar con Kern en 5 minutos
+# Empezar con Celyn en 5 minutos
 
-Kern es un lienzo infinito donde colocas terminales reales, editores, notas, git y más. Todo se guarda solo y las terminales siguen vivas aunque cierres la ventana.
+Celyn es un lienzo infinito donde colocas terminales reales, editores, notas, git y más. Todo se guarda solo y las terminales siguen vivas aunque cierres la ventana.
 
 ![Pantalla de inicio](img/inicio.png)
 
@@ -37,8 +37,8 @@ Escribe `Ctrl+K` (o pulsa el campo grande) y empieza a teclear lo que quieres ha
 
 ## 3. Compartir y usar desde el móvil
 
-- **Enseñar una terminal**: `Ctrl+K` → «Compartir terminal activa en solo lectura». El enlace caduca y Kern tacha los tokens y claves que detecta. Quien lo abra no puede escribir.
-- **Usar Kern desde el móvil** (misma wifi): arranca con `KERN_HOST=0.0.0.0 KERN_TOKEN=tu-clave kern`, y `Ctrl+K` → «Abrir Kern en el móvil» muestra un código QR.
+- **Enseñar una terminal**: `Ctrl+K` → «Compartir terminal activa en solo lectura». El enlace caduca y Celyn tacha los tokens y claves que detecta. Quien lo abra no puede escribir.
+- **Usar Celyn desde el móvil** (misma wifi): exige HTTPS y un token; no basta con abrir el puerto. En la aplicación de escritorio, configura `KERN_TLS_CERT`, `KERN_TLS_KEY` y `KERN_TLS_HOST` (o sus equivalentes `CELYN_*`), abre `Ctrl+K` → «Acceso desde el móvil: activar» y luego «Abrir Celyn en el móvil (código QR)». El QR lleva una invitación de un solo uso que caduca a los 5 minutos. Sin TLS, Celyn rechaza activarlo. Detalles y modo headless (`kern serve`) en el [README](../README.md).
 
 ## 4. Privacidad
 

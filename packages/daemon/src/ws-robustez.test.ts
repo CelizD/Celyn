@@ -15,15 +15,17 @@ const BASE = `127.0.0.1:${PORT}`;
 const home = fs.mkdtempSync(path.join(os.tmpdir(), "kern-ws-"));
 const here = path.dirname(fileURLToPath(import.meta.url));
 const tsx = path.join(path.dirname(createRequire(import.meta.url).resolve("tsx/package.json")), "dist/cli.mjs");
+const TOKEN = crypto.randomBytes(24).toString("base64url"); // compartir exige que el propietario tenga clave
+const AUTH = { authorization: "Bearer " + TOKEN };
 let daemon: ChildProcess;
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const alive = () => fetch(`http://${BASE}/api/info`).then((r) => r.ok, () => false);
-const post = (p: string, body: unknown) => fetch(`http://${BASE}${p}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).then((r) => r.json() as Promise<any>);
-const open = (q = "") => new Promise<WebSocket>((res, rej) => { const w = new WebSocket(`ws://${BASE}/ws${q}`); w.once("open", () => res(w)); w.once("error", rej); });
+const alive = () => fetch(`http://${BASE}/api/info`, { headers: AUTH }).then((r) => r.ok, () => false);
+const post = (p: string, body: unknown) => fetch(`http://${BASE}${p}`, { method: "POST", headers: { "content-type": "application/json", ...AUTH }, body: JSON.stringify(body) }).then((r) => r.json() as Promise<any>);
+const open = (q = "") => new Promise<WebSocket>((res, rej) => { const w = new WebSocket(`ws://${BASE}/ws${q}`, q ? {} : { headers: AUTH }); w.once("open", () => res(w)); w.once("error", rej); });
 
 beforeAll(async () => {
-  daemon = spawn(process.execPath, [tsx, path.join(here, "index.ts")], { env: { ...process.env, KERN_HOME: home, KERN_PORT: String(PORT), KERN_HOST: "127.0.0.1", KERN_TOKEN: "", KERN_NO_BACKUP: "1", KERN_NO_KEYCHAIN: "1" }, stdio: "ignore" });
+  daemon = spawn(process.execPath, [tsx, path.join(here, "index.ts")], { env: { ...process.env, KERN_HOME: home, KERN_PORT: String(PORT), KERN_HOST: "127.0.0.1", KERN_TOKEN: TOKEN, KERN_NO_BACKUP: "1", KERN_NO_KEYCHAIN: "1" }, stdio: "ignore" });
   for (let i = 0; i < 100 && !(await alive()); i++) await sleep(100);
 }, 20_000);
 afterAll(() => { daemon.kill(); });

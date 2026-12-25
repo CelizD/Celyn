@@ -1,3 +1,6 @@
+import { envv } from "./env.js";
+import { limits, InputError } from "./limits.js";
+import { endTerminalShares } from "./share.js";
 import * as pty from "node-pty";
 import os from "node:os";
 import fs from "node:fs";
@@ -64,6 +67,7 @@ export class PtyManager {
   create(id: string, cols = 80, rows = 24, cwd?: string, shell?: string, args: string[] = [], env: Record<string, string> = {}): Session {
     const existing = this.sessions.get(id);
     if (existing) return existing;
+    if (this.sessions.size >= limits.terminals) throw new InputError(429, "Límite de terminales");
     // "~" no lo expande el sistema al hacer chdir
     if (cwd === "~" || cwd?.startsWith("~/") || cwd?.startsWith("~\\")) cwd = path.join(os.homedir(), cwd.slice(1));
     const sh = shell ?? process.env.SHELL ?? (os.platform() === "win32" ? "powershell.exe" : "bash");
@@ -82,13 +86,13 @@ export class PtyManager {
       if (s.buffer.length > MAX_BUFFER) s.buffer = s.buffer.slice(-MAX_BUFFER);
       s.listeners.forEach((l) => l({ type: "output", data }));
     });
-    const stopWatch = watchForeground(() => proc.process, (ev) => s.listeners.forEach((l) => l(ev)), { every: Number(process.env.KERN_FG_POLL) || 1000, shell: sh });
+    const stopWatch = watchForeground(() => proc.process, (ev) => s.listeners.forEach((l) => l(ev)), { every: Number(envv("FG_POLL")) || 1000, shell: sh });
     proc.onExit(({ exitCode }) => {
       stopWatch();
       rec?.end();
       s.exited = true;
       s.listeners.forEach((l) => l({ type: "exit", code: exitCode }));
-      if (this.sessions.get(id) === s) this.sessions.delete(id);
+      if (this.sessions.get(id) === s) { endTerminalShares(id); this.sessions.delete(id); } // si ya hay otra con el mismo id, ni ella ni sus enlaces se tocan
     });
     this.sessions.set(id, s);
     return s;
@@ -110,8 +114,10 @@ export class PtyManager {
 
   kill(id: string) {
     const s = this.sessions.get(id);
+    if (!s) return;
+    endTerminalShares(id);
     this.sessions.delete(id); // ya: si se vuelve a crear con el mismo id no debe engancharse a la que se está cerrando
-    try { s?.proc.kill(); } catch {}
+    try { s.proc.kill(); } catch {}
   }
 
   killAll() {

@@ -1,3 +1,4 @@
+import { envv } from "./env.js";
 // Inicio de sesión por «flujo de dispositivo» (RFC 8628): sin servidor de callback ni secreto de cliente.
 // Celyn muestra un código; el usuario lo introduce en GitHub/GitLab y Celyn recibe el token y lo guarda (nunca lo devuelve a la interfaz).
 import crypto from "node:crypto";
@@ -7,7 +8,7 @@ export type Provider = "github" | "gitlab";
 interface Pending { provider: Provider; device: string; tokenUrl: string; clientId: string; expires: number }
 const pending = new Map<string, Pending>();
 
-const GH = () => (process.env.KERN_GITHUB_OAUTH ?? "https://github.com").replace(/\/+$/, "");
+const GH = () => (envv("GITHUB_OAUTH") ?? "https://github.com").replace(/\/+$/, "");
 
 async function cfg(p: Provider) {
   if (p === "github") return { device: GH() + "/login/device/code", token: GH() + "/login/oauth/access_token", scope: "repo read:user", clientId: await secret("github_client_id"), store: "github_token" as const };

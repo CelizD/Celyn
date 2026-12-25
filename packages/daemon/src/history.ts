@@ -3,7 +3,7 @@ import path from "node:path";
 import { KERN_HOME } from "./layouts.js";
 import { makeStreamRedactor } from "./redact.js";
 import { getSettings } from "./settings.js";
-import { locked } from "./store.js";
+import { locked } from "./atomic.js";
 
 export const HISTORY_DIR = path.join(KERN_HOME, "history");
 const MAX_BYTES = 8_000_000; // por sesión; al superarlo se rota a .1 (se conservan ~2 archivos)

@@ -2,8 +2,8 @@
 import { say } from "../say";
 import type { PanelContent } from "../panel";
 import { icon, withIcon, dot } from "../icons";
+import { esc, num } from "../html.js";
 
-const esc = (s: unknown) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 const field = "background:var(--code-bg);color:inherit;border:1px solid var(--border);border-radius:8px;padding:3px 8px";
 type OpenAt = (path: string, line: number, col: number) => void;
 
@@ -40,7 +40,7 @@ export function createProblems(props: Record<string, any>, onChange: () => void,
     const files = new Map<string, any[]>();
     for (const p of list) (files.get(p.file) ?? files.set(p.file, []).get(p.file)!).push(p);
     res.innerHTML = [...files].map(([f, ps]) => `<div style="padding:4px 10px;background:var(--panel-2);font-weight:600">${esc(f)} <span style="color:var(--dim);font-weight:400">(${ps.length})</span></div>` +
-      ps.map((p, i) => row(`${dot(p.severity === "error" ? "err" : "warn")}<span style="color:var(--dim);width:70px">${p.line}:${p.col}</span><span style="flex:1">${esc(p.message)}</span><span style="color:var(--dim)">${esc(p.source)}</span>`, `data-path="${esc(p.path)}" data-line="${p.line}" data-col="${p.col}" data-i="${i}"`)).join("")).join("");
+      ps.map((p, i) => row(`${dot(p.severity === "error" ? "err" : "warn")}<span style="color:var(--dim);width:70px">${num(p.line)}:${num(p.col)}</span><span style="flex:1">${esc(p.message)}</span><span style="color:var(--dim)">${esc(p.source)}</span>`, `data-path="${esc(p.path)}" data-line="${num(p.line)}" data-col="${num(p.col)}" data-i="${i}"`)).join("")).join("");
     res.querySelectorAll<HTMLElement>(".drow").forEach((r) => (r.onclick = () => openAt(r.dataset.path!, +r.dataset.line!, +r.dataset.col!)));
   };
   const run = async () => {
@@ -79,7 +79,7 @@ export function createTests(props: Record<string, any>, onChange: () => void): P
   cov.checked = !!props.cov;
   const draw = () => {
     const list = tests.filter((t) => filter === "all" || t.status === "fail");
-    res.innerHTML = list.map((t) => row(`${dot(t.status === "pass" ? "ok" : t.status === "fail" ? "err" : "idle")}<span style="flex:1">${esc(t.name)}</span><span style="color:var(--dim)">${t.file ? esc(t.file) : ""} ${t.ms != null ? t.ms + " ms" : ""}</span>`, `data-s="${t.status}"`) +
+    res.innerHTML = list.map((t) => row(`${dot(t.status === "pass" ? "ok" : t.status === "fail" ? "err" : "idle")}<span style="flex:1">${esc(t.name)}</span><span style="color:var(--dim)">${t.file ? esc(t.file) : ""} ${t.ms != null ? num(t.ms) + " ms" : ""}</span>`, `data-s="${esc(t.status)}"`) +
       (t.status === "fail" && t.error ? `<pre style="margin:0;padding:4px 10px 8px 28px;color:var(--danger);white-space:pre-wrap;font-size:12px">${esc(t.error)}</pre>` : "")).join("");
   };
   const run = async (only?: string[]) => {
@@ -118,7 +118,7 @@ export function createTodos(props: Record<string, any>, onChange: () => void, op
   const draw = () => {
     const list = items.filter((i) => !kindSel.value || i.kind === kindSel.value);
     st.textContent = `${list.length} nota${list.length === 1 ? "" : "s"} en ${new Set(list.map((i) => i.file)).size} archivo(s)`;
-    res.innerHTML = list.length ? list.map((i) => row(`<b style="color:${color[i.kind]};width:56px">${esc(i.kind)}</b><span style="flex:1">${esc(i.text) || "<i>(sin texto)</i>"}</span><span style="color:var(--dim)">${esc(i.file)}:${i.line}</span>`, `data-path="${esc(i.path)}" data-line="${i.line}" data-col="${i.col}"`)).join("") : `<div style="padding:10px;color:var(--dim)">Nada pendiente.</div>`;
+    res.innerHTML = list.length ? list.map((i) => row(`<b style="color:${color[i.kind]};width:56px">${esc(i.kind)}</b><span style="flex:1">${esc(i.text) || "<i>(sin texto)</i>"}</span><span style="color:var(--dim)">${esc(i.file)}:${num(i.line)}</span>`, `data-path="${esc(i.path)}" data-line="${num(i.line)}" data-col="${num(i.col)}"`)).join("") : `<div style="padding:10px;color:var(--dim)">Nada pendiente.</div>`;
     res.querySelectorAll<HTMLElement>(".drow").forEach((r) => (r.onclick = () => openAt(r.dataset.path!, +r.dataset.line!, +r.dataset.col!)));
   };
   const run = async () => {

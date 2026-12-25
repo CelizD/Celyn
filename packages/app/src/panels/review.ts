@@ -2,8 +2,8 @@ import { askText, askConfirm } from "../dialogs";
 // Revisión de un PR (GitHub) o MR (GitLab): archivos cambiados, diff con comentarios en línea y acciones de revisión.
 import type { PanelContent } from "../panel";
 import { icon, withIcon, dot } from "../icons";
+import { esc, num, openExternal } from "../html.js";
 
-const esc = (s: unknown) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 interface File { path: string; oldPath?: string; status: string; additions: number; deletions: number; patch: string }
 interface Comment { id: string; author: string; body: string; createdAt: string; path?: string; line?: number; url?: string }
 interface Detail { provider: string; repo: string; number: number; title: string; body: string; author: string; state: string; draft: boolean; head: string; base: string; url: string; files: File[]; comments: Comment[]; refs: { sha?: string; baseSha?: string; startSha?: string } }
@@ -68,7 +68,7 @@ export function createReview(props: Record<string, any>, onChange: () => void, t
       const bg = l.kind === "add" ? "color-mix(in srgb,var(--ok) 12%,transparent)" : l.kind === "del" ? "color-mix(in srgb,var(--danger) 12%,transparent)" : l.kind === "hdr" ? "var(--panel-2)" : "transparent";
       row.className = "dl"; if (l.newLine) row.dataset.line = String(l.newLine);
       row.style.cssText = `display:flex;color:${color};background:${bg}`;
-      row.innerHTML = `<span class="add" title="Comentar esta línea" style="width:44px;flex:none;text-align:right;padding-right:8px;color:var(--dim);cursor:${l.newLine ? "pointer" : "default"};user-select:none">${l.newLine ? `<span class="n">${l.newLine}</span>` : ""}</span><span style="white-space:pre;padding-right:12px">${l.kind === "add" ? "+ " : l.kind === "del" ? "- " : l.kind === "ctx" ? "  " : ""}${esc(l.text) || " "}</span>`;
+      row.innerHTML = `<span class="add" title="Comentar esta línea" style="width:44px;flex:none;text-align:right;padding-right:8px;color:var(--dim);cursor:${l.newLine ? "pointer" : "default"};user-select:none">${l.newLine ? `<span class="n">${num(l.newLine)}</span>` : ""}</span><span style="white-space:pre;padding-right:12px">${l.kind === "add" ? "+ " : l.kind === "del" ? "- " : l.kind === "ctx" ? "  " : ""}${esc(l.text) || " "}</span>`;
       if (l.newLine) row.querySelector<HTMLElement>(".add")!.onclick = () => commentOnLine(f.path, l.newLine!);
       diffEl.append(row);
       if (l.newLine) for (const c of inlineFor(f.path, l.newLine)) { const b = document.createElement("div"); b.style.cssText = "padding:0 12px 0 52px;color:var(--text)"; b.innerHTML = commentHtml(c); diffEl.append(b); }
@@ -77,10 +77,10 @@ export function createReview(props: Record<string, any>, onChange: () => void, t
 
   const draw = () => {
     if (!d) return;
-    head.innerHTML = `<div style="font:600 15px var(--serif)">${esc(d.title)} <span style="color:var(--dim);font:13px var(--sans)">#${d.number}</span></div>
-      <div style="color:var(--dim);margin-top:2px">${dot(d.state === "open" || d.state === "opened" ? "ok" : d.state === "merged" ? "run" : "idle")} ${esc(d.state)}${d.draft ? " (borrador)" : ""} · ${esc(d.author)} · ${esc(d.head)} → ${esc(d.base)} · ${d.files.length} archivo(s), +${d.files.reduce((a, f) => a + f.additions, 0)} −${d.files.reduce((a, f) => a + f.deletions, 0)}</div>
+    head.innerHTML = `<div style="font:600 15px var(--serif)">${esc(d.title)} <span style="color:var(--dim);font:13px var(--sans)">#${num(d.number)}</span></div>
+      <div style="color:var(--dim);margin-top:2px">${dot(d.state === "open" || d.state === "opened" ? "ok" : d.state === "merged" ? "run" : "idle")} ${esc(d.state)}${d.draft ? " (borrador)" : ""} · ${esc(d.author)} · ${esc(d.head)} → ${esc(d.base)} · ${d.files.length} archivo(s), +${d.files.reduce((a, f) => a + num(f.additions), 0)} −${d.files.reduce((a, f) => a + num(f.deletions), 0)}</div>
       ${d.body ? `<div style="margin-top:6px;white-space:pre-wrap;max-height:90px;overflow:auto">${esc(d.body)}</div>` : ""}`;
-    filesEl.innerHTML = d.files.map((f) => `<div class="f" data-p="${esc(f.path)}" style="display:flex;gap:6px;padding:3px 10px;cursor:pointer;${f.path === sel ? "background:var(--accent-soft)" : ""}"><span style="color:var(--warn);width:12px">${label(f.status)}</span><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(f.path)}">${esc(f.path)}</span><span style="color:var(--ok)">+${f.additions}</span><span style="color:var(--danger)">−${f.deletions}</span></div>`).join("") || `<div style="padding:10px;color:var(--dim)">Sin archivos.</div>`;
+    filesEl.innerHTML = d.files.map((f) => `<div class="f" data-p="${esc(f.path)}" style="display:flex;gap:6px;padding:3px 10px;cursor:pointer;${f.path === sel ? "background:var(--accent-soft)" : ""}"><span style="color:var(--warn);width:12px">${label(f.status)}</span><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(f.path)}">${esc(f.path)}</span><span style="color:var(--ok)">+${num(f.additions)}</span><span style="color:var(--danger)">−${num(f.deletions)}</span></div>`).join("") || `<div style="padding:10px;color:var(--dim)">Sin archivos.</div>`;
     filesEl.querySelectorAll<HTMLElement>(".f").forEach((r) => (r.onclick = () => { sel = r.dataset.p!; props.file = sel; onChange(); draw(); }));
     const general = d.comments.filter((c) => !c.path);
     conv.innerHTML = `<div style="color:var(--accent);margin-bottom:4px">Conversación (${general.length})</div>` + (general.map(commentHtml).join("") || `<div style="color:var(--dim)">Sin comentarios.</div>`);
@@ -105,7 +105,7 @@ export function createReview(props: Record<string, any>, onChange: () => void, t
     const body = await askText(`Comentario en ${path}:${line}`); if (!body?.trim()) return;
     void publish(`Comentar la línea ${line} de ${path}`, () => call("/api/review/comment", { ...base(), body, path, line, ...d!.refs }));
   };
-  q(".web").addEventListener("click", () => { if (d) window.open(d.url, "_blank", "noopener"); });
+  q(".web").addEventListener("click", () => { if (d) openExternal(d.url); });
   q(".cm").addEventListener("click", async () => { const b = await askText("Comentario para la conversación"); if (b?.trim()) void publish("Comentar el " + (props.provider === "github" ? "PR" : "MR"), () => call("/api/review/comment", { ...base(), body: b })); });
   q(".ap").addEventListener("click", async () => { const b = await askText("Comentario opcional con la aprobación", "") ?? null; if (b !== null) void publish("Aprobar", () => call("/api/review/submit", { ...base(), event: "APPROVE", body: b })); });
   const rc = q<HTMLButtonElement>(".rc");

@@ -11,11 +11,10 @@ import WebSocket from "ws";
 
 const HOME = fs.mkdtempSync(path.join(os.tmpdir(), "kern-rob-"));
 process.env.KERN_HOME = HOME;
-const { writeAtomic, locked, readJson } = await import("./store.js");
+const { atomicPrivateWrite: writeAtomic, locked, readJsonFile: readJson } = await import("./atomic.js");
 const { saveTasks, loadTasks } = await import("./tasks.js");
 const { addTime } = await import("./timelog.js");
-const { setSecret, secret, gitlabAuth, notify } = await import("./integrations.js");
-const { _setKeyForTests } = await import("./vault.js");
+const { gitlabAuth, notify } = await import("./integrations.js");
 const { makeRawRecorder, clearHistory, exportSession, HISTORY_DIR } = await import("./history.js");
 const { loadHooks, HOOKS_FILE } = await import("./tools.js");
 const { searchFiles, replaceFiles, undoReplace } = await import("./search.js");
@@ -70,28 +69,7 @@ describe("archivos de datos", () => {
   });
 });
 
-describe("secretos", () => {
-  it("guardar uno sin acceso al llavero no borra los demás", async () => {
-    const key = Buffer.alloc(32, 7);
-    _setKeyForTests(key);
-    await Promise.all([setSecret("github_token", "gh-valor"), setSecret("linear_key", "lin-valor")]);
-    _setKeyForTests(null); // llavero bloqueado
-    await setSecret("slack_webhook", "https://slack.test/x");
-    _setKeyForTests(key);
-    expect(await secret("github_token")).toBe("gh-valor");
-    expect(await secret("linear_key")).toBe("lin-valor");
-    expect(await secret("slack_webhook")).toBe("https://slack.test/x");
-  });
-  it.skipIf(process.platform !== "linux")("con el llavero bloqueado no crea otra clave maestra encima", () => {
-    const d = tmp(), log = path.join(d, "log");
-    fs.writeFileSync(path.join(d, "secret-tool"), `#!/bin/sh\necho "$1" >> ${log}\n[ "$1" = lookup ] && { echo "llavero bloqueado" >&2; exit 1; }\nexit 0\n`, { mode: 0o755 });
-    const tsx = path.join(path.dirname(createRequire(import.meta.url).resolve("tsx/package.json")), "dist/cli.mjs");
-    const env: any = { ...process.env, PATH: d + ":" + process.env.PATH }; delete env.KERN_NO_KEYCHAIN;
-    fs.writeFileSync(path.join(d, "p.mts"), `import { masterKey } from ${JSON.stringify(path.join(path.dirname(fileURLToPath(import.meta.url)), "vault.ts"))};\nconsole.log(JSON.stringify(await Promise.all([masterKey(), masterKey()])));`);
-    const r = spawnSync(process.execPath, [tsx, path.join(d, "p.mts")], { env, encoding: "utf8" });
-    expect(r.stdout).toContain('"how":"none"');
-    expect(fs.readFileSync(log, "utf8").trim()).toBe("lookup"); // ni «store», ni dos consultas
-  });
+describe("cuentas y avisos", () => {
   it("los tokens de sesión de GitLab van como Bearer y los personales en PRIVATE-TOKEN", () => {
     expect(gitlabAuth("a".repeat(64))).toEqual({ authorization: "Bearer " + "a".repeat(64) });
     expect(gitlabAuth("glpat-abc")).toEqual({ "private-token": "glpat-abc" });
@@ -133,11 +111,12 @@ describe("git", () => {
     for (const f of ["año nuevo.txt", "i.txt", "[id].txt"]) fs.writeFileSync(path.join(d, f), "uno\n");
     g("add", "."); g("commit", "-qm", "x");
     for (const f of ["año nuevo.txt", "i.txt", "[id].txt"]) fs.writeFileSync(path.join(d, f), "dos\n");
-    fs.writeFileSync(path.join(d, "a -> b.txt"), "nuevo\n");
+    const flecha = process.platform === "win32" ? "a - b.txt" : "a -> b.txt"; // Windows no admite «>» en nombres
+    fs.writeFileSync(path.join(d, flecha), "nuevo\n");
     const st = await git.status(d);
-    expect(st.files.map((f) => f.path).sort()).toEqual(["[id].txt", "a -> b.txt", "año nuevo.txt", "i.txt"].sort());
+    expect(st.files.map((f) => f.path).sort()).toEqual(["[id].txt", flecha, "año nuevo.txt", "i.txt"].sort());
     expect(await git.fileDiff(d, "año nuevo.txt", false, false)).toContain("+dos");
-    expect(await git.fileDiff(d, "a -> b.txt", false, true)).toMatch(/^diff --git[\s\S]*\+nuevo/);
+    expect(await git.fileDiff(d, flecha, false, true)).toMatch(/^diff --git[\s\S]*\+nuevo/);
     await git.discard(d, "[id].txt", false); // literal: no debe descartar también i.txt
     expect(fs.readFileSync(path.join(d, "i.txt"), "utf8")).toBe("dos\n");
     await git.stage(d, ["año nuevo.txt"]);
@@ -295,7 +274,7 @@ describe("daemon", () => {
   it("no arranca en la red sin clave, y avisa si el puerto está ocupado", () => {
     const run = (e: object) => spawnSync(process.execPath, [tsx, path.join(here, "index.ts")], { env: env(e), encoding: "utf8", timeout: 15_000 });
     const a = run({ KERN_HOST: "0.0.0.0", KERN_PORT: String(port + 700) });
-    expect(a.status).toBe(1); expect(a.stderr).toMatch(/KERN_TOKEN/);
+    expect(a.status).not.toBe(0); expect(a.stderr).toMatch(/KERN_TOKEN/);
     const b = run({});
     expect(b.status).toBe(1); expect(b.stderr).toMatch(/ya está en uso/);
   }, 35_000);

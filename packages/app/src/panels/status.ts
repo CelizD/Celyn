@@ -1,6 +1,6 @@
 import type { PanelContent } from "../panel";
 import { icon, withIcon, dot } from "../icons";
-const esc = (s: string) => String(s).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]!);
+import { esc, num } from "../html.js";
 
 interface Check { name: string; command: string; state?: "idle" | "run" | "ok" | "fail"; ms?: number; output?: string }
 
@@ -35,7 +35,7 @@ export function createStatus(props: Record<string, any>, onChange: () => void): 
       row.dataset.name = c.name;
       row.dataset.state = c.state ?? "idle";
       row.style.cssText = `display:flex;align-items:center;gap:8px;padding:4px 10px;cursor:pointer;${i === shown ? "background:var(--accent-soft)" : ""}`;
-      row.innerHTML = `<span>${stIcon(c)}</span><b>${esc(c.name)}</b><span style="color:var(--dim);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(c.command)}</span><span style="color:var(--dim)">${c.ms != null ? (c.ms / 1000).toFixed(1) + " s" : ""}</span><button class="go" aria-label="Ejecutar">${icon("play", 14)}</button><button class="rm" title="Quitar">×</button>`;
+      row.innerHTML = `<span>${stIcon(c)}</span><b>${esc(c.name)}</b><span style="color:var(--dim);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(c.command)}</span><span style="color:var(--dim)">${c.ms != null ? (num(c.ms) / 1000).toFixed(1) + " s" : ""}</span><button class="go" aria-label="Ejecutar">${icon("play", 14)}</button><button class="rm" title="Quitar">×</button>`;
       row.onclick = () => { shown = i; draw(); showOut(); };
       row.querySelector<HTMLElement>(".go")!.onclick = (e) => { e.stopPropagation(); shown = i; run(c); };
       row.querySelector<HTMLElement>(".rm")!.onclick = (e) => { e.stopPropagation(); checks.splice(i, 1); shown = -1; save(); draw(); showOut(); };

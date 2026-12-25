@@ -4,11 +4,11 @@ import { Terminal } from "@xterm/xterm";
 import { createTerminal } from "./terminal";
 import { onTheme, xtermTheme } from "../theme";
 import { icon, withIcon, dot } from "../icons";
+import { esc } from "../html.js";
 
 export interface AgentRow { id: string; name: string; role: string; repo: string; branch: string; worktree: string; status: "working" | "waiting" | "idle" | "done" }
 
 const ICON: Record<string, string> = { working: `${dot("ok")} trabajando`, waiting: `${dot("warn")} esperando aprobación`, idle: `${dot("idle")} inactivo`, done: `${dot("off")} terminado` };
-const esc = (s: string) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]!);
 
 // shared poller
 type Sub = (rows: AgentRow[]) => void;
@@ -163,7 +163,7 @@ export function createAgent(props: Record<string, any>, setTitle: (t: string) =>
   const unsub = subscribe((rows) => {
     const me = rows.find((r) => r.id === id);
     if (!me) { statusEl.textContent = "agente no encontrado"; return; }
-    statusEl.innerHTML = `${ICON[me.status]} · ${me.role} · ${me.branch}`;
+    statusEl.innerHTML = `${ICON[me.status]} · ${esc(me.role)} · ${esc(me.branch)}`;
     setTitle(`${me.name} — ${me.status}`);
     el.dataset.status = me.status;
     if (view === "diff" && me.status === "working") loadDiff();

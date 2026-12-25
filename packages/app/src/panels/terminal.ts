@@ -7,6 +7,7 @@ import { socket } from "../ws";
 import { onTheme, xtermTheme } from "../theme";
 import type { PanelContent } from "../panel";
 import { findLinks } from "../termlinks";
+import { openExternal } from "../html.js";
 
 // programas interactivos: que sigan abiertos mucho rato no es "un comando largo"
 const QUIET = new Set(["vim", "nvim", "vi", "nano", "less", "man", "top", "htop", "btop", "ssh", "tmux", "screen", "emacs", "claude", "mosh", "watch"]);
@@ -33,7 +34,7 @@ export function createTerminal(id: string, cwd?: string, run?: string, envFile?:
         decorations: { underline: true, pointerCursor: true },
         activate: async (ev: MouseEvent) => {
           if (!(ev.ctrlKey || ev.metaKey)) { hooks.toast?.("Mantén Ctrl (o Cmd) y haz clic para abrir el enlace"); return; }
-          if (h.kind === "url") { window.open(h.text, "_blank", "noopener"); return; }
+          if (h.kind === "url") { openExternal(h.text); return; }
           try {
             const j = await (await fetch(`/api/terminal/resolve?id=${encodeURIComponent(id)}&path=${encodeURIComponent(h.path!)}`)).json();
             if (j.path) hooks.openAt?.(j.path, h.line ?? 1, h.col ?? 1);
@@ -45,9 +46,11 @@ export function createTerminal(id: string, cwd?: string, run?: string, envFile?:
   });
 
   let ran = false, closed = false;
+  // el daemon solo admite de 1 a 500: un panel gigante no debe provocar que rechace la conexión
+  const size = () => ({ cols: Math.min(500, Math.max(1, term.cols)), rows: Math.min(500, Math.max(1, term.rows)) });
   const start = () => {
     try { fit.fit(); } catch {}
-    socket.send({ type: "create", id, cols: term.cols, rows: term.rows, cwd, envFile });
+    socket.send({ type: "create", id, ...size(), cwd, envFile });
   };
   socket.subscribe(id, (m) => {
     if (m.type === "ready") {
@@ -65,7 +68,7 @@ export function createTerminal(id: string, cwd?: string, run?: string, envFile?:
     else if (m.type === "exit") term.write(`\r\n[proceso terminado: ${m.code}]\r\n`);
   });
   term.onData((data) => socket.send({ type: "input", id, data }));
-  term.onResize(({ cols, rows }) => socket.send({ type: "resize", id, cols, rows }));
+  term.onResize(() => socket.send({ type: "resize", id, ...size() }));
   const offReconnect = socket.onReconnect(start); // sin darse de baja, una terminal cerrada resucitaría al reconectar
   requestAnimationFrame(() => { if (!closed) start(); });
 

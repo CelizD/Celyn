@@ -1,5 +1,6 @@
 import type { Canvas } from "./canvas";
 import type { Panel } from "./panel";
+import { esc, num } from "./html.js";
 
 export class Minimap {
   el = document.createElement("div");
@@ -32,7 +33,7 @@ export class Minimap {
     const maxX = Math.max(...all.map((r) => r.x + r.w)), maxY = Math.max(...all.map((r) => r.y + r.h));
     const s = Math.min(W / (maxX - minX || 1), H / (maxY - minY || 1));
     this.bounds = { x: minX, y: minY, s };
-    const box = (r: any, cls: string) => `<i class="${cls}" style="left:${(r.x - minX) * s}px;top:${(r.y - minY) * s}px;width:${r.w * s}px;height:${r.h * s}px"></i>`;
+    const box = (r: any, cls: string) => `<i class="${esc(cls)}" style="left:${num((r.x - minX) * s)}px;top:${num((r.y - minY) * s)}px;width:${num(r.w * s)}px;height:${num(r.h * s)}px"></i>`;
     this.el.innerHTML = rects.map((r) => box(r, "mm-" + r.type)).join("") + box(view, "mm-view");
   }
 }

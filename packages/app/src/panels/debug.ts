@@ -2,8 +2,8 @@
 import { say } from "../say";
 import type { PanelContent } from "../panel";
 import { icon, withIcon, dot } from "../icons";
+import { esc, num } from "../html.js";
 
-const esc = (s: unknown) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 const field = "background:var(--code-bg);color:inherit;border:1px solid var(--border);border-radius:8px;padding:3px 8px;font:12px ui-monospace,monospace";
 type Frame = { fn: string; file: string; line: number; col: number };
 type State = { status: "starting" | "running" | "paused" | "exited"; reason: string; exitCode: number | null; frames: Frame[]; scopes: { name: string; vars: { name: string; value: string; type: string }[] }[]; output: string[] };
@@ -92,8 +92,8 @@ export function createDebug(props: Record<string, any>, onChange: () => void, op
     if (!state) { st.textContent = "Sin sesión"; side.innerHTML = ""; drawSource(); return; }
     const s = state;
     st.innerHTML = s.status === "paused" ? `${dot("warn")} Pausado (${esc(s.reason === "Break on start" ? "primera línea" : s.reason === "other" ? "punto de parada" : s.reason)})`
-      : s.status === "running" ? `${dot("run")} Ejecutando…` : s.status === "starting" ? `${dot("run")} Iniciando…` : `${dot(s.exitCode === 0 ? "ok" : "err")} Terminó con código ${s.exitCode}`;
-    side.innerHTML = (s.frames.length ? `<div style="padding:4px 8px;background:var(--panel-2);font-weight:600">Pila</div>` + s.frames.filter((f) => !f.file.startsWith("node:")).slice(0, 25).map((f) => `<div class="fr" data-i="${s.frames.indexOf(f)}" style="padding:2px 10px;cursor:pointer;${s.frames.indexOf(f) === selFrame ? "background:var(--accent-soft)" : ""}">${esc(f.fn)} <span style="color:var(--dim)">${esc(f.file.split(/[\\/]/).pop())}:${f.line}</span></div>`).join("") : "") +
+      : s.status === "running" ? `${dot("run")} Ejecutando…` : s.status === "starting" ? `${dot("run")} Iniciando…` : `${dot(s.exitCode === 0 ? "ok" : "err")} Terminó con código ${num(s.exitCode)}`;
+    side.innerHTML = (s.frames.length ? `<div style="padding:4px 8px;background:var(--panel-2);font-weight:600">Pila</div>` + s.frames.filter((f) => !f.file.startsWith("node:")).slice(0, 25).map((f) => `<div class="fr" data-i="${s.frames.indexOf(f)}" style="padding:2px 10px;cursor:pointer;${s.frames.indexOf(f) === selFrame ? "background:var(--accent-soft)" : ""}">${esc(f.fn)} <span style="color:var(--dim)">${esc(f.file.split(/[\\/]/).pop())}:${num(f.line)}</span></div>`).join("") : "") +
       (s.scopes.length ? s.scopes.map((sc) => `<div style="padding:4px 8px;background:var(--panel-2);font-weight:600">${esc(sc.name)}</div>` + (sc.vars.map((v) => `<div style="display:flex;gap:8px;padding:1px 10px;font:12px ui-monospace,monospace"><span style="color:var(--accent)">${esc(v.name)}</span><span style="flex:1;overflow:hidden;text-overflow:ellipsis" title="${esc(v.value)}">${esc(v.value)}</span></div>`).join("") || `<div style="padding:1px 10px;color:var(--dim)">(vacío)</div>`)).join("") : "");
     side.querySelectorAll<HTMLElement>(".fr").forEach((r) => (r.onclick = () => { selFrame = +r.dataset.i!; draw(); }));
     con.textContent = s.output.join("\n"); con.scrollTop = con.scrollHeight;

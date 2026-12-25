@@ -1,7 +1,8 @@
+import fs from "node:fs/promises";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { KERN_HOME } from "./layouts.js";
-import { locked, writeAtomic } from "./store.js";
+import { atomicPrivateWrite, locked, preserveCorrupt } from "./atomic.js";
 
 export interface Settings { historyRecord: boolean; historyRedact: boolean; historyDays: number }
 const FILE = path.join(KERN_HOME, "settings.json");
@@ -18,6 +19,7 @@ export const updateSettings = (patch: Partial<Settings>): Promise<Settings> => l
     historyRedact: patch.historyRedact ?? cur.historyRedact,
     historyDays: Math.min(Math.max(Math.round(Number(patch.historyDays ?? cur.historyDays)) || 0, 0), 3650),
   };
-  await writeAtomic(FILE, JSON.stringify(next, null, 2));
+  await preserveCorrupt(FILE);
+  await atomicPrivateWrite(FILE, JSON.stringify(next, null, 2));
   return next;
 });

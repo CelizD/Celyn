@@ -1,10 +1,12 @@
 type Handler = (msg: any) => void;
 
+const CHUNK = 32 * 1024;
+
 class Socket {
   private ws!: WebSocket;
   private handlers = new Map<string, Handler>();
   private commandHandler: Handler = () => {};
-  private queue: string[] = [];
+  private queue: Record<string, any>[] = [];
   private onOpen: Array<() => void> = [];
 
   private attempts = 0;
@@ -55,7 +57,7 @@ class Socket {
       // primero se crean o recuperan las terminales; lo tecleado sin conexión va después (si no, el daemon lo descartaría)
       this.onOpen.forEach((f) => f());
       const q = this.queue; this.queue = [];
-      q.forEach((s) => this.ws.send(s));
+      q.forEach((o) => this.ws.send(JSON.stringify(o)));
     };
     this.ws.onmessage = (e) => {
       const m = JSON.parse(e.data);
@@ -70,9 +72,16 @@ class Socket {
   }
 
   send(o: { type?: string } & Record<string, any>) {
-    const s = JSON.stringify(o);
-    if (this.ws.readyState === WebSocket.OPEN) this.ws.send(s);
-    else if (o.type !== "create" && o.type !== "resize") this.queue.push(s); // al conectar, cada terminal se crea sola con su tamaño
+    // el daemon rechaza (y corta la conexión con) mensajes enormes: un pegado grande va en trozos, sin partir pares sustitutos
+    if (o.type === "input" && o.data.length > CHUNK) {
+      let n = CHUNK; const c = o.data.charCodeAt(n - 1); if (c >= 0xd800 && c < 0xdc00) n--;
+      this.send({ ...o, data: o.data.slice(0, n) }); this.send({ ...o, data: o.data.slice(n) });
+      return;
+    }
+    const last = this.queue[this.queue.length - 1];
+    if (this.ws.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(o));
+    else if (o.type === "input" && last?.type === "input" && last.id === o.id && last.data.length + o.data.length <= CHUNK) last.data += o.data; // juntar lo tecleado: una ráfaga de mensajes también se rechaza
+    else if (o.type !== "create" && o.type !== "resize") this.queue.push({ ...o }); // al conectar, cada terminal se crea sola con su tamaño
   }
   onCommand(h: Handler) { this.commandHandler = h; }
   subscribe(id: string, h: Handler) { this.handlers.set(id, h); }

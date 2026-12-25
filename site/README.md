@@ -10,7 +10,7 @@ HTML y CSS estáticos, sin dependencias ni analíticas. Ajustes en `config.js` (
 
 1. Crea una cuenta gratuita en <https://dash.cloudflare.com> (no pide tarjeta).
 2. **Comprar el dominio**: *Domain Registration → Register Domains*, busca `celyn.dev` y cómpralo (se cobra a precio de costo, ~12 USD/año; es el único gasto). Si prefieres otro registrador, añade el dominio en *Websites → Add a site* (plan Free) y cambia los nameservers.
-3. **Crear el proyecto**: *Workers & Pages → Create → Pages → Connect to Git*, elige el repositorio `CelizD/Kern` (te pedirá instalar la app de Cloudflare en GitHub, solo para ese repo).
+3. **Crear el proyecto**: *Workers & Pages → Create → Pages → Connect to Git*, elige el repositorio `CelizD/Celyn` (te pedirá instalar la app de Cloudflare en GitHub, solo para ese repo).
 4. **Ajustes de compilación**:
    - Production branch: la rama que publiques (p. ej. `main`).
    - Framework preset: *None*.

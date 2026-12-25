@@ -1,8 +1,8 @@
 import { askText } from "../dialogs";
 import type { PanelContent } from "../panel";
 import { icon, withIcon, dot } from "../icons";
+import { esc, num, openExternal } from "../html.js";
 
-const esc = (s: unknown) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 /** Un fallo de red se enseña en el panel como cualquier otro error (si no, se queda en «…») */
 const getJson = async (url: string): Promise<{ r: { ok: boolean }; j: any }> => {
   try { const r = await fetch(url); return { r, j: await r.json() }; } catch (e) { return { r: { ok: false }, j: { error: "Sin respuesta del daemon: " + (e as Error).message } }; }
@@ -15,7 +15,7 @@ function shell(placeholder: string, props: Record<string, any>, onChange: () => 
   const el = document.createElement("div");
   el.style.cssText = "display:flex;flex-direction:column;height:100%;font-size:12px";
   el.innerHTML = `<div style="display:flex;gap:6px;padding:6px;border-bottom:1px solid var(--border)">
-      ${withInput ? `<input class="in" style="flex:1;${field}" placeholder="${placeholder}">` : `<span class="hd" style="flex:1;color:var(--dim);align-self:center"></span>`}
+      ${withInput ? `<input class="in" style="flex:1;${field}" placeholder="${esc(placeholder)}">` : `<span class="hd" style="flex:1;color:var(--dim);align-self:center"></span>`}
       <button class="rf" title="Actualizar" aria-label="Actualizar">${icon("refresh", 15)}</button></div>
     <div class="msg" style="padding:4px 8px;color:var(--dim)"></div>
     <div class="body" style="flex:1;overflow:auto"></div>`;
@@ -24,7 +24,7 @@ function shell(placeholder: string, props: Record<string, any>, onChange: () => 
   if (input) { input.value = props.repo ?? props.cwd ?? ""; }
   el.addEventListener("click", (e) => {
     const u = (e.target as HTMLElement).closest<HTMLElement>("[data-url]")?.dataset.url;
-    if (u) window.open(u, "_blank");
+    if (u) openExternal(u);
   });
   return { el, q, input, save: () => { if (input) { const v = input.value.trim(); if (slug.test(v) && !/^[~./\\]|^[a-zA-Z]:/.test(v)) { props.repo = v; delete props.cwd; } else { props.cwd = v; delete props.repo; } onChange(); } } };
 }
@@ -52,9 +52,9 @@ function createForge(props: Record<string, any>, onChange: () => void, cfg: Forg
     const row = (html: string, url: string) => `<div ${link(url)} class="row" style="padding:5px 8px;border-bottom:1px solid var(--panel-2);cursor:pointer">${html}</div>`;
     q("body").innerHTML =
       `<div style="padding:6px 8px;color:var(--accent)">${cfg.prLabel} (${j.prs.length})</div>` +
-      (j.prs.map((p: any) => `<div class="row pr" data-pr="${p.number}" data-title="${esc(p.title)}" title="Abrir la revisión" style="padding:5px 8px;border-bottom:1px solid var(--panel-2);cursor:pointer;display:flex;gap:6px;align-items:baseline"><span style="flex:1">${CI[p.ci] ?? CI.none} #${p.number} ${esc(p.title)}${p.draft ? " <i>(borrador)</i>" : ""} <span style="color:var(--dim)">· ${esc(p.author)}</span></span><a ${link(p.url)} title="Abrir en la web" aria-label="Abrir en la web" style="color:var(--dim)">${icon("link", 14)}</a></div>`).join("") || `<div style="padding:4px 8px;color:var(--dim)">Ninguno abierto</div>`) +
+      (j.prs.map((p: any) => `<div class="row pr" data-pr="${num(p.number)}" data-title="${esc(p.title)}" title="Abrir la revisión" style="padding:5px 8px;border-bottom:1px solid var(--panel-2);cursor:pointer;display:flex;gap:6px;align-items:baseline"><span style="flex:1">${CI[p.ci] ?? CI.none} #${num(p.number)} ${esc(p.title)}${p.draft ? " <i>(borrador)</i>" : ""} <span style="color:var(--dim)">· ${esc(p.author)}</span></span><a ${link(p.url)} title="Abrir en la web" aria-label="Abrir en la web" style="color:var(--dim)">${icon("link", 14)}</a></div>`).join("") || `<div style="padding:4px 8px;color:var(--dim)">Ninguno abierto</div>`) +
       `<div style="padding:10px 8px 6px;color:var(--accent)">Issues (${j.issues.length})</div>` +
-      (j.issues.map((i: any) => row(`#${i.number} ${esc(i.title)} ${i.labels.map((l: string) => `<span style="background:var(--chip);border-radius:3px;padding:0 4px">${esc(l)}</span>`).join(" ")}`, i.url)).join("") || `<div style="padding:4px 8px;color:var(--dim)">Ninguno abierto</div>`);
+      (j.issues.map((i: any) => row(`#${num(i.number)} ${esc(i.title)} ${i.labels.map((l: string) => `<span style="background:var(--chip);border-radius:3px;padding:0 4px">${esc(l)}</span>`).join(" ")}`, i.url)).join("") || `<div style="padding:4px 8px;color:var(--dim)">Ninguno abierto</div>`);
     text = j.prs.map((p: any) => p.title).concat(j.issues.map((i: any) => i.title)).join("\n");
   };
   el.addEventListener("click", (e) => {
@@ -92,20 +92,20 @@ export function createLinear(props: Record<string, any>, onChange: () => void): 
 export function createAccounts(toast: (t: string) => void): PanelContent {
   const el = document.createElement("div");
   el.style.cssText = "height:100%;overflow:auto;padding:12px;font-size:13px";
-  const put = (key: string, value: string) => fetch("/api/secrets", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ key, value }) });
+  const put = async (key: string, value: string) => { const r = await fetch("/api/secrets", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ key, value }) }); if (!r.ok) { toast((await r.json()).error ?? "No se guardó"); return false; } return true; };
 
   const connectGithub = async () => {
     const t = await askText("Token personal de GitHub\n\nCréalo en: github.com/settings/tokens\n(Fine-grained: permiso de lectura de 'Contents', 'Pull requests', 'Issues' y 'Commit statuses')");
     if (t === null) return;
-    await put("github_token", t.trim()); toast(t.trim() ? "Token de GitHub guardado" : "Desconectado de GitHub"); refresh();
+    if (!await put("github_token", t.trim())) return; toast(t.trim() ? "Token de GitHub guardado" : "Desconectado de GitHub"); refresh();
   };
   const connectGitlab = async (cur?: string) => {
     const host = await askText("Dirección de tu GitLab\n(déjala así para gitlab.com; o la de tu empresa, p. ej. https://git.empresa.com)", cur ? `https://${cur}` : "https://gitlab.com");
     if (host === null) return;
     const t = await askText("Token de acceso personal de GitLab\n\nCréalo en: Preferencias → Tokens de acceso\n(scope: read_api)");
     if (t === null) return;
-    await put("gitlab_url", host.trim() === "https://gitlab.com" ? "" : host.trim());
-    await put("gitlab_token", t.trim()); toast(t.trim() ? "Token de GitLab guardado" : "Desconectado de GitLab"); refresh();
+    if (!await put("gitlab_url", host.trim() === "https://gitlab.com" ? "" : host.trim())) return;
+    if (!await put("gitlab_token", t.trim())) return; toast(t.trim() ? "Token de GitLab guardado" : "Desconectado de GitLab"); refresh();
   };
 
   let configured: string[] = [];
@@ -120,16 +120,17 @@ export function createAccounts(toast: (t: string) => void): PanelContent {
     if (!configured.includes(`${provider}_client_id`)) {
       const id = await askText(`Client ID de tu app OAuth de ${name}\n\nRegístrala una vez (gratis) y activa «Device flow» (GitHub) o «Device authorization grant» (GitLab). Ver el README.`);
       if (!id) return;
-      await put(`${provider}_client_id`, id.trim()); configured.push(`${provider}_client_id`);
+      if (!await put(`${provider}_client_id`, id.trim())) return; configured.push(`${provider}_client_id`);
     }
     const { ok, j } = await post("/api/oauth/start", { provider });
     if (!ok) { toast(j.error); return refresh(); }
-    window.open(j.verification_uri, "_blank");
+    openExternal(j.verification_uri);
     flow = { name, html: `Abre <b>${esc(j.verification_uri)}</b> e introduce el código:<div style="font:600 24px ui-monospace,monospace;letter-spacing:3px;margin:6px 0" class="usercode">${esc(j.user_code)}</div><span style="color:var(--dim)">Esperando a que lo autorices…</span> <button data-cancel>Cancelar</button>` };
     paint();
     let every = Math.max(j.interval, 2) * 1000;
     const tick = async () => {
       const r = await post("/api/oauth/poll", { id: j.id });
+      if (!r.ok) { flow = null; toast(r.j.error ?? "No se pudo guardar la sesión"); return refresh(); }
       if (r.j.status === "ok") { flow = null; toast(`${name}: sesión iniciada`); return refresh(); }
       if (r.j.status === "error") { flow = null; toast(r.j.message ?? "Error"); return refresh(); }
       if (r.j.status === "slow") every += 5000;
@@ -150,7 +151,7 @@ export function createAccounts(toast: (t: string) => void): PanelContent {
   let lastC: any = null;
   const paint = () => {
     const c = lastC;
-    el.innerHTML = `<div style="color:var(--dim);margin-bottom:12px">Los tokens se guardan solo en tu equipo (<code>~/.kern/secrets.json</code>) y Celyn nunca los muestra. ${({ dpapi: "Cifrados con Windows (DPAPI).", keychain: "Cifrados con el Llavero de macOS.", "secret-service": "Cifrados con el llavero del sistema.", none: "Aviso: sin cifrar (no hay llavero disponible): solo los protegen los permisos del archivo." } as Record<string, string>)[protection]}</div>` +
+    el.innerHTML = `<div style="color:var(--dim);margin-bottom:12px">Los tokens se guardan solo en tu equipo (<code>~/.kern/secrets.json</code>) y Celyn nunca los muestra. ${({ dpapi: "Cifrados con Windows (DPAPI).", keychain: "Cifrados con el Llavero de macOS.", "secret-service": "Cifrados con el llavero del sistema.", external: "Cifrado con clave externa.", none: "Vault bloqueado: no se guardan credenciales sin una clave válida.", locked: "Vault bloqueado o dañado: conserva los datos y desbloquea la clave original." } as Record<string, string>)[protection]}</div>` +
       card("GitHub", c.github, "github.com") + card("GitLab", c.gitlab, esc(c.gitlab.host));
     el.querySelector('[data-o="GitHub"]')?.addEventListener("click", () => login("github", "GitHub"));
     el.querySelector('[data-o="GitLab"]')?.addEventListener("click", () => login("gitlab", "GitLab"));
@@ -163,7 +164,7 @@ export function createAccounts(toast: (t: string) => void): PanelContent {
   const refresh = async () => {
     if (!lastC) el.innerHTML = `<div style="color:var(--dim)">Comprobando cuentas…</div>`;
     const [conn, sec] = await Promise.all([fetch("/api/connections").then((r) => r.json()), fetch("/api/secrets").then((r) => r.json())]);
-    lastC = conn; configured = sec.configured; protection = sec.protection ?? "none";
+    lastC = conn; configured = sec.configured; protection = sec.locked ? "locked" : sec.protection ?? "none";
     paint();
   };
   refresh();

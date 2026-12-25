@@ -15,7 +15,7 @@ test("copia solo configuración (nunca secretos), no repite si nada cambió, pod
   const a = await makeBackup({ now: new Date(2026, 0, 1, 10, 0, 0) });
   expect(a.files).toBe(2);
   const bk = path.join(home, "backups", a.name!);
-  expect((await fs.readdir(bk)).sort()).toEqual(["layouts", "settings.json"]);
+  expect((await fs.readdir(bk)).sort()).toEqual(["layouts", "manifest.json", "settings.json"]);
   expect((await makeBackup({ now: new Date(2026, 0, 1, 11, 0, 0) })).name).toBeNull(); // sin cambios
   await fs.writeFile(path.join(home, "layouts", "uno.json"), '{"a":2}');
   for (let i = 0; i < 4; i++) { await fs.writeFile(path.join(home, "layouts", "uno.json"), `{"a":${3 + i}}`); await makeBackup({ keep: 3, now: new Date(2026, 0, 2 + i, 9, 0, 0) }); }

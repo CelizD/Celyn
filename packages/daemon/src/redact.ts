@@ -67,5 +67,6 @@ export function makeStreamRedactor(emit: (safe: string) => void, holdMs = 120) {
       if (tail) timer = setTimeout(onTimer, holdMs);
     },
     flush,
+    discard() { clearTimeout(timer); timer = undefined; tail = ""; },
   };
 }

@@ -1,0 +1,188 @@
+[
+  {
+    "file": "packages/app/src/main.ts",
+    "expr": "qr.createSvgTag({ cellSize: 5, margin: 0, scalable: true })",
+    "reviewed": "2026-12-12",
+    "reason": "SVG generado por la librería qrcode a partir de una URL propia; no incluye datos externos como marcado"
+  },
+  {
+    "file": "packages/app/src/main.ts",
+    "expr": "rows.map(([k, t]) => `<tr><td><kbd>${k}</kbd></td><td>${t}</td></tr>`).join(\"\")",
+    "reviewed": "2026-12-12",
+    "reason": "Revisado a mano (doc 31): la plantilla solo interpola literales del código, índices/valores numéricos, o datos externos ya pasados por esc()/num(); el analizador no sigue ese flujo"
+  },
+  {
+    "file": "packages/app/src/main.ts",
+    "expr": "withIcon(ico, label)",
+    "reviewed": "2026-12-12",
+    "reason": "Revisado a mano (doc 31): la plantilla solo interpola literales del código, índices/valores numéricos, o datos externos ya pasados por esc()/num(); el analizador no sigue ese flujo"
+  },
+  {
+    "file": "packages/app/src/panels/agent.ts",
+    "expr": "ICON[me.status]",
+    "reviewed": "2026-12-12",
+    "reason": "Revisado a mano (doc 31): la plantilla solo interpola literales del código, índices/valores numéricos, o datos externos ya pasados por esc()/num(); el analizador no sigue ese flujo"
+  },
+  {
+    "file": "packages/app/src/panels/agent.ts",
+    "expr": "f.isNew ? ` <span style=\"float:right\"><button data-fi=\"${fi}\" data-act=\"approve\"",
+    "reviewed": "2026-12-12",
+    "reason": "Revisado a mano (doc 31): la plantilla solo interpola literales del código, índices/valores numéricos, o datos externos ya pasados por esc()/num(); el analizador no sigue ese flujo"
+  },
+  {
+    "file": "packages/app/src/panels/agent.ts",
+    "expr": "fi",
+    "reviewed": "2026-12-12",
+    "reason": "índices numéricos locales del bucle"
+  },
+  {
+    "file": "packages/app/src/panels/agent.ts",
+    "expr": "h.text.split(\"\\n\").map((l) => { const c = l.startsWith(\"+\") ? \"var(--ok)\" : l.st",
+    "reviewed": "2026-12-12",
+    "reason": "Revisado a mano (doc 31): la plantilla solo interpola literales del código, índices/valores numéricos, o datos externos ya pasados por esc()/num(); el analizador no sigue ese flujo"
+  },
+  {
+    "file": "packages/app/src/panels/agent.ts",
+    "expr": "hi",
+    "reviewed": "2026-12-12",
+    "reason": "índices numéricos locales del bucle"
+  },
+  {
+    "file": "packages/app/src/panels/debug.ts",
+    "expr": "s.scopes.map((sc) => `<div style=\"padding:4px 8px;background:var(--panel-2);font",
+    "reviewed": "2026-12-12",
+    "reason": "Revisado a mano (doc 31): la plantilla solo interpola literales del código, índices/valores numéricos, o datos externos ya pasados por esc()/num(); el analizador no sigue ese flujo"
+  },
+  {
+    "file": "packages/app/src/panels/debug.ts",
+    "expr": "shownText.split(\"\\n\").map((l, i) => { const n = i + 1, cur = n === line; return ",
+    "reviewed": "2026-12-12",
+    "reason": "Revisado a mano (doc 31): la plantilla solo interpola literales del código, índices/valores numéricos, o datos externos ya pasados por esc()/num(); el analizador no sigue ese flujo"
+  },
+  {
+    "file": "packages/app/src/panels/dev.ts",
+    "expr": "[...files].map(([f, ps]) => `<div style=\"padding:4px 10px;background:var(--panel",
+    "reviewed": "2026-12-12",
+    "reason": "Revisado a mano (doc 31): la plantilla solo interpola literales del código, índices/valores numéricos, o datos externos ya pasados por esc()/num(); el analizador no sigue ese flujo"
+  },
+  {
+    "file": "packages/app/src/panels/dev.ts",
+    "expr": "extra",
+    "reviewed": "2026-12-12",
+    "reason": "Revisado a mano (doc 31): la plantilla solo interpola literales del código, índices/valores numéricos, o datos externos ya pasados por esc()/num(); el analizador no sigue ese flujo"
+  },
+  {
+    "file": "packages/app/src/panels/dev.ts",
+    "expr": "list.map((t) => row(`${dot(t.status === \"pass\" ? \"ok\" : t.status === \"fail\" ? \"e",
+    "reviewed": "2026-12-12",
+    "reason": "Revisado a mano (doc 31): la plantilla solo interpola literales del código, índices/valores numéricos, o datos externos ya pasados por esc()/num(); el analizador no sigue ese flujo"
+  },
+  {
+    "file": "packages/app/src/panels/editor.ts",
+    "expr": "renderMarkdown(ed.getValue())",
+    "reviewed": "2026-12-12",
+    "reason": "renderMarkdown escapa todo el HTML antes de interpretar nada; probado con cargas hostiles en scripts/html-safety.test.mjs"
+  },
+  {
+    "file": "packages/app/src/panels/git.ts",
+    "expr": "title",
+    "reviewed": "2026-12-12",
+    "reason": "Revisado a mano (doc 31): la plantilla solo interpola literales del código, índices/valores numéricos, o datos externos ya pasados por esc()/num(); el analizador no sigue ese flujo"
+  },
+  {
+    "file": "packages/app/src/panels/history.ts",
+    "expr": "fmt(h.t)",
+    "reviewed": "2026-12-12",
+    "reason": "Revisado a mano (doc 31): la plantilla solo interpola literales del código, índices/valores numéricos, o datos externos ya pasados por esc()/num(); el analizador no sigue ese flujo"
+  },
+  {
+    "file": "packages/app/src/panels/history.ts",
+    "expr": "j.sessions.map((s: any) => `<option value=\"${esc(s.id)}\">${esc(name(s.id))} · ${",
+    "reviewed": "2026-12-12",
+    "reason": "Revisado a mano (doc 31): la plantilla solo interpola literales del código, índices/valores numéricos, o datos externos ya pasados por esc()/num(); el analizador no sigue ese flujo"
+  },
+  {
+    "file": "packages/app/src/panels/http.ts",
+    "expr": "[\"GET\", \"POST\", \"PUT\", \"PATCH\", \"DELETE\"].map((m) => `<option>${m}</option>`).jo",
+    "reviewed": "2026-12-12",
+    "reason": "Revisado a mano (doc 31): la plantilla solo interpola literales del código, índices/valores numéricos, o datos externos ya pasados por esc()/num(); el analizador no sigue ese flujo"
+  },
+  {
+    "file": "packages/app/src/panels/lists.ts",
+    "expr": "({ dpapi: \"Cifrados con Windows (DPAPI).\", keychain: \"Cifrados con el Llavero de",
+    "reviewed": "2026-12-12",
+    "reason": "Revisado a mano (doc 31): la plantilla solo interpola literales del código, índices/valores numéricos, o datos externos ya pasados por esc()/num(); el analizador no sigue ese flujo"
+  },
+  {
+    "file": "packages/app/src/panels/lists.ts",
+    "expr": "card(\"GitHub\", c.github, \"github.com\")",
+    "reviewed": "2026-12-12",
+    "reason": "Revisado a mano (doc 31): la plantilla solo interpola literales del código, índices/valores numéricos, o datos externos ya pasados por esc()/num(); el analizador no sigue ese flujo"
+  },
+  {
+    "file": "packages/app/src/panels/lists.ts",
+    "expr": "card(\"GitLab\", c.gitlab, esc(c.gitlab.host))",
+    "reviewed": "2026-12-12",
+    "reason": "Revisado a mano (doc 31): la plantilla solo interpola literales del código, índices/valores numéricos, o datos externos ya pasados por esc()/num(); el analizador no sigue ese flujo"
+  },
+  {
+    "file": "packages/app/src/panels/lists.ts",
+    "expr": "cfg.prLabel",
+    "reviewed": "2026-12-12",
+    "reason": "Revisado a mano (doc 31): la plantilla solo interpola literales del código, índices/valores numéricos, o datos externos ya pasados por esc()/num(); el analizador no sigue ese flujo"
+  },
+  {
+    "file": "packages/app/src/panels/lists.ts",
+    "expr": "j.issues.map((i: any) => row(`#${num(i.number)} ${esc(i.title)} ${i.labels.map((",
+    "reviewed": "2026-12-12",
+    "reason": "Revisado a mano (doc 31): la plantilla solo interpola literales del código, índices/valores numéricos, o datos externos ya pasados por esc()/num(); el analizador no sigue ese flujo"
+  },
+  {
+    "file": "packages/app/src/panels/lists.ts",
+    "expr": "j.prs.map((p: any) => `<div class=\"row pr\" data-pr=\"${num(p.number)}\" data-title",
+    "reviewed": "2026-12-12",
+    "reason": "Revisado a mano (doc 31): la plantilla solo interpola literales del código, índices/valores numéricos, o datos externos ya pasados por esc()/num(); el analizador no sigue ese flujo"
+  },
+  {
+    "file": "packages/app/src/panels/logs.ts",
+    "expr": "vis.map((l) => { const lv = level(l); const hit = are && are.test(l); return `<d",
+    "reviewed": "2026-12-12",
+    "reason": "Revisado a mano (doc 31): la plantilla solo interpola literales del código, índices/valores numéricos, o datos externos ya pasados por esc()/num(); el analizador no sigue ese flujo"
+  },
+  {
+    "file": "packages/app/src/panels/notes.ts",
+    "expr": "renderMarkdown(ta.value) || `<span style=\"color:var(--dim)\">Nada que mostrar tod",
+    "reviewed": "2026-12-12",
+    "reason": "renderMarkdown escapa todo el HTML antes de interpretar nada; probado con cargas hostiles en scripts/html-safety.test.mjs"
+  },
+  {
+    "file": "packages/app/src/panels/pomodoro.ts",
+    "expr": "r.days.map((d) => { const dt = new Date(d.day + \"T12:00:00\"); return `<div style",
+    "reviewed": "2026-12-12",
+    "reason": "Revisado a mano (doc 31): la plantilla solo interpola literales del código, índices/valores numéricos, o datos externos ya pasados por esc()/num(); el analizador no sigue ese flujo"
+  },
+  {
+    "file": "packages/app/src/panels/review.ts",
+    "expr": "d.files.map((f) => `<div class=\"f\" data-p=\"${esc(f.path)}\" style=\"display:flex;g",
+    "reviewed": "2026-12-12",
+    "reason": "Revisado a mano (doc 31): la plantilla solo interpola literales del código, índices/valores numéricos, o datos externos ya pasados por esc()/num(); el analizador no sigue ese flujo"
+  },
+  {
+    "file": "packages/app/src/panels/review.ts",
+    "expr": "d.files.reduce((a, f) => a + num(f.additions), 0)",
+    "reviewed": "2026-12-12",
+    "reason": "Revisado a mano (doc 31): la plantilla solo interpola literales del código, índices/valores numéricos, o datos externos ya pasados por esc()/num(); el analizador no sigue ese flujo"
+  },
+  {
+    "file": "packages/app/src/panels/review.ts",
+    "expr": "d.files.reduce((a, f) => a + num(f.deletions), 0)",
+    "reviewed": "2026-12-12",
+    "reason": "Revisado a mano (doc 31): la plantilla solo interpola literales del código, índices/valores numéricos, o datos externos ya pasados por esc()/num(); el analizador no sigue ese flujo"
+  },
+  {
+    "file": "packages/app/src/panels/status.ts",
+    "expr": "stIcon(c)",
+    "reviewed": "2026-12-12",
+    "reason": "Revisado a mano (doc 31): la plantilla solo interpola literales del código, índices/valores numéricos, o datos externos ya pasados por esc()/num(); el analizador no sigue ese flujo"
+  }
+]
