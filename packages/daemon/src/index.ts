@@ -23,7 +23,7 @@ import { listDir, detectChecks, runCheck, readEnvFile } from "./project.js";
 import { searchFiles, replaceFiles, undoReplace } from "./search.js";
 import { readLog } from "./logs.js";
 import { oauthStart, oauthPoll } from "./oauth.js";
-import { createShare, getShare, revokeShare, listShares } from "./share.js";
+import { createShare, getShare, revokeShare, listShares, addViewer } from "./share.js";
 import { listSessions, searchHistory, exportSession, clearHistory, purgeHistory } from "./history.js";
 import { getSettings, updateSettings } from "./settings.js";
 import { makeStreamRedactor } from "./redact.js";
@@ -441,6 +441,8 @@ const wss = new WebSocketServer({
 const presence = () => broadcast({ type: "command", action: "presence", count: clients.size });
 
 wss.on("connection", async (ws: WebSocket, req: http.IncomingMessage) => {
+  // sin este manejador, una trama inválida de cualquier cliente tumba el daemon (y con él todas las terminales)
+  ws.on("error", (e) => { audit("ws.error", { error: String(e.message).slice(0, 200) }, req.socket.remoteAddress ?? ""); ws.terminate(); });
   const shareTok = new URL(req.url ?? "/", "http://x").searchParams.get("share");
   if (shareTok) {
     // visor de solo lectura: ve una sola terminal; no recibe difusiones ni puede escribir
@@ -454,10 +456,14 @@ wss.on("connection", async (ws: WebSocket, req: http.IncomingMessage) => {
     const red = sh.redact ? makeStreamRedactor((safe) => out({ type: "output", data: safe, id: sh.id })) : null;
     const l = (ev: any) => (ev.type === "output" && red ? red.push(ev.data) : ev.type === "output" || ev.type === "exit" ? out({ ...ev, id: sh.id }) : undefined); // busy/done no se enseñan a quien mira
     const { redact: redactText } = await import("./redact.js");
+    if (!getShare(shareTok) || ws.readyState !== ws.OPEN) return ws.close();
     out({ type: "ready", id: sh.id, replay: sh.redact ? redactText(sess.buffer) : sess.buffer, cols: sess.proc.cols, rows: sess.proc.rows, redacted: sh.redact });
+    red?.prime(sess.buffer);
     sess.listeners.add(l);
+    // al revocar: se deja de enviar en el acto y se cierra la conexión
+    const forget = addViewer(shareTok, () => { sess.listeners.delete(l); ws.close(); });
     const t = setTimeout(() => ws.close(), Math.max(0, sh.expires - Date.now()));
-    ws.on("close", () => { sess.listeners.delete(l); clearTimeout(t); });
+    ws.on("close", () => { sess.listeners.delete(l); clearTimeout(t); forget(); });
     ws.on("message", () => {}); // se ignora todo lo que envíe el visor
     return;
   }
@@ -475,13 +481,7 @@ wss.on("connection", async (ws: WebSocket, req: http.IncomingMessage) => {
     attached.set(id, () => s.listeners.delete(l));
   };
 
-  ws.on("message", async (raw) => {
-    let msg: any;
-    try {
-      msg = JSON.parse(raw.toString());
-    } catch {
-      return;
-    }
+  const handle = async (msg: any) => {
     switch (msg.type) {
       case "create": {
         audit("pty.create", { id: msg.id }, req.socket.remoteAddress ?? "");
@@ -506,6 +506,15 @@ wss.on("connection", async (ws: WebSocket, req: http.IncomingMessage) => {
         attached.delete(msg.id);
         manager.kill(msg.id);
         break;
+    }
+  };
+  // un mensaje mal formado o una terminal que no se puede crear no debe tirar el daemon
+  ws.on("message", async (raw) => {
+    try {
+      const msg = JSON.parse(raw.toString());
+      if (msg && typeof msg === "object") await handle(msg);
+    } catch (e) {
+      audit("ws.bad-message", { error: String((e as Error).message).slice(0, 200) }, req.socket.remoteAddress ?? "");
     }
   });
   ws.on("close", () => { clients.delete(ws); presence(); attached.forEach((d) => d()); });

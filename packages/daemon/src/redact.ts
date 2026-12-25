@@ -15,6 +15,10 @@ const RULES: [RegExp, (m: string, ...g: string[]) => string][] = [
   [/\b(password|passwd|contraseña|secret|token)(["']?\s*[=:]\s*["']?)[^\s"',;]{6,}/gi, (_m, k, sep) => `${k}${sep}${MASK}`],
 ];
 
+const KEY_BEGIN = /-----BEGIN [A-Z ]*PRIVATE KEY-----/g;
+const KEY_END = /-----END [A-Z ]*PRIVATE KEY-----/;
+const KEY_MAX = 20_000;
+
 export function redact(text: string): string {
   let out = text;
   for (const [re, fn] of RULES) out = out.replace(re, fn as any);
@@ -28,12 +32,33 @@ export function redact(text: string): string {
 export function makeStreamRedactor(emit: (safe: string) => void, holdMs = 120) {
   let tail = "";
   let timer: NodeJS.Timeout | undefined;
-  const flush = () => { clearTimeout(timer); timer = undefined; if (tail) { const t = tail; tail = ""; emit(redact(t)); } };
+  let inKey = false; // dentro de un bloque de clave privada que aún no ha terminado
+  let hidden = 0; // caracteres ocultados del bloque actual
+  const track = (text: string) => {
+    let last = -1;
+    for (const m of text.matchAll(KEY_BEGIN)) last = m.index;
+    if (last >= 0 && !KEY_END.test(text.slice(last))) { inKey = true; hidden = 0; }
+  };
+  const send = (text: string) => {
+    let rest = text;
+    if (inKey) {
+      const end = KEY_END.exec(rest);
+      // cuerpo de la clave: no se emite. El tope evita que una mención suelta del encabezado deje mudo al visor
+      if (!end) { hidden += rest.length; if (hidden > KEY_MAX) inKey = false; return; }
+      inKey = false;
+      rest = rest.slice(end.index + end[0].length);
+    }
+    track(rest);
+    if (rest) emit(redact(rest));
+  };
+  const flush = () => { clearTimeout(timer); timer = undefined; if (tail) { const t = tail; tail = ""; send(t); } };
   return {
+    /** Lo que ya había en pantalla antes de conectarse el visor */
+    prime: track,
     push(data: string) {
       const buf = tail + data;
       const cut = Math.max(buf.lastIndexOf("\n"), buf.lastIndexOf("\r"));
-      if (cut >= 0) { tail = buf.slice(cut + 1); emit(redact(buf.slice(0, cut + 1))); } else tail = buf;
+      if (cut >= 0) { tail = buf.slice(cut + 1); send(buf.slice(0, cut + 1)); } else tail = buf;
       clearTimeout(timer);
       if (tail) timer = setTimeout(flush, holdMs);
     },
