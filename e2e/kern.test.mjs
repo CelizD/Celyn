@@ -1937,7 +1937,10 @@ test("marca Celyn: el daemon funciona solo con variables CELYN_* (home, puerto, 
     assert.equal((await info.json()).auth, true);
     const post = (body) => fetch(s.url + "/api/command", { method: "POST", headers: { ...auth, "content-type": "application/json" }, body });
     assert.equal((await post("x".repeat(2048))).status, 413, "CELYN_MAX_BODY_BYTES aplicado");
-    assert.ok(fs.existsSync(path.join(s.home, "audit.log")), "la auditoría se escribe en CELYN_HOME");
+    // la auditoría se escribe en segundo plano: puede llegar un instante después de la respuesta
+    const log = path.join(s.home, "audit.log");
+    for (let i = 0; i < 50 && !fs.existsSync(log); i++) await new Promise((r) => setTimeout(r, 100));
+    assert.ok(fs.existsSync(log), "la auditoría se escribe en CELYN_HOME");
   } finally { await s.stop(); }
 });
 
