@@ -150,7 +150,7 @@ Paleta (`Ctrl+K`) → **Conectar cuentas (GitHub y GitLab)…**: un panel que mu
 
 ## Archivos, estado del proyecto e historial
 
-Tres paneles nuevos (menú lateral → Crear, o `Ctrl+K`):
+Tres paneles nuevos (barra lateral → Más herramientas, o `Ctrl+K`):
 
 - **Árbol de archivos**: carpetas desplegables; doble clic en un archivo lo abre en un editor. Oculta `.git` y `node_modules`.
 - **Estado del proyecto**: rama de git y cambios sin confirmar, más comprobaciones con indicador verde o rojo y duración. Detecta solas los scripts `test`, `lint`, `typecheck`, `check` y `build` de `package.json` (y pytest, cargo, go); también puedes añadir comandos propios. Cada comprobación tiene un límite de 2 minutos.
@@ -184,9 +184,10 @@ Pruebas con bases reales: `KERN_TEST_PG=postgres://… KERN_TEST_MYSQL=mysql://�
   - GitLab: *Preferences → Applications*, scope `read_api`, y activa el *device authorization grant* (GitLab 17.9 o superior).
 
 ## Aspecto (tema claro y oscuro)
-- **Tema claro cálido** por defecto (crema, acento terracota, títulos con serif) y **oscuro cálido**. Sigue el tema del sistema hasta que lo cambies (paleta → "Cambiar tema claro/oscuro", o en la barra lateral); la elección se recuerda.
-- **Menú lateral** (arriba a la izquierda, o `Ctrl+B`): barra lateral con **Crear** (terminal, nota, editor, git, navegador, HTTP, SQL, Docker, GitHub, GitLab, zona, agente), **Paneles abiertos** (clic para ir al panel, × para cerrarlo), **Layouts** y snapshots, y **Cuentas y ajustes** (cuentas, atajos, hooks, plugins, auditoría, webhooks, tema). Reutiliza las acciones de la paleta.
-- **Fondo del lienzo**: puntos (por defecto), liso, o motivos con figuras: **griego** (greca y columnas jónicas), **azteca** (rombos escalonados, piedra del sol, pirámides con sol y serpiente emplumada) y **maya** (números con puntos y barras). Paleta → «Fondo del lienzo: …» o el menú lateral (cambia en ciclo). El dibujo se mueve y se escala con el lienzo, sigue el tema claro u oscuro y se recuerda. Son dibujos estilizados hechos para Celyn, sin imágenes externas.
+- **Tema claro y oscuro** de grises limpios con el naranja de Celyn. El aspecto anterior, en tonos crema, sigue en `Ctrl+K` → «Paleta de color: calido». Sigue el tema del sistema hasta que lo cambies (paleta → "Cambiar tema claro/oscuro", o en la barra lateral); la elección se recuerda.
+- **Barra lateral** (`Ctrl+B` la pliega y la despliega): arriba, crear una terminal, lanzar un agente y buscar; **Más herramientas** reúne el resto por grupos; **Abierto ahora** lista los paneles (clic para ir, × para cerrar); **Espacios de trabajo** guarda y carga layouts y snapshots; abajo, tu celular y **Ajustes**. Plegada deja una tira de iconos y recuerda cómo la dejaste. En ventanas estrechas es un cajón. Reutiliza las acciones de la paleta.
+- **Controles del lienzo** (abajo a la derecha): alejar, volver al 100 %, acercar, ver todos los paneles y mostrar u ocultar el minimapa.
+- **Fondo del lienzo**: puntos (por defecto), liso, o motivos con figuras: **griego** (greca y columnas jónicas), **azteca** (rombos escalonados, piedra del sol, pirámides con sol y serpiente emplumada) y **maya** (números con puntos y barras). Paleta → «Fondo del lienzo: …» o la barra lateral → Ajustes (cambia en ciclo). El dibujo se mueve y se escala con el lienzo, sigue el tema claro u oscuro y se recuerda. Son dibujos estilizados hechos para Celyn, sin imágenes externas.
 - **Fondos con imagen, estilo grabado**: paleta → «Fondo del lienzo: Rayos (grabado)» (abanico de rayos finos generado por Celyn, con grano) o «Fondo del lienzo: imagen propia (elegir archivo…)» para usar cualquier imagen tuya: grabados, ilustraciones, fotos. La imagen se reduce y se guarda **solo en este navegador** (IndexedDB), nunca se sube a ningún sitio. Efectos desde la paleta («Imagen de fondo, efecto: …»): **original**, **grabado** (grises con niveles automáticos), **duotono azul** y **punteado azul** (dos tintas, como un grabado impreso). «Imagen de fondo: más tenue / menos tenue» ajusta cuánto se atenúa para que se lea la interfaz.
 - **Paneles translúcidos** (paleta → «Paneles translúcidos (alternar)»): los paneles, incluidas terminales y editores, dejan ver el fondo con un desenfoque suave. Conviene dejar la atenuación en 40–60 % para que el texto se lea bien. Celyn no incluye imágenes de terceros: para un grabado como los de museos, busca uno de dominio público (por ejemplo en Wikimedia Commons) y elígelo como imagen propia.
 - **Bienvenida** con saludo según la hora, campo "Escribe un comando…" que abre la paleta y botones rápidos.
@@ -194,7 +195,7 @@ Pruebas con bases reales: `KERN_TEST_PG=postgres://… KERN_TEST_MYSQL=mysql://�
 - Se imita el *estilo* general de aplicaciones de chat modernas; Celyn no usa nombres, logos ni marcas de terceros.
 
 ## Herramientas de desarrollo
-Todo se crea desde la paleta (`Ctrl+K`) o el menú lateral.
+Todo se crea desde la paleta (`Ctrl+K`) o la barra lateral.
 
 - **Git completo** (panel *git*): preparar y descartar por archivo **o por fragmento**, mensaje y *commit* (con «enmendar»), cambio y creación de ramas, `stash`, `fetch`/`pull`/`push`, pestaña **Historial** con el grafo de commits, **Blame** por línea, resolución de **conflictos** (mía, suya o ya editado) y el diff en vista **unificada o lado a lado**. Doble clic en un archivo lo abre en el editor.
 - **Problemas** (panel *problemas*): ejecuta `tsc`, ESLint, `cargo check`, `go vet` o Ruff según lo que encuentre en la carpeta y lista los errores y avisos por archivo; un clic abre el editor en esa línea. Entiende monorepos (`packages/*`). Con **en vivo** marcado, vuelve a analizar solo cada vez que guardas un archivo.
@@ -212,14 +213,16 @@ Todo se crea desde la paleta (`Ctrl+K`) o el menú lateral.
 - **Enlaces en la terminal**: `Ctrl`/`Cmd` + clic en una URL o en `ruta:línea:col` (también `ruta(línea,col)`, como escribe `tsc`) de la salida. Las rutas se resuelven desde la carpeta **actual** de la terminal (Linux y macOS; en Windows, la inicial) y se abren en el editor en esa línea. Solo se enlazan archivos que existen.
 - **Revisión de PR y MR**: en los paneles de GitHub y GitLab, un clic en un PR abre su revisión: archivos cambiados con `+`/`−`, diff, comentarios en línea bajo su línea y la conversación. Clic en el número de línea para comentar ahí; botones para comentar, aprobar y (GitHub) pedir cambios. Todo lo que publica pide confirmación y usa tu cuenta conectada; GitLab solo permite aprobar desde aquí.
 
-## Voran, el robot
-Voran es el robot de Celyn: vive en una esquina (arriba del minimapa), te avisa de lo importante y lo dice en voz alta con las **voces del sistema** (`speechSynthesis`: no se descarga nada y ni el audio ni el texto salen de tu equipo). **Por ahora solo habla; no escucha.**
+## Voran, la voz de Celyn
+Voran es la barra de voz que está abajo. Te avisa de lo importante: lo dice en voz alta con las **voces del sistema** (`speechSynthesis`), lo escribe a la vez y las ondas se mueven mientras habla. Celyn prefiere las voces instaladas en tu equipo; algunas voces del navegador son de internet y envían el texto a su fabricante.
+
+**Dictar.** Pulsa el micrófono (o `Ctrl+K` → «Dictar con la voz»), habla y se escribe. Puedes corregir el texto antes de pulsar **Insertar**: va al panel activo (terminal, editor o nota) y, si no hay ninguno, a una nota nueva. En la terminal nunca se ejecuta solo. Usa el reconocimiento de voz del navegador (Chrome, Edge o Safari): si puede hacerlo en tu equipo, lo hace ahí; si no, **el audio va al fabricante del navegador** y Celyn te pide permiso la primera vez. Celyn no recibe ni guarda el audio. La aplicación de escritorio no trae reconocimiento propio: el micrófono abre el campo y dictas con el sistema (`Windows + H`, o la tecla de dictado en Mac). Es dictado, no un asistente: no responde a lo que dices.
 - **Qué avisa**: resultado de los tests y de la auditoría de dependencias, cambios en el número de errores del análisis (también en vivo), commits y operaciones de git hechas desde el panel, fin del programa depurado y pérdida o recuperación de la conexión con el daemon. Se presenta una sola vez, con tu primer clic o tecla (los navegadores no dejan hablar antes).
 - **Estados**: reposo (parpadea y flota), hablando (la boca y las luces se mueven), contento (ojos sonrientes) y preocupado (ojos y luces en rojo). Con «reducir movimiento» en el sistema no se anima.
-- **Controles**: clic en Voran silencia o activa la voz (en silencio sigue avisando por escrito, en su burbuja, que también leen los lectores de pantalla). En la paleta, `Voran: …`: ocultar o mostrar, silenciar, probar la voz, elegir voz (las de español primero), más rápido o lento, más grave o aguda, volumen y mover a la izquierda o derecha. Los ajustes se recuerdan.
+- **Controles**: el botón del altavoz silencia o activa la voz (en silencio sigue avisando por escrito, y también lo leen los lectores de pantalla). En la paleta, `Voran: …`: ocultar o mostrar, silenciar, probar la voz, elegir voz (las de español primero), más rápido o lento, más grave o aguda y volumen. Los ajustes se recuerdan.
 - La calidad de la voz depende de las que tenga tu sistema. En Linux la app de escritorio necesita `speech-dispatcher` para tener voces.
 
-**Avisos y trajes.** Si un comando de una terminal tarda (por defecto 30 s) Voran avisa al terminar y, mientras corre, se queda "pensando" (puntos y mirada de lado); se cambia con `Voran: avisarme de comandos largos…`. Si lo dejas solo un rato, bosteza. Se le puede cambiar el color (`Voran: color …`) y ponerle sombrero, corona, gafas, lazo o auriculares (`Voran: accesorio …`).
+**Avisos y color.** Si un comando de una terminal tarda (por defecto 30 s) Voran avisa al terminar y, mientras corre, las ondas laten; se cambia con `Voran: avisarme de comandos largos…`. El color de las ondas se cambia con `Voran: color …`.
 
 **Resumen y tareas.** Al primer gesto tras abrir Celyn (como mucho cada 30 min) Voran cuenta cómo está tu último proyecto: commits sin subir, cambios, tareas y TODO (`Voran: desactivar el resumen al abrir` lo apaga). El panel **Tareas** guarda casillas por carpeta de proyecto en `~/.kern/tasks.json` y puede importar los TODO/FIXME del código.
 
@@ -232,7 +235,7 @@ El panel **Comparar** muestra dos archivos lado a lado, o dos ramas/commits: lis
 ## Más aspecto: fondos, paletas y sonidos
 
 - **Fondos nuevos:** nórdico (zigzag), japonés (olas seigaiha), celta (anillos), cyberpunk (circuitos) y *Aurora*, un fondo animado y suave que se queda quieto si el sistema pide reducir el movimiento.
-- **Paletas de color:** `Paleta de color: …` (cálida, océano, bosque, violeta, rosa, grafito) cambia acento y tonos, en claro y oscuro; el alto contraste manda sobre ellas. Todas se comprueban con axe (WCAG AA).
+- **Paletas de color:** `Paleta de color: …` (celyn, calido, océano, bosque, violeta, rosa, grafito) cambia acento y tonos, en claro y oscuro; el alto contraste manda sobre ellas. Todas se comprueban con axe (WCAG AA).
 - **Sonidos opcionales:** apagados por defecto. `Sonidos: activar` hace que los avisos de Voran suenen (éxito, error, descanso); hay sonido de arranque opcional y volumen. Se sintetizan con WebAudio: no se incluye ni descarga ningún audio.
 
 ## Copias de seguridad e instaladores
@@ -249,7 +252,7 @@ Celyn recuerda lo que copias (los últimos 30, **solo en memoria**: se borran al
 - **Terminal SSH que se reconecta sola**: paleta → «Nueva terminal SSH (se reconecta sola)…», con `usuario@host` o `usuario@host:puerto`. Si la conexión se cae reintenta cada 3 s (con avisos de vida `ServerAliveInterval`); si sales con normalidad (`exit`) no vuelve a conectar. `Ctrl+C` cancela los reintentos. Usa el `ssh` del sistema y tus claves de siempre.
 
 ## Accesibilidad
-- **Alto contraste** (paleta → «Alto contraste (alternar)» o menú lateral): se combina con el tema claro y el oscuro, con bordes marcados y texto de máximo contraste; el editor y la terminal lo siguen. Se activa solo si el sistema pide más contraste y se recuerda.
+- **Alto contraste** (paleta → «Alto contraste (alternar)» o barra lateral → Ajustes): se combina con el tema claro y el oscuro, con bordes marcados y texto de máximo contraste; el editor y la terminal lo siguen. Se activa solo si el sistema pide más contraste y se recuerda.
 - Todo se maneja con teclado: `Ctrl+K` (paleta, con lista accesible), `Ctrl+B` (menú), `Alt`+flechas (saltar entre paneles), `Ctrl+/` (atajos). El árbol de archivos se recorre con flechas, `←`/`→` cierran y abren carpetas e `Intro` abre.
 - Las pruebas automáticas revisan con axe-core (WCAG 2.1 A y AA) la bienvenida, el menú, la paleta y los 20 tipos de panel en los cuatro temas (claro, oscuro y ambos con alto contraste). No hay forma de probar aquí con un lector de pantalla real, así que conviene que lo pruebes con el tuyo.
 

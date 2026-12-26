@@ -12,7 +12,7 @@ const footer = document.querySelector("footer")!;
 
 // ---------- terminal ----------
 let size = Number(localStorage.getItem("celyn.size")) || 13;
-const term = new Terminal({ fontFamily: "ui-monospace, Menlo, monospace", fontSize: size, theme: { background: "#262624", foreground: "#FAF9F5" }, cursorBlink: true, scrollback: 5000 });
+const term = new Terminal({ fontFamily: "ui-monospace, Menlo, monospace", fontSize: size, theme: { background: "#121214", foreground: "#F2F2F4" }, cursorBlink: true, scrollback: 5000 });
 const fit = new FitAddon();
 term.loadAddon(fit);
 const dims = () => { try { fit.fit(); } catch {} return { cols: Math.min(500, Math.max(1, term.cols)), rows: Math.min(500, Math.max(1, term.rows)) }; };

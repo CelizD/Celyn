@@ -4,7 +4,7 @@ import { diffLines, interpolate } from "../linediff";
 import { icon, withIcon } from "../icons";
 import { esc } from "../html.js";
 
-const field = "background:var(--code-bg);color:inherit;border:1px solid var(--border);border-radius:4px;padding:4px 6px;font:12px ui-monospace,monospace";
+const field = "background:var(--code-bg);color:inherit;border:1px solid var(--border);border-radius:8px;padding:4px 6px;font:12px ui-monospace,monospace";
 
 interface Saved { name: string; method: string; url: string; headers: string; body: string }
 const load = <T,>(k: string, d: T): T => { try { return JSON.parse(localStorage.getItem(k) ?? "") as T; } catch { return d; } };
@@ -27,7 +27,7 @@ export function createHttp(props: Record<string, any>, onChange: () => void): Pa
     <textarea class="b" rows="3" style="${field}" placeholder="Body"></textarea>
     <div style="display:flex;gap:6px;align-items:center"><div class="st" style="flex:1;color:var(--dim)"></div>
       <button class="pin" title="Fija esta respuesta para compararla con la siguiente">Fijar respuesta</button><button class="cmp" title="Compara la respuesta fijada con la actual" style="display:none">Comparar</button></div>
-    <pre class="out" style="flex:1;margin:0;overflow:auto;background:var(--code-bg);border:1px solid var(--border);border-radius:4px;padding:6px;white-space:pre-wrap"></pre>`;
+    <pre class="out" style="flex:1;margin:0;overflow:auto;background:var(--code-bg);border:1px solid var(--border);border-radius:8px;padding:6px;white-space:pre-wrap"></pre>`;
   const q = <T extends HTMLElement>(c: string) => el.querySelector<T>("." + c)!;
   const m = q<HTMLSelectElement>("m"), u = q<HTMLInputElement>("u"), h = q<HTMLTextAreaElement>("h"), b = q<HTMLTextAreaElement>("b");
   const colSel = q<HTMLSelectElement>("col"), envSel = q<HTMLSelectElement>("env"), cmpB = q<HTMLButtonElement>("cmp"), out = q("out");

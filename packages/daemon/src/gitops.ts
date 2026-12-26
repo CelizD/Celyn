@@ -12,7 +12,11 @@ export function run(cwd: string, args: string[], input?: string, okCodes = [0]):
     p.stdout.on("data", (d) => (out += d));
     p.stderr.on("data", (d) => (err += d));
     p.on("error", reject);
-    p.on("close", (code) => (okCodes.includes(code ?? -1) ? resolve(out) : reject(new Error((err || out || `git terminó con código ${code}`).trim()))));
+    p.on("close", (code, signal) => {
+      if (okCodes.includes(code ?? -1)) return resolve(out);
+      // sin texto de error, el código es la única pista (en Windows git puede terminar mal después de haber hecho su trabajo)
+      reject(new Error(err.trim() || [out.trim(), `git ${args.find((a) => /^[a-z]/.test(a) && !a.includes("=")) ?? ""} terminó con ${signal ?? "código " + code}`].filter(Boolean).join("\n")));
+    });
     p.stdin.on("error", () => {});
     p.stdin.end(input ?? "");
   });

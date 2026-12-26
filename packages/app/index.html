@@ -15,20 +15,25 @@
   <div id="empty" hidden>
     <div class="empty-card">
       <h1 id="greeting">Hola</h1>
-      <p class="sub">¿Qué vamos a construir hoy?</p>
-      <button class="empty-input" id="empty-input"><span>Escribe un comando o busca…</span><kbd>Ctrl K</kbd></button>
+      <p class="sub">Abre algo para empezar o escribe lo que buscas.</p>
+      <button class="empty-input" id="empty-input"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="16.5" y1="16.5" x2="21" y2="21"/></svg><span>Buscar un comando, archivo o panel</span><kbd>Ctrl K</kbd></button>
       <div class="empty-chips" id="empty-chips"></div>
-      <div class="hint"><kbd>Ctrl</kbd>+<kbd>B</kbd> menú · <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd> terminal · arrastra el fondo para moverte · <kbd>Ctrl</kbd>+rueda para zoom</div>
+      <p class="hint">Arrastra el fondo para moverte. <kbd>Ctrl</kbd> + rueda para acercar o alejar.</p>
     </div>
   </div>
-  <button id="menu-btn" title="Menú (Ctrl+B)" aria-label="Menú"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg></button>
+  <nav id="dock" aria-label="Herramientas">
+    <button id="menu-btn" data-tip="Abrir la barra lateral (Ctrl+B)" aria-label="Abrir la barra lateral"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><line x1="9.5" y1="4" x2="9.5" y2="20"/></svg></button>
+    <div id="dock-tools"></div>
+    <div id="dock-foot"></div>
+  </nav>
   <div id="sb-veil" aria-hidden="true"></div>
-  <aside id="sidebar" aria-label="Menú lateral">
-    <div class="sb-head"><h2>Celyn</h2><button id="sb-close" title="Cerrar (Esc)" aria-label="Cerrar">×</button></div>
+  <aside id="sidebar" aria-label="Barra lateral">
+    <div class="sb-head"><svg class="logo" width="22" height="22" viewBox="0 0 256 256" aria-hidden="true"><rect x="38" y="62" width="74" height="132" rx="14" fill="none" stroke="currentColor" stroke-width="16"/><rect x="144" y="62" width="74" height="132" rx="14" fill="none" stroke="currentColor" stroke-width="16"/></svg><h2>Celyn</h2><button id="sb-close" title="Plegar la barra lateral (Ctrl+B)" aria-label="Plegar la barra lateral"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><line x1="9.5" y1="4" x2="9.5" y2="20"/></svg></button></div>
     <div class="sb-scroll" id="sb-scroll"></div>
+    <div id="sb-foot"></div>
   </aside>
-  <div id="hud"><b>Celyn</b> <span id="zoomlabel">100%</span> · <kbd>Ctrl</kbd>+<kbd>K</kbd> paleta</div>
-  <div id="palette" hidden role="dialog" aria-label="Paleta de comandos"><input id="palette-input" placeholder="Escribe un comando…" aria-label="Escribe un comando" role="combobox" aria-expanded="true" aria-controls="palette-list" aria-autocomplete="list" /><ul id="palette-list" role="listbox" aria-label="Comandos"></ul></div>
+  <div id="hud" role="group" aria-label="Vista del lienzo"><button id="zoom-out" title="Alejar" aria-label="Alejar"></button><button title="Volver al 100 %" id="zoomlabel">100%</button><button id="zoom-in" title="Acercar" aria-label="Acercar"></button><i></i><button id="zoom-fit" title="Ver todos los paneles" aria-label="Ver todos los paneles"></button><button id="zoom-map" title="Mostrar u ocultar el minimapa" aria-label="Mostrar u ocultar el minimapa"></button></div>
+  <div id="palette" hidden role="dialog" aria-label="Paleta de comandos"><input id="palette-input" placeholder="Buscar un comando, archivo o panel" aria-label="Escribe un comando" role="combobox" aria-expanded="true" aria-controls="palette-list" aria-autocomplete="list" /><ul id="palette-list" role="listbox" aria-label="Comandos"></ul><div class="pal-foot" aria-hidden="true"><span><kbd>↑</kbd> <kbd>↓</kbd> elegir</span><span><kbd>Intro</kbd> abrir</span><span><kbd>Esc</kbd> cerrar</span></div></div>
   <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

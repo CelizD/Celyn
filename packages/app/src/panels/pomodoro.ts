@@ -41,7 +41,7 @@ export function createPomodoro(props: Record<string, any>, onChange: () => void)
     const max = Math.max(1, ...r.days.map((d) => d.secs));
     q(".rep").innerHTML = `<div style="color:var(--dim);margin-bottom:4px">Esta semana: <b style="color:var(--text)">${hours(r.total)}</b></div>` + r.days.map((d) => {
       const dt = new Date(d.day + "T12:00:00");
-      return `<div style="display:flex;gap:8px;align-items:center;margin:2px 0"><span style="width:52px;color:var(--dim)">${DAYS[dt.getDay()]} ${dt.getDate()}</span><span style="flex:1;background:var(--code-bg);border-radius:6px;height:10px"><span style="display:block;height:10px;border-radius:6px;background:var(--accent);width:${Math.round((d.secs / max) * 100)}%"></span></span><span style="width:70px;text-align:right" data-day="${d.day}">${d.secs ? hours(d.secs) : "—"}</span></div>`;
+      return `<div style="display:flex;gap:8px;align-items:center;margin:2px 0"><span style="width:52px;color:var(--dim)">${DAYS[dt.getDay()]} ${dt.getDate()}</span><span style="flex:1;background:var(--code-bg);border-radius:8px;height:10px"><span style="display:block;height:10px;border-radius:8px;background:var(--accent);width:${Math.round((d.secs / max) * 100)}%"></span></span><span style="width:70px;text-align:right" data-day="${d.day}">${d.secs ? hours(d.secs) : "—"}</span></div>`;
     }).join("");
   }
   const show = () => {

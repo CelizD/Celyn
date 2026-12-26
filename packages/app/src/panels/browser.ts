@@ -13,7 +13,7 @@ export function createBrowser(props: Record<string, any>, onChange: () => void):
   el.innerHTML = `<div style="display:flex;gap:6px;padding:6px;border-bottom:1px solid var(--border)">
       ${desktop ? `<button class="bk" aria-label="Atrás">${icon("chevLeft", 15)}</button><button class="fw" aria-label="Adelante">${icon("chevRight", 15)}</button>` : ""}
       <button class="rl" title="Recargar" aria-label="Recargar">${icon("refresh", 15)}</button>
-      <input class="u" style="flex:1;background:var(--code-bg);color:inherit;border:1px solid var(--border);border-radius:4px;padding:4px 6px" placeholder="http://localhost:3000">
+      <input class="u" style="flex:1;background:var(--code-bg);color:inherit;border:1px solid var(--border);border-radius:8px;padding:4px 6px" placeholder="http://localhost:3000">
       ${desktop ? `<button class="dt" title="DevTools" aria-label="DevTools">${icon("wrench", 15)}</button>` : ""}
     </div>
     ${desktop

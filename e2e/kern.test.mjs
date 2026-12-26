@@ -273,15 +273,24 @@ test("estilo: bienvenida con saludo, menú lateral (paneles, crear, ir a) y tema
   await withApp(async ({ page, act, panels }) => {
     assert.match(await page.locator("#greeting").innerText(), /Buen/);
     assert.ok((await page.locator("#empty-chips button").count()) >= 3, "botones rápidos en la bienvenida");
-    // el botón de menú abre la barra lateral; su botón "Terminal" crea un panel
+    // la barra lateral es fija: se pliega a una tira de iconos, se recuerda y no se cierra al elegir ni con Esc
+    const isOpen = () => page.evaluate(() => document.body.classList.contains("sb-open"));
+    assert.equal(await isOpen(), true);
+    await page.click("#sb-close"); await page.waitForFunction(() => !document.body.classList.contains("sb-open"));
+    await page.reload(); await page.waitForFunction(() => window.kern); assert.equal(await isOpen(), false, "recuerda que estaba plegada");
+    assert.ok((await page.locator("#dock-tools button").count()) >= 8);
     await page.click("#menu-btn");
+    await page.locator("#sidebar summary", { hasText: "Más herramientas" }).click();
     await page.waitForSelector("body.sb-open #sidebar .sb-grid button");
     await page.locator("#sidebar .sb-grid button", { hasText: "Nota" }).click();
     await page.waitForFunction(() => document.querySelectorAll(".panel").length === 1);
-    assert.equal(await page.evaluate(() => document.body.classList.contains("sb-open")), false, "la barra se cierra al elegir");
+    assert.equal(await isOpen(), true); await page.keyboard.press("Escape"); assert.equal(await isOpen(), true);
     // aparece en "Paneles abiertos"; clic en la lista lo enfoca
     await act("Nuevo cliente HTTP");
-    await page.keyboard.press("Control+b");
+    // plegarla mueve el lienzo lo mismo que la barra: los paneles no quedan debajo
+    const left = () => page.evaluate(() => document.querySelector(".panel").getBoundingClientRect().left);
+    const x0 = await left(); await page.keyboard.press("Control+b"); assert.equal(Math.round(x0 - await left()), 264 - 56);
+    await page.keyboard.press("Control+b"); assert.equal(await left(), x0);
     await page.waitForSelector("body.sb-open");
     await page.waitForFunction(() => [...document.querySelectorAll("#sidebar .sb-item .lbl")].some((e) => e.textContent === "http"));
     const labels = await page.locator("#sidebar .sb-item .lbl").allInnerTexts();
@@ -1278,7 +1287,8 @@ for (const [name, theme, hc] of [["claro", "light", false], ["oscuro", "dark", f
         assert.deepEqual(bad, [], `${where}: ${bad.join("; ")}`);
       };
       await scan("bienvenida");
-      await page.keyboard.press("Control+b"); await page.waitForTimeout(350); await scan("barra lateral"); await page.keyboard.press("Escape");
+      await page.keyboard.press("Control+b"); await page.waitForTimeout(350); await scan("barra plegada"); await page.keyboard.press("Control+b");
+      for (const f of await page.locator("#sidebar summary").all()) await f.click(); await page.waitForTimeout(350); await scan("barra lateral");
       await page.keyboard.press("Control+k"); await page.waitForTimeout(250); await scan("paleta"); await page.keyboard.press("Escape");
       await page.evaluate(() => { for (const [t, n] of [["notes", "n"], ["git", "g"], ["http", "h"], ["problems", "p"], ["tests", "t"], ["todos", "td"], ["audit", "a"], ["debug", "d"], ["search", "s"], ["logs", "l"], ["docker", "dk"], ["sql", "q"], ["files", "f"], ["status", "st"], ["env", "e"], ["review", "r"], ["github", "gh"], ["gitlab", "gl"], ["history", "hi"], ["browser", "b"]]) window.kern.newPanel(t, { cwd: "~" }, n); });
       await page.waitForTimeout(1200);
@@ -1428,7 +1438,7 @@ test("Voran: se presenta una vez, habla con la voz del sistema, avisa de los tes
         speak(u) { window.__spoken.push({ text: u.text, pitch: u.pitch, rate: u.rate, volume: u.volume, voice: u.voice?.name }); setTimeout(() => u.onend && u.onend(), 40); },
         cancel() {}, getVoices() { return [{ name: "Voz de prueba", lang: "es-MX" }, { name: "English", lang: "en-US" }]; }, addEventListener() {},
       } });
-      if (!sessionStorage.getItem("vr")) { sessionStorage.setItem("vr", "1"); localStorage.removeItem("kern.voran.met"); ["on", "voice", "side", "rate", "pitch", "volume", "voiceName"].forEach((k) => localStorage.removeItem("kern.voran." + k)); }
+      if (!sessionStorage.getItem("vr")) { sessionStorage.setItem("vr", "1"); localStorage.removeItem("kern.voran.met"); ["on", "voice", "rate", "pitch", "volume", "voiceName"].forEach((k) => localStorage.removeItem("kern.voran." + k)); }
     });
     await page.reload(); await page.waitForFunction(() => window.kern);
     const spoken = () => page.evaluate(() => window.__spoken.map((s) => s.text));
@@ -1438,7 +1448,7 @@ test("Voran: se presenta una vez, habla con la voz del sistema, avisa de los tes
     await page.waitForFunction(() => window.__spoken.some((s) => /soy Voran/.test(s.text)));
     await page.reload(); await page.waitForFunction(() => window.kern); await page.mouse.click(300, 300); await page.waitForTimeout(400);
     assert.deepEqual((await spoken()).filter((t) => /soy Voran/.test(t)), [], "no se vuelve a presentar");
-    // habla con una voz en español y se ve su burbuja
+    // habla con una voz en español y lo escribe en la barra
     await act("Voran: decir algo");
     await page.waitForFunction(() => window.__spoken.some((s) => /la voz funciona/.test(s.text)));
     assert.match(await page.locator(".vr-bubble").innerText(), /la voz funciona/);
@@ -1463,34 +1473,26 @@ test("Voran: se presenta una vez, habla con la voz del sistema, avisa de los tes
     await page.waitForFunction(() => /Aviso en silencio/.test(document.querySelector(".vr-bubble").textContent));
     assert.equal((await spoken()).length, n, "en silencio no pronuncia nada");
     assert.equal(await page.locator("#voran").getAttribute("data-mood"), "error");
-    // ocultar y mover
-    await act("Voran: mover a la izquierda");
-    assert.equal(await page.locator("#voran").getAttribute("data-side"), "left");
+    await page.waitForFunction(() => document.querySelector(".vr-cap").textContent === "Aviso en silencio");
     await act("Voran: ocultar");
     assert.equal(await page.locator("#voran").isHidden(), true);
     await act("Voran: mostrar");
   });
 });
 
-test("Voran: avisa de un comando largo, se pone a pensar mientras corre, se viste y bosteza", async () => {
+test("Voran: avisa de un comando largo, mueve las ondas mientras corre y cambia de color", async () => {
   await withApp(async ({ page, act }) => {
     await page.addInitScript(() => {
       window.__spoken = [];
       window.SpeechSynthesisUtterance = class { constructor(t) { this.text = t; } };
       Object.defineProperty(window, "speechSynthesis", { configurable: true, value: { speak(u) { window.__spoken.push(u.text); setTimeout(() => u.onend && u.onend(), 40); }, cancel() {}, getVoices() { return []; }, addEventListener() {} } });
-      localStorage.setItem("kern.voran.met", "1"); localStorage.setItem("kern.voran.longcmd", "3"); localStorage.setItem("kern.voran.yawnMs", "1500");
+      localStorage.setItem("kern.voran.met", "1"); localStorage.setItem("kern.voran.longcmd", "3");
     });
     await page.reload(); await page.waitForFunction(() => window.kern);
-    // bosteza solo cuando no pasa nada
-    await page.waitForFunction(() => document.getElementById("voran").classList.contains("vr-yawn"), null, { timeout: 8000 });
-    // se viste
     await act("Voran: color azul");
     assert.equal(await page.locator("#voran").evaluate((e) => e.style.getPropertyValue("--vr-accent")), "#4f8cff");
-    await act("Voran: accesorio corona");
-    assert.equal(await page.locator("#voran").getAttribute("data-acc"), "corona");
-    assert.equal(await page.locator("#voran .vr-acc-corona").evaluate((e) => getComputedStyle(e).display), "inline");
     await page.reload(); await page.waitForFunction(() => window.kern);
-    assert.equal(await page.locator("#voran").getAttribute("data-acc"), "corona", "recuerda el traje");
+    assert.equal(await page.locator("#voran").evaluate((e) => e.style.getPropertyValue("--vr-accent")), "#4f8cff", "recuerda el color");
     // comando largo: piensa mientras corre y avisa al terminar
     await page.evaluate(() => window.kern.newPanel("terminal", {}, "t"));
     await page.locator(".xterm").first().click();
@@ -1634,7 +1636,7 @@ test("paletas de color: se aplican, se recuerdan y cumplen WCAG AA en claro y os
     await page.addScriptTag({ path: AXE });
     await page.evaluate(() => { for (const [t, n] of [["notes", "n"], ["git", "g"], ["http", "h"], ["todos", "td"], ["tasks", "ta"], ["pomodoro", "po"], ["compare", "c"]]) window.kern.newPanel(t, {}, n); });
     await page.waitForTimeout(1000);
-    for (const pal of ["oceano", "bosque", "violeta", "rosa", "grafito"]) {
+    for (const pal of ["calido", "oceano", "bosque", "violeta", "rosa", "grafito"]) {
       await act(`Paleta de color: ${pal}`);
       assert.equal(await page.evaluate(() => document.documentElement.dataset.palette), pal);
       for (const theme of ["light", "dark"]) {
@@ -1646,7 +1648,7 @@ test("paletas de color: se aplican, se recuerdan y cumplen WCAG AA en claro y os
     }
     await page.reload(); await page.waitForFunction(() => window.kern);
     assert.equal(await page.evaluate(() => document.documentElement.dataset.palette), "grafito", "se recuerda");
-    await act("Paleta de color: calido");
+    await act("Paleta de color: celyn");
     assert.equal(await page.evaluate(() => document.documentElement.dataset.palette), undefined);
   });
 });
@@ -2156,4 +2158,59 @@ test("celular: escanear el QR, aprobar con el mismo número, usar una terminal, 
     await cel.evaluate(AxeSrc); assert.deepEqual(await cel.evaluate(async () => (await window.axe.run()).violations.filter((v) => ["serious", "critical"].includes(v.impact)).map((v) => v.id)), []);
     assert.deepEqual(errors, []); assert.deepEqual(app.errors, []);
   } finally { await app.browser.close(); await s.stop(); await relay.close(); }
+});
+
+test("barra de voz: las ondas y el texto siguen a la voz; dictar pide permiso, escribe y se inserta sin ejecutar nada", async () => {
+  await withApp(async ({ page, act, panels }) => {
+    await page.addInitScript(() => {
+      window.SpeechSynthesisUtterance = class { constructor(t) { this.text = t; } };
+      Object.defineProperty(window, "speechSynthesis", { configurable: true, value: { speak(u) { window.__u = u; }, cancel() {}, getVoices() { return []; }, addEventListener() {} } });
+      window.SpeechRecognition = window.webkitSpeechRecognition = class {
+        constructor() { window.__rec = this; window.__recs = (window.__recs ?? 0) + 1; }
+        start() { this.on = true; } stop() { this.on = false; setTimeout(() => this.onend(), 20); }
+        say(...parts) { this.onresult({ results: parts.map(([transcript, isFinal]) => Object.assign([{ transcript }], { isFinal })) }); }
+      };
+      navigator.mediaDevices && (navigator.mediaDevices.getUserMedia = () => Promise.reject(new Error("sin micrófono")));
+      localStorage.setItem("kern.voran.met", "1"); localStorage.setItem("kern.voran.summary", "0");
+    });
+    await page.reload(); await page.waitForFunction(() => window.kern);
+    const bar = page.locator("#voran"), cap = () => page.locator(".vr-cap").textContent();
+    const say = (t) => page.evaluate((t) => window.dispatchEvent(new CustomEvent("kern:say", { detail: { text: t, mood: "info" } })), t);
+    // habla: ondas en marcha y texto a medias hasta que termina
+    const long = "Los doce tests del proyecto pasaron sin ningún error y ya puedes subir los cambios";
+    await say(long); await page.waitForFunction(() => document.querySelector("#voran.vr-speaking .vr-cap")?.textContent.length > 3);
+    assert.notEqual(await page.locator(".vr-wave i").first().evaluate((e) => getComputedStyle(e).animationName), "none");
+    const part = await cap(); assert.ok(long.startsWith(part) && part.length < long.length, part);
+    assert.equal(await page.locator(".vr-bubble").textContent(), long, "el lector de pantalla lo recibe entero");
+    await page.evaluate(() => window.__u.onend()); assert.equal(await cap(), long);
+    assert.equal(await page.locator(".vr-wave i").first().evaluate((e) => getComputedStyle(e).animationName), "none");
+    if (process.env.CELYN_SHOTS) await page.screenshot({ path: `${process.env.CELYN_SHOTS}/voz-1.png` });
+    // dictar: avisa antes de usar el servicio del navegador; si no se acepta, no escucha
+    await page.evaluate(() => window.kern.newPanel("terminal", {}, "consola")); await page.waitForTimeout(900);
+    const mic = page.locator(".vr-mic");
+    await page.evaluate(() => { window.__ask = []; window.confirm = (m) => { window.__ask.push(m); return window.__ask.length > 1; }; });
+    await mic.click(); await page.waitForFunction(() => /envía el audio a su fabricante/.test(window.__ask[0]));
+    await page.waitForTimeout(150); assert.equal(await page.evaluate(() => window.__recs ?? 0), 0);
+    await mic.click(); await page.waitForFunction(() => window.__rec?.on);
+    assert.equal(await mic.getAttribute("aria-pressed"), "true");
+    await page.evaluate(() => window.__rec.say(["echo hola", true], [" mun", false])); assert.equal(await page.inputValue(".vr-text"), "echo hola mun");
+    if (process.env.CELYN_SHOTS) await page.screenshot({ path: `${process.env.CELYN_SHOTS}/voz-2.png` });
+    await page.evaluate(() => window.__rec.say(["echo hola", true], [" mundo\n", true])); await mic.click();
+    await page.waitForFunction(() => document.querySelector(".vr-mic").getAttribute("aria-pressed") === "false");
+    assert.equal(await page.inputValue(".vr-text"), "echo hola mundo", "se puede corregir antes de insertar");
+    await page.locator(".vr-send").click(); await waitTerm(page, /echo hola mundo/);
+    await page.waitForTimeout(500); assert.equal(await page.evaluate(() => /^hola mundo/m.test(document.querySelector(".xterm-rows").innerText)), false, "no se ejecuta solo");
+    // descartar; lo que llegue tarde se ignora
+    await mic.click(); await page.waitForFunction(() => window.__recs === 2); await page.evaluate(() => window.__rec.say(["no quiero esto", true]));
+    await page.locator(".vr-x").click(); await page.evaluate(() => window.__rec.say(["no quiero esto", true])); await page.waitForTimeout(100);
+    assert.equal(await page.locator(".vr-form").isHidden(), true);
+    // error entendible
+    await mic.click(); await page.waitForFunction(() => window.__recs === 3); await page.evaluate(() => { window.__rec.onerror({ error: "not-allowed" }); window.__rec.onend(); });
+    assert.match(await page.locator(".vr-bubble").textContent(), /permisos/);
+    // sin un panel que admita texto, va a una nota nueva
+    await page.locator(".panel .panel-title button").click(); await page.waitForFunction(() => !document.querySelector(".panel"));
+    await act("Dictar con la voz"); await page.waitForFunction(() => window.__recs === 4); await page.evaluate(() => { window.__rec.say(["comprar pan", true]); window.__rec.stop(); });
+    await page.locator(".vr-text").press("Enter"); await page.waitForFunction(() => document.querySelector(".notes-area")?.value === "comprar pan"); assert.equal(await panels(), 1);
+    assert.equal(await bar.isVisible(), true);
+  });
 });

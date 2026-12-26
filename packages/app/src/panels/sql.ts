@@ -2,7 +2,7 @@ import { askText, askConfirm } from "../dialogs";
 import type { PanelContent } from "../panel";
 import { icon, withIcon, dot } from "../icons";
 import { esc } from "../html.js";
-const field = "background:var(--code-bg);color:inherit;border:1px solid var(--border);border-radius:4px;padding:4px 6px;font:12px ui-monospace,monospace";
+const field = "background:var(--code-bg);color:inherit;border:1px solid var(--border);border-radius:8px;padding:4px 6px;font:12px ui-monospace,monospace";
 
 export function createSql(props: Record<string, any>, onChange: () => void): PanelContent {
   const el = document.createElement("div");

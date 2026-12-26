@@ -1,7 +1,7 @@
 import { askText } from "./dialogs";
 import type { Canvas } from "./canvas";
 import type { PanelState } from "./state";
-import { icon } from "./icons";
+import { icon, PANEL_ICON } from "./icons";
 
 export interface PanelContent {
   el: HTMLElement;
@@ -34,8 +34,11 @@ export class Panel {
     this.titleEl.className = "name";
     this.titleEl.textContent = state.title;
     const close = document.createElement("button");
-    close.textContent = "×"; close.title = "Cerrar panel"; close.setAttribute("aria-label", "Cerrar panel " + state.title);
+    close.innerHTML = icon("close", 14); close.title = "Cerrar panel"; close.setAttribute("aria-label", "Cerrar panel " + state.title);
     close.onclick = () => cb.onClose(this);
+    const ico = document.createElement("span");
+    ico.className = "p-ico"; ico.innerHTML = icon(PANEL_ICON[state.type] ?? "file", 15);
+    bar.append(ico);
     if (state.type === "zone") {
       this.el.classList.add("zone");
       const col = document.createElement("button");
@@ -85,11 +88,13 @@ export class Panel {
     if (b) b.innerHTML = icon(this.state.props.collapsed ? "chevRight" : "chevDown", 14);
   }
 
-  setTitle(t: string) { this.state.title = t; this.titleEl.textContent = t; this.el.setAttribute("aria-label", `${this.state.type}: ${t}`); }
+  setTitle(t: string) { this.state.title = t; this.titleEl.textContent = t; window.dispatchEvent(new Event("kern:panel")); this.el.setAttribute("aria-label", `${this.state.type}: ${t}`); }
 
   focus() {
+    const was = this.el.classList.contains("focused");
     document.querySelectorAll(".panel.focused").forEach((p) => p.classList.remove("focused"));
     this.el.classList.add("focused");
+    if (!was) window.dispatchEvent(new Event("kern:panel"));
     if (this.state.type !== "zone") this.el.style.zIndex = String(++Panel.z);
     this.cb.onFocus(this);
   }

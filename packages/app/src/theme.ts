@@ -20,13 +20,13 @@ export function setTheme(t: Theme, save = true) {
   if (save) localStorage.setItem(KEY, t);
   window.dispatchEvent(new CustomEvent("kern:theme", { detail: t }));
 }
-/** Paleta de color: "calido" es la de siempre; las demás cambian el acento y los tonos de fondo */
-export const PALETTES = ["calido", "oceano", "bosque", "violeta", "rosa", "grafito"] as const;
+/** Paleta de color: "celyn" es la normal (sin atributo); "calido" es el aspecto anterior */
+export const PALETTES = ["celyn", "calido", "oceano", "bosque", "violeta", "rosa", "grafito"] as const;
 export type Palette = (typeof PALETTES)[number];
 const PKEY = "kern.palette";
-export const getPalette = (): Palette => { const v = localStorage.getItem(PKEY); return (PALETTES as readonly string[]).includes(v ?? "") ? (v as Palette) : "calido"; };
+export const getPalette = (): Palette => { const v = localStorage.getItem(PKEY); return (PALETTES as readonly string[]).includes(v ?? "") ? (v as Palette) : "celyn"; };
 export function setPalette(p: Palette, save = true) {
-  if (p === "calido") delete document.documentElement.dataset.palette; else document.documentElement.dataset.palette = p;
+  if (p === "celyn") delete document.documentElement.dataset.palette; else document.documentElement.dataset.palette = p;
   if (save) localStorage.setItem(PKEY, p);
   window.dispatchEvent(new CustomEvent("kern:theme", { detail: getTheme() }));
 }

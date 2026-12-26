@@ -61,7 +61,26 @@ const PATHS: Record<string, string> = {
   users: S('<circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-3.5 3-5.5 7-5.5s7 2 7 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M17 14.5c2.5 0 5 1.4 5 4.5"/>'),
   wrench: S('<path d="M14.5 6.5a4 4 0 0 0 5 5L10 21a2.1 2.1 0 0 1-3-3z"/><path d="M14.5 6.5l3-3a4 4 0 0 0-5 5z"/>'),
   clear: S('<circle cx="12" cy="12" r="9"/><line x1="8.5" y1="8.5" x2="15.5" y2="15.5"/><line x1="15.5" y1="8.5" x2="8.5" y2="15.5"/>'),
+  sidebar: S('<rect x="3" y="4" width="18" height="16" rx="3"/><line x1="9.5" y1="4" x2="9.5" y2="20"/>'),
+  grid: S('<rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/>'),
+  settings: S('<line x1="4" y1="8" x2="13" y2="8"/><line x1="19" y1="8" x2="20" y2="8"/><circle cx="16" cy="8" r="2.5"/><line x1="4" y1="16" x2="5" y2="16"/><line x1="11" y1="16" x2="20" y2="16"/><circle cx="8" cy="16" r="2.5"/>'),
+  mic: S('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/>'),
+  stop: S('<rect x="6.5" y="6.5" width="11" height="11" rx="2.5" fill="currentColor"/>'),
+  volume: S('<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/>'),
+  mute: S('<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/>'),
+  minus: S('<line x1="5" y1="12" x2="19" y2="12"/>'),
+  fit: S('<path d="M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4"/>'),
+  map: S('<rect x="3" y="5" width="18" height="14" rx="2.5"/><rect x="12" y="11.5" width="6" height="4.5" rx="1"/>'),
+  phone: S('<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><line x1="11" y1="18" x2="13" y2="18"/>'),
+  clock: S('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
+  compare: S('<rect x="3" y="4" width="7" height="16" rx="1.5"/><rect x="14" y="4" width="7" height="16" rx="1.5"/>'),
   branch: S('<circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="9" r="2"/><path d="M6 7v10"/><path d="M18 11c0 5-8 3-12 6"/>'),
+};
+
+/** Icono de cada tipo de panel */
+export const PANEL_ICON: Record<string, string> = {
+  terminal: "terminal", notes: "notes", editor: "editor", git: "git", github: "github", gitlab: "gitlab", linear: "linear", http: "http", sql: "sql", docker: "docker",
+  browser: "browser", files: "files", status: "status", problems: "warn", debug: "bug", tests: "check", todos: "checkSquare", audit: "shield", history: "history", search: "search", logs: "logs", env: "env", tasks: "checkSquare", pomodoro: "clock", compare: "compare", review: "branch", agent: "agent", zone: "zone", accounts: "accounts",
 };
 
 export type IconName = keyof typeof PATHS | string;

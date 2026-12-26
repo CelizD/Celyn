@@ -5,7 +5,7 @@ import { Palette, fuzzy, type Action } from "./palette";
 import { createTerminalGroup } from "./panels/terminals";
 import { BUILTIN, instantiate, collectVars, toTemplate, type Template } from "./templates";
 import { createNotes } from "./panels/notes";
-import { initVoran, speak, isShown, setShown, isVoiceOn, setVoiceOn, getSide, setSide, voices, voiceName, setVoiceName, getRate, setRate, getPitch, setPitch, getVolume, setVolume, COLORS, ACCESSORIES, getColor, setColor, getAccessory, setAccessory } from "./voran";
+import { initVoran, speak, isShown, setShown, isVoiceOn, setVoiceOn, voices, voiceName, setVoiceName, getRate, setRate, getPitch, setPitch, getVolume, setVolume, COLORS, getColor, setColor, dictate } from "./voran";
 import { say } from "./say";
 import { initBackdrop, setBackdrop, getBackdrop, BACKDROPS, refreshBackdrop, imageAvailable } from "./backdrop";
 import { EFFECTS, getEffect, setEffect, getDim, setDim, getGlass, setGlass, pickImage, clearImage } from "./wallpaper";
@@ -16,12 +16,13 @@ import { createZone } from "./panels/zone";
 import { Minimap } from "./minimap";
 import { initTheme, toggleTheme, setThemeMode, getThemeMode, getContrast, setContrast, PALETTES, getPalette, setPalette } from "./theme";
 import { initSidebar } from "./sidebar";
+import { initDock, runAction } from "./dock";
 import { createHttp } from "./panels/http";
 import { createSql } from "./panels/sql";
 import { createDocker } from "./panels/docker";
 import qrcode from "qrcode-generator";
 import { Links } from "./links";
-import { withIcon } from "./icons";
+import { icon } from "./icons";
 import { getKeyMode, setKeyMode } from "./keymode";
 import { createFiles } from "./panels/files";
 import { createStatus } from "./panels/status";
@@ -64,7 +65,7 @@ const links = new Links(canvas.world, panels);
 const snapshot = (): Layout => ({
   panels: [...panels.values()].map((p) => p.state),
   links: links.list,
-  view: { x: canvas.x, y: canvas.y, zoom: canvas.zoom },
+  view: { x: canvas.x - canvas.left(), y: canvas.y, zoom: canvas.zoom },
 });
 let frozen = false; // no guardar: el lienzo no corresponde a lo que hay en disco (carga fallida o copia recién restaurada)
 let saveFailed = false;
@@ -166,7 +167,7 @@ function openReview(provider: "github" | "gitlab", repo: string, number: number,
 
 function newPanel(type: PanelType, props: Record<string, any> = {}, title?: string, id = uid()): Panel {
   const w = ["terminal", "agent", "browser", "docker", "history", "search", "logs", "tests", "problems", "todos", "audit", "compare"].includes(type) ? 640 : ["git", "debug", "review"].includes(type) ? 780 : type === "zone" ? 900 : 480, h = type === "terminal" || type === "agent" ? 440 : type === "zone" ? 600 : 360;
-  const c = canvas.toWorld(window.innerWidth / 2, window.innerHeight / 2);
+  const c = canvas.toWorld(canvas.center().x, canvas.center().y);
   const off = panels.size * 24;
   const p = addPanel({ id, type, x: c.x - w / 2 + off, y: c.y - h / 2 + off, w, h, title: title ?? type, props });
   p.focus();
@@ -180,7 +181,7 @@ async function applyLayout(l: Layout) {
   l.panels.forEach(addPanel);
   links.set(l.links);
   syncCollapsed();
-  canvas.set(l.view.x, l.view.y, l.view.zoom);
+  canvas.set(l.view.x + canvas.left(), l.view.y, l.view.zoom);
   // dejar el foco en el último panel para poder teclear sin hacer clic
   const last = [...panels.values()].filter((p) => p.state.type !== "zone").pop();
   if (last) setTimeout(() => last.focus(), 150);
@@ -241,7 +242,7 @@ async function launchAgent(opts?: { count?: number }) {
     const r = await fetch("/api/agents", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id, repo, role, command: cmd, prompt: task }) });
     const j = await r.json();
     if (!r.ok) { await tell(j.error); return; }
-    const c = canvas.toWorld(window.innerWidth / 2, window.innerHeight / 2);
+    const c = canvas.toWorld(canvas.center().x, canvas.center().y);
     const p = addPanel({ id, type: "agent", x: c.x - 320 + i * 40, y: c.y - 220 + i * 40, w: 640, h: 440, title: j.name, props: { agentId: id, name: j.name, role: j.role, repo: j.repo, worktree: j.worktree } });
     p.focus();
   }
@@ -315,14 +316,13 @@ async function actions(q: string): Promise<Action[]> {
     { label: isShown() ? "Voran: ocultar" : "Voran: mostrar", run: () => setShown(!isShown()) },
     { label: isVoiceOn() ? "Voran: silenciar la voz" : "Voran: activar la voz", run: () => { setVoiceOn(!isVoiceOn()); toast(isVoiceOn() ? "Voran hablará" : "Voran en silencio"); } },
     { label: "Voran: decir algo (probar la voz)", run: () => { if (!isShown()) setShown(true); speak("Hola, soy Voran. Si me oyes, la voz funciona.", "ok"); } },
-    { label: `Voran: mover a la ${getSide() === "right" ? "izquierda" : "derecha"}`, run: () => setSide(getSide() === "right" ? "left" : "right") },
+    { label: "Dictar con la voz (hablas y se escribe)", run: () => dictate() },
     ...voices().filter((v) => v.lang.toLowerCase().startsWith("es")).slice(0, 8).map((v) => ({ label: `Voran: voz ${v.name}`, hint: (voiceName() ? voiceName() === v.name : false) ? "activa" : v.lang, run: () => { setVoiceName(v.name); speak(`Esta es mi voz: ${v.name}.`, "info"); } })),
     { label: "Voran: hablar más rápido", hint: `${getRate()}×`, run: () => { setRate(getRate() + 0.1); speak("Hablo más rápido.", "info"); } },
     { label: "Voran: hablar más lento", hint: `${getRate()}×`, run: () => { setRate(getRate() - 0.1); speak("Hablo más lento.", "info"); } },
     { label: "Voran: voz más aguda", hint: `${getPitch()}`, run: () => { setPitch(getPitch() + 0.1); speak("Mi voz es más aguda.", "info"); } },
     { label: "Voran: voz más grave", hint: `${getPitch()}`, run: () => { setPitch(getPitch() - 0.1); speak("Mi voz es más grave.", "info"); } },
-    ...Object.keys(COLORS).map((c) => ({ label: `Voran: color ${c}`, hint: getColor() === c ? "activo" : "", run: () => { setColor(c); speak(`Ahora soy ${c}.`, "info"); } })),
-    ...ACCESSORIES.map((a) => ({ label: `Voran: accesorio ${a}`, hint: getAccessory() === a ? "activo" : "", run: () => { setAccessory(a); if (a !== "ninguno") speak(`¿Qué tal me queda ${a === "gafas" || a === "auriculares" ? "las " + a : "el " + a}?`, "info"); } })),
+    ...Object.keys(COLORS).map((c) => ({ label: `Voran: color ${c}`, hint: getColor() === c ? "activo" : "", run: () => { setColor(c); speak(`Mis ondas son de color ${c}.`, "info"); } })),
     { label: "Voran: avisarme de comandos largos…", hint: `${Number(localStorage.getItem("kern.voran.longcmd") ?? 30)} s`, run: async () => { const v = await askText("Avisar si un comando de la terminal tarda al menos (segundos; 0 = nunca)", localStorage.getItem("kern.voran.longcmd") ?? "30"); if (v != null && /^\d+$/.test(v)) { localStorage.setItem("kern.voran.longcmd", v); toast(v === "0" ? "Sin avisos de comandos largos" : `Aviso a partir de ${v} s`); } } },
     { label: "Voran: resumen del proyecto ahora", run: () => { if (!isShown()) setShown(true); void projectSummary(true); } },
     { label: localStorage.getItem("kern.voran.summary") === "0" ? "Voran: activar el resumen al abrir" : "Voran: desactivar el resumen al abrir", run: () => { const off = localStorage.getItem("kern.voran.summary") !== "0"; localStorage.setItem("kern.voran.summary", off ? "0" : "1"); toast(off ? "Sin resumen al abrir" : "Con resumen al abrir"); } },
@@ -356,7 +356,7 @@ async function actions(q: string): Promise<Action[]> {
     { label: "Historial: tachar secretos al grabar (alternar)", run: async () => { const cur = await (await fetch("/api/settings")).json(); await putSettings({ historyRedact: !cur.historyRedact }); toast(cur.historyRedact ? "Los secretos se guardarán sin tachar" : "Los secretos se tachan antes de guardarse"); } },
     { label: "Exportar layout a un archivo", run: exportLayout },
     { label: "Importar layout desde un archivo…", run: importLayout },
-    { label: "Abrir menú lateral", hint: "Ctrl+B", run: () => sidebar.toggle() },
+    { label: "Abrir o plegar la barra lateral", hint: "Ctrl+B", run: () => sidebar.toggle() },
     { label: "Nueva nota", run: () => newPanel("notes") },
     { label: "Nuevo editor", run: () => newPanel("editor") },
     { label: "Lanzar agente…", run: () => launchAgent() },
@@ -422,7 +422,7 @@ async function actions(q: string): Promise<Action[]> {
     { label: "Abrir archivo en editor…", run: async () => { const p = await askText("Ruta del archivo"); if (p) newPanel("editor", { path: p }, p.split("/").pop()); } },
     { label: "Guardar layout como…", run: async () => { const n = await askText("Nombre del layout"); if (n) { currentLayout = n; localStorage.setItem("kern.layout", n); await saveLayout(n, snapshot()); } } },
     { label: "Zoom para ver todo", run: () => canvas.fit([...panels.values()].map((p) => p.state)) },
-    { label: "Zoom 100%", run: () => canvas.zoomAt(window.innerWidth / 2, window.innerHeight / 2, 1) },
+    { label: "Zoom 100%", run: () => canvas.zoomAt(canvas.center().x, canvas.center().y, 1) },
   ];
   const lic: any = await fetch("/api/license").then((r) => r.json()).catch(() => null);
   if (lic) {
@@ -496,7 +496,7 @@ window.addEventListener("keydown", (e) => {
   const list = [...panels.values()].filter((p) => p.state.type !== "zone" && p !== cur);
   if (!list.length) return;
   e.preventDefault();
-  const c = cur ? { x: cur.state.x + cur.state.w / 2, y: cur.state.y + cur.state.h / 2 } : canvas.toWorld(window.innerWidth / 2, window.innerHeight / 2);
+  const c = cur ? { x: cur.state.x + cur.state.w / 2, y: cur.state.y + cur.state.h / 2 } : canvas.toWorld(canvas.center().x, canvas.center().y);
   const dir = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key] as number[];
   let best: Panel | undefined, bs = Infinity;
   for (const p of list) {
@@ -579,23 +579,32 @@ const syncEmpty = () => { emptyEl.hidden = canvas.world.querySelector(".panel") 
 const hour = new Date().getHours();
 document.getElementById("greeting")!.textContent = hour < 6 ? "Buenas noches" : hour < 13 ? "Buenos días" : hour < 20 ? "Buenas tardes" : "Buenas noches";
 document.getElementById("empty-input")!.addEventListener("click", () => palette.open());
-(async () => {
+{
   const chips = document.getElementById("empty-chips")!;
-  for (const [ico, label, re] of [["terminal", "Nueva terminal", /^Nueva terminal$/], ["notes", "Nueva nota", /^Nueva nota$/], ["agent", "Lanzar agente", /^Lanzar agente…$/], ["key", "Conectar cuentas", /^Conectar cuentas/]] as [string, string, RegExp][]) {
-    const b = document.createElement("button");
-    b.innerHTML = withIcon(ico, label);
-    b.addEventListener("click", async () => (await actions("")).find((a) => re.test(a.label))?.run());
+  const cards: [string, string, string, RegExp][] = [
+    ["terminal", "Nueva terminal", "Sigue viva aunque cierres Celyn", /^Nueva terminal$/],
+    ["agent", "Lanzar agente", "Pídele una tarea y revisa sus cambios", /^Lanzar agente…$/],
+    ["files", "Ver archivos", "Recorre las carpetas de tu proyecto", /^Nuevo árbol de archivos$/],
+    ["git", "Abrir git", "Cambios, ramas e historial", /^Nuevo panel de git$/],
+    ["key", "Conectar cuentas", "GitHub, GitLab y otros servicios", /^Conectar cuentas/],
+    ["phone", "Conectar mi celular", "Usa tus terminales desde fuera", /^Conectar mi celular/],
+  ];
+  for (const [ico, title, text, re] of cards) {
+    const b = document.createElement("button"), i = document.createElement("span"), t = document.createElement("span"), d = document.createElement("small");
+    i.className = "c-ico"; i.innerHTML = icon(ico, 18); t.textContent = title; d.textContent = text;
+    b.append(i, t, d);
+    b.addEventListener("click", () => { void runAction(actions, re); });
     chips.append(b);
   }
-})();
+}
 
 const sidebar = initSidebar({
-  panels, actions,
+  canvas, panels, actions, search: () => palette.open(),
   goTo: (p) => { canvas.centerOn(p.state.x, p.state.y, p.state.w, p.state.h); p.focus(); },
   closePanel: (p) => { p.content?.dispose?.(true); p.el.remove(); panels.delete(p.state.id); links.removePanel(p.state.id); persist(); },
   currentLayout: () => currentLayout,
 });
-new MutationObserver(() => { syncEmpty(); if (document.body.classList.contains("sb-open")) sidebar.render(); }).observe(canvas.world, { childList: true });
+new MutationObserver(() => { syncEmpty(); sidebar.render(); }).observe(canvas.world, { childList: true });
 syncEmpty();
 
 // ---- toasts + commands from the CLI / hooks ----
@@ -613,12 +622,15 @@ socket.onStatus((up) => {
   if (up) { toast("Conexión con el daemon recuperada"); say("Conexión con el daemon recuperada.", "ok"); }
   else say("Perdí la conexión con el daemon. Intento reconectar.", "error");
 });
-initVoran();
+initVoran({
+  name: () => { const p = focusedPanel(); return p?.content?.insertText ? p.state.title : null; },
+  insert: (text) => { const c = focusedPanel()?.content; if (c?.insertText) c.insertText(text); else newPanel("notes", { text }, "dictado"); },
+});
 initSounds();
 watchClipboard();
 // primer encuentro: se presenta una sola vez, con el primer gesto del usuario (los navegadores no dejan hablar antes)
 if (!localStorage.getItem("kern.voran.met")) {
-  const hi = () => { localStorage.setItem("kern.voran.met", "1"); say("Hola, soy Voran, el robot de Celyn. Te aviso de lo importante: tests, errores, commits y conexión.", "ok"); };
+  const hi = () => { localStorage.setItem("kern.voran.met", "1"); say("Hola, soy Voran, la voz de Celyn. Te aviso de lo importante: tests, errores, commits y conexión.", "ok"); };
   window.addEventListener("pointerdown", hi, { once: true }); window.addEventListener("keydown", hi, { once: true });
 }
 // resumen al abrir: con el primer gesto cuenta cómo está el último proyecto (como mucho cada 30 min, y se puede apagar)
@@ -773,6 +785,7 @@ window.kernDesktop?.onQuickCapture(() => {
 });
 
 const minimap = new Minimap(canvas, panels);
+initDock({ canvas, panels, minimap, actions });
 // ---- macros: graban acciones de la paleta (y las respuestas a sus diálogos) ----
 interface Step { label: string; answers: (string | null)[] }
 type Macros = Record<string, Step[]>;
