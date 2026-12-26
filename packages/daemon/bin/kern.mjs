@@ -17,17 +17,20 @@ for (let i = 0; i < rest.length; i++) {
   else pos.push(rest[i]);
 }
 
-async function post(p, body) {
+async function api(p, init = {}) {
+  let r;
   try {
-    const r = await fetch(BASE + p, { method: "POST", headers: { "content-type": "application/json", ...(E("TOKEN") ? { authorization: "Bearer " + E("TOKEN") } : {}) }, body: JSON.stringify(body) });
-    const j = await r.json();
-    if (!r.ok) { console.error("error:", j.error); process.exit(1); }
-    return j;
+    r = await fetch(BASE + p, { ...init, headers: { ...init.headers, ...(E("TOKEN") ? { authorization: "Bearer " + E("TOKEN") } : {}) } });
   } catch {
     console.error(`No se pudo conectar con el daemon en ${BASE}. Ejecuta: kern up`);
     process.exit(1);
   }
+  if (r.status === 401) { console.error("El daemon pide una clave: define KERN_TOKEN con el mismo valor con que lo arrancaste."); process.exit(1); }
+  const j = await r.json().catch(() => ({ error: `respuesta inesperada (${r.status})` }));
+  if (!r.ok || j.error) { console.error("error:", j.error ?? r.status); process.exit(1); }
+  return j;
 }
+const post = (p, body) => api(p, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 const command = (body) => post("/api/command", body).then((j) => { if (!j.clients) console.error("(aviso: no hay ninguna interfaz abierta)"); });
 
 const help = `kern — CLI de Celyn
@@ -70,7 +73,7 @@ switch (cmd) {
     break;
   }
   case "audit": {
-    const r = await (await fetch(BASE + "/api/audit?n=" + (opts.n ?? 50), { headers: E("TOKEN") ? { authorization: "Bearer " + E("TOKEN") } : {} })).json();
+    const r = await api("/api/audit?n=" + (Number(opts.n) || 50));
     r.events.forEach((e) => console.log(`${e.t}  ${e.event}  ${e.path ?? e.id ?? ""} ${e.ip ?? ""}`));
     break;
   }
@@ -100,7 +103,7 @@ switch (cmd) {
     break;
   }
   case "hooks": {
-    const r = await (await fetch(BASE + "/api/hooks")).json();
+    const r = await api("/api/hooks");
     console.log(r.file);
     break;
   }

@@ -92,8 +92,7 @@ export class PtyManager {
       rec?.end();
       s.exited = true;
       s.listeners.forEach((l) => l({ type: "exit", code: exitCode }));
-      endTerminalShares(id);
-      this.sessions.delete(id);
+      if (this.sessions.get(id) === s) { endTerminalShares(id); this.sessions.delete(id); } // si ya hay otra con el mismo id, ni ella ni sus enlaces se tocan
     });
     this.sessions.set(id, s);
     return s;
@@ -114,7 +113,11 @@ export class PtyManager {
   }
 
   kill(id: string) {
-    this.sessions.get(id)?.proc.kill();
+    const s = this.sessions.get(id);
+    if (!s) return;
+    endTerminalShares(id);
+    this.sessions.delete(id); // ya: si se vuelve a crear con el mismo id no debe engancharse a la que se está cerrando
+    try { s.proc.kill(); } catch {}
   }
 
   killAll() {

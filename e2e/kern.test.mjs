@@ -1937,7 +1937,10 @@ test("marca Celyn: el daemon funciona solo con variables CELYN_* (home, puerto, 
     assert.equal((await info.json()).auth, true);
     const post = (body) => fetch(s.url + "/api/command", { method: "POST", headers: { ...auth, "content-type": "application/json" }, body });
     assert.equal((await post("x".repeat(2048))).status, 413, "CELYN_MAX_BODY_BYTES aplicado");
-    assert.ok(fs.existsSync(path.join(s.home, "audit.log")), "la auditoría se escribe en CELYN_HOME");
+    // la auditoría se escribe en segundo plano: puede llegar un instante después de la respuesta
+    const log = path.join(s.home, "audit.log");
+    for (let i = 0; i < 50 && !fs.existsSync(log); i++) await new Promise((r) => setTimeout(r, 100));
+    assert.ok(fs.existsSync(log), "la auditoría se escribe en CELYN_HOME");
   } finally { await s.stop(); }
 });
 
@@ -1947,4 +1950,127 @@ test("marca Celyn: si CELYN_* y KERN_* definen lo mismo, gana CELYN_*", { timeou
     const post = (body) => fetch(s.url + "/api/command", { method: "POST", headers: { "content-type": "application/json" }, body });
     assert.equal((await post("x".repeat(2048))).status, 413, "el límite de CELYN_ (1024) debe imponerse al de KERN_ (10 MiB)");
   } finally { await s.stop(); }
+});
+
+// ---- Regresiones de la revisión general ----
+const editorText = (page, i) => page.evaluate((i) => [...window.kern.panels.values()][i].content.searchText(), i);
+const openEditors = (page, files) => page.evaluate((files) => { window.kern.canvas.set(60, 60, 1); files.forEach((f, i) => { const p = window.kern.newPanel("editor", { path: f }, "e" + i); Object.assign(p.state, { x: i * 520, y: 0, w: 500, h: 360 }); p.layout(); }); }, files);
+
+test("elegir Vim y recargar no impide abrir la app, y los atajos raros se ignoran", async () => {
+  await withApp(async ({ page, act }) => {
+    await act("Teclado del editor: Vim");
+    await page.reload(); await page.waitForFunction(() => window.kern);
+    assert.equal(await page.evaluate(() => localStorage.getItem("kern.keymode")), "vim");
+    // valor antiguo, que dejaba la app sin arrancar: se migra
+    await page.evaluate(() => { localStorage.removeItem("kern.keymode"); localStorage.setItem("kern.keys", "emacs"); });
+    await page.reload(); await page.waitForFunction(() => window.kern);
+    assert.deepEqual(await page.evaluate(() => [localStorage.getItem("kern.keymode"), localStorage.getItem("kern.keys")]), ["emacs", null]);
+    await page.evaluate(() => localStorage.setItem("kern.keys", '{"notes":5,"terminal":"T"}'));
+    await page.reload(); await page.waitForFunction(() => window.kern);
+    await page.keyboard.press("Control+Shift+N");
+    await page.waitForFunction(() => document.querySelectorAll(".panel").length === 1);
+  });
+});
+
+test("editor: Ctrl+S guarda el que tiene el foco, no se pierden cambios sin guardar y respeta BOM y binarios", async () => {
+  const dir = tempRepo(), f = (n) => `${dir}/${n}`;
+  fs.writeFileSync(f("a.txt"), "\uFEFFA"); fs.writeFileSync(f("b.txt"), "B"); fs.writeFileSync(f("c.bin"), Buffer.from([65, 0, 255]));
+  await withApp(async ({ page }) => {
+    await openEditors(page, [f("a.txt"), f("b.txt")]);
+    await page.waitForFunction(() => { const p = [...window.kern.panels.values()]; return p[0].content.searchText() === "A" && p[1].content.searchText() === "B"; });
+    const type = async (i, t) => { await page.locator(".panel").nth(i).locator(".view-lines").click(); await page.keyboard.press("Control+End"); await page.keyboard.type(t); };
+    await type(0, "1"); await page.keyboard.press("Control+s"); await page.waitForTimeout(700);
+    assert.equal(fs.readFileSync(f("a.txt"), "utf8"), "\uFEFFA1"); assert.equal(fs.readFileSync(f("b.txt"), "utf8"), "B");
+    await type(0, "2");
+    await page.evaluate((p) => window.kern.newPanel("editor", { path: p }, "otra"), f("a.txt"));
+    await page.locator("text=ya está abierto con cambios sin guardar").waitFor();
+    assert.equal(await editorText(page, 0), "A12"); assert.equal(await editorText(page, 2), "A12");
+    await page.evaluate((p) => window.kern.newPanel("editor", { path: p }, "bin"), f("c.bin"));
+    await page.locator("text=solo para lectura").first().waitFor();
+    await page.keyboard.press("Control+s"); await page.waitForTimeout(400);
+    assert.deepEqual([...fs.readFileSync(f("c.bin"))], [65, 0, 255]);
+  });
+});
+
+test("cambiar de layout guarda lo pendiente en el que se deja, y un layout dañado no se pisa", async () => {
+  const dir = tempRepo();
+  await withApp(async ({ page, act }) => {
+    const name = await page.evaluate(() => localStorage.getItem("kern.layout"));
+    await page.evaluate(async () => { await fetch("/api/layout/e2e-destino", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ panels: [], view: { x: 0, y: 0, zoom: 1 } }) }); });
+    await openEditors(page, [`${dir}/f.txt`]);
+    await page.waitForFunction(() => [...window.kern.panels.values()][0].content.searchText().startsWith("l1"));
+    await page.locator(".panel .view-lines").click(); await page.keyboard.press("Control+Home"); await page.keyboard.type("BORRADOR ");
+    await act("Cargar layout: e2e-destino"); await page.waitForFunction(() => !document.querySelector(".panel"));
+    const read = (n) => page.evaluate(async (n) => (await (await fetch("/api/layout/" + n)).json()).panels.length, n);
+    await page.waitForTimeout(500);
+    assert.deepEqual([await read(name), await read("e2e-destino")], [1, 0]);
+    await act("Cargar layout: " + name);
+    await page.waitForFunction(() => [...window.kern.panels.values()][0]?.content.searchText().startsWith("BORRADOR"));
+    // layout dañado
+    const file = `${d.home}/layouts/e2e-destino.json`; fs.writeFileSync(file, "{ roto");
+    await act("Cargar layout: e2e-destino"); await page.locator("text=No se pudo abrir el layout").first().waitFor();
+    assert.equal(await page.locator(".panel").count(), 1);
+    await page.evaluate(() => localStorage.setItem("kern.layout", "e2e-destino")); await page.reload(); await page.waitForFunction(() => window.kern);
+    await page.evaluate(() => window.kern.newPanel("notes")); await page.waitForTimeout(600);
+    assert.equal(fs.readFileSync(file, "utf8"), "{ roto");
+    fs.rmSync(file);
+  });
+});
+
+test("al reconectar no resucitan terminales cerradas y lo tecleado sin conexión llega", async () => {
+  const s = await startDaemon({ port: 7842 });
+  const app = await openApp(s.url);
+  try {
+    const { page } = app;
+    await page.evaluate(() => { window.kern.newPanel("terminal", {}, "x"); }); await page.waitForTimeout(1200);
+    const closed = await page.evaluate(() => [...window.kern.panels.values()][0].state.id);
+    await page.locator(".panel button[aria-label^='Cerrar panel']").click();
+    await page.evaluate(() => { window.kern.newPanel("terminal", {}, "y"); }); await page.waitForTimeout(1200);
+    const created = [];
+    page.on("websocket", (w) => w.on("framesent", (f) => { const m = JSON.parse(f.payload); if (m.type === "create") created.push(m.id); else if (m.type === "input") created.push("input"); }));
+    const cut = new Promise((r) => page.once("websocket", r));
+    await s.kill(); await page.waitForTimeout(400);
+    await page.locator(".xterm").click(); await page.keyboard.type("echo tras-$((1+1))\n");
+    s.restart(); await cut;
+    await waitTerm(page, /tras-2/, 15000);
+    assert.ok(created.length >= 2 && !created.some((id) => id.startsWith(closed)), created.join());
+    assert.notEqual(created[0], "input", "la terminal se crea antes de enviarle lo tecleado");
+    await page.waitForTimeout(1700); assert.equal(await page.locator("#conn-banner").count(), 0);
+  } finally { await app.browser.close(); s.stop(); }
+});
+
+test(".env: guardar un cambio no toca las demás líneas; tareas y paleta no mezclan carpetas ni resultados", async () => {
+  const dir = tempRepo(), dir2 = tempRepo();
+  const env = `export A=1 # nota\r\nB='c"d'\r\nC="x\\"y"\r\nD=viejo\r\n`;
+  fs.writeFileSync(`${dir}/.env`, env);
+  await withApp(async ({ page, act }) => {
+    await page.evaluate((dir) => window.kern.newPanel("env", { dir }, "env"), dir);
+    await page.locator(".env-row[data-key='D'] .v").fill("C:\\nuevo dir");
+    assert.equal(await page.locator(".env-row[data-key='A'] .v").inputValue(), "1");
+    await page.locator(".panel .save").click(); await page.locator("text=.env guardado").waitFor();
+    assert.equal(fs.readFileSync(`${dir}/.env`, "utf8"), env.replace("D=viejo", "D='C:\\nuevo dir'"));
+    await page.evaluate((dir) => { window.kern.newPanel("tasks", { dir }, "tareas"); }, dir);
+    const t = page.locator(".panel").nth(1); await page.waitForTimeout(400);
+    await t.locator(".new").fill("solo de la primera"); await t.locator(".new").press("Enter");
+    await t.locator(".dir").fill(dir2); await t.locator(".dir").press("Enter"); await page.waitForTimeout(700);
+    const tasks = (x) => page.evaluate(async (x) => (await (await fetch("/api/tasks?dir=" + encodeURIComponent(x))).json()).tasks.map((y) => y.text), x);
+    assert.deepEqual([await tasks(dir), await tasks(dir2)], [["solo de la primera"], []]);
+    // Enter inmediato en la paleta ejecuta lo escrito
+    await page.keyboard.press("Control+k"); await page.fill("#palette-input", "Nueva nota"); await page.keyboard.press("Enter");
+    await page.waitForFunction(() => [...window.kern.panels.values()].some((p) => p.state.type === "notes"));
+  });
+});
+
+test("macros en la app de escritorio (sin prompt nativo): graban y repiten las respuestas", async () => {
+  await withApp(async ({ page, act }) => {
+    await page.evaluate(() => { window.kernDesktop = { isDesktop: true, lan: { get: async () => ({ on: false }) }, onQuickCapture() {} }; });
+    const answer = async (t) => { await page.locator(".kdlg-in").fill(t); await page.locator(".kdlg-ok").click(); await page.waitForTimeout(300); };
+    await act("Macro: grabar"); await answer("esc");
+    await act("Guardar snapshot"); await answer("uno-esc");
+    await act("Macro: detener");
+    const m = await page.evaluate(async () => (await (await fetch("/api/macros")).json()).esc);
+    assert.deepEqual(m.map((x) => x.answers), [["uno-esc"]]);
+    await act("Macro: ejecutar esc"); await page.waitForTimeout(500);
+    assert.equal(await page.locator(".kdlg").count(), 0);
+  });
 });

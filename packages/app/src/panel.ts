@@ -67,9 +67,10 @@ export class Panel {
       handle.setPointerCapture(e.pointerId);
       let lx = e.clientX, ly = e.clientY;
       const move = (m: PointerEvent) => { fn((m.clientX - lx) / this.canvas.zoom, (m.clientY - ly) / this.canvas.zoom); lx = m.clientX; ly = m.clientY; };
-      const up = () => { document.body.classList.remove("dragging"); handle.removeEventListener("pointermove", move); handle.removeEventListener("pointerup", up); this.cb.onChange(); };
+      const up = () => { document.body.classList.remove("dragging"); handle.removeEventListener("pointermove", move); handle.removeEventListener("pointerup", up); handle.removeEventListener("pointercancel", up); this.cb.onChange(); };
       handle.addEventListener("pointermove", move);
       handle.addEventListener("pointerup", up);
+      handle.addEventListener("pointercancel", up); // el sistema puede cortar el gesto (táctil): sin esto seguiría arrastrando
     });
   }
 

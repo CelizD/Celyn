@@ -17,7 +17,7 @@ async function cfg(p: Provider) {
 }
 
 async function form(url: string, body: Record<string, string>) {
-  const r = await fetch(url, { method: "POST", headers: { accept: "application/json", "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(body) });
+  const r = await fetch(url, { method: "POST", headers: { accept: "application/json", "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(body), signal: AbortSignal.timeout(15000) });
   const text = await r.text();
   try { return JSON.parse(text); } catch { throw new Error(`Respuesta inesperada de ${new URL(url).host} (${r.status})`); }
 }

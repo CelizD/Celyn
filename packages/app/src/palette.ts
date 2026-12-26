@@ -12,7 +12,7 @@ export class Palette {
       if (e.key === "Escape") this.close();
       else if (e.key === "ArrowDown") { this.sel = Math.min(this.items.length - 1, this.sel + 1); this.render(); e.preventDefault(); }
       else if (e.key === "ArrowUp") { this.sel = Math.max(0, this.sel - 1); this.render(); e.preventDefault(); }
-      else if (e.key === "Enter") { this.run(this.items[this.sel]); }
+      else if (e.key === "Enter") { e.preventDefault(); void this.accept(); }
     });
     window.addEventListener("keydown", (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); e.stopPropagation(); this.el.hidden ? this.open() : this.close(); }
@@ -21,7 +21,17 @@ export class Palette {
   open(q = "") { this.el.hidden = false; this.input.value = q; this.input.focus(); this.refresh(); }
   close() { this.el.hidden = true; }
   private seq = 0;
-  async refresh() {
+  private loading: Promise<void> | null = null;
+  /** Enter: si la lista aún se está calculando, espera a la de lo que está escrito (no ejecuta un resultado viejo) */
+  private async accept() {
+    while (this.loading) await this.loading;
+    if (!this.el.hidden) await this.run(this.items[this.sel]);
+  }
+  refresh() {
+    const p = this.fill().finally(() => { if (this.loading === p) this.loading = null; });
+    return (this.loading = p);
+  }
+  private async fill() {
     const n = ++this.seq;
     const items = await this.source(this.input.value);
     if (n !== this.seq) return; // llegó otra tecla mientras tanto: este resultado ya está viejo

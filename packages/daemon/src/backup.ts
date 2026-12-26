@@ -5,7 +5,7 @@ import fs from "node:fs/promises";
 import crypto from "node:crypto";
 import path from "node:path";
 import { KERN_HOME, loadLayout, protectSqlLayout } from "./layouts.js";
-import { atomicPrivateWrite } from "./atomic.js";
+import { atomicPrivateWrite, locked } from "./atomic.js";
 
 const FILES = ["settings.json", "macros.json", "hooks.json", "chains.json", "tasks.json", "time.json"];
 const MANIFEST = "manifest.json";
@@ -92,6 +92,6 @@ export async function restoreBackup(name: string): Promise<{ restored: number; s
   const { files, legacy } = await verifyBackup(name);
   for (const [rel, buf] of files) if (rel.startsWith("layouts/")) { const result = await protectSqlLayout(JSON.parse(buf.toString())); files.set(rel, Buffer.from(JSON.stringify(result.data, null, 2))); }
   const saved = (await makeBackup({ force: true, label: "previa" })).name;
-  for (const [rel, buf] of files) await atomicPrivateWrite(path.join(KERN_HOME, rel), buf.toString());
+  for (const [rel, buf] of files) { const f = path.join(KERN_HOME, rel); await locked(f, () => atomicPrivateWrite(f, buf.toString())); }
   return { restored: files.size, saved, legacy };
 }

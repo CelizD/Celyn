@@ -30,6 +30,7 @@ export async function remoteQuery(url: string, query: string): Promise<SqlResult
 async function pgQuery(url: string, query: string): Promise<SqlResult> {
   const { default: pg } = await import("pg");
   const c = new pg.Client({ connectionString: url, connectionTimeoutMillis: 8000, statement_timeout: 30000 });
+  c.on("error", () => {}); // si el servidor corta la conexión, la consulta ya falla sola: sin esto caería el daemon
   await c.connect();
   try {
     const r: any = await c.query({ text: query, rowMode: "array" });
@@ -44,6 +45,7 @@ async function pgQuery(url: string, query: string): Promise<SqlResult> {
 async function myQuery(url: string, query: string): Promise<SqlResult> {
   const mysql = await import("mysql2/promise");
   const c = await mysql.createConnection({ uri: url.replace(/^mariadb:/i, "mysql:"), connectTimeout: 8000, rowsAsArray: true, dateStrings: false });
+  c.on("error" as any, () => {});
   try {
     const [res, fields]: any = await c.query({ sql: query, timeout: 30000 });
     if (Array.isArray(fields) && fields.length && Array.isArray(res)) {

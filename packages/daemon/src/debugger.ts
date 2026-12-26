@@ -1,7 +1,8 @@
 import { envv } from "./env.js";
 // Depurador: Node/TypeScript con --inspect-brk (protocolo del inspector, CDP) y Python con bdb (puente en socket local).
 import { spawn, type ChildProcess } from "node:child_process";
-import { pathToFileURL } from "node:url";
+import { StringDecoder } from "node:string_decoder";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import path from "node:path";
 import fs from "node:fs";
 import net from "node:net";
@@ -41,8 +42,9 @@ const MAX_OUT = 2000;
 /** Junta los trozos que llegan de un flujo y entrega líneas completas (un print puede llegar en varias escrituras) */
 const lines = (onLine: (l: string) => void) => {
   let buf = "";
+  const dec = new StringDecoder("utf8");
   return {
-    push(d: Buffer) { buf += d.toString(); let i; while ((i = buf.indexOf("\n")) >= 0) { onLine(buf.slice(0, i).replace(/\r$/, "")); buf = buf.slice(i + 1); } },
+    push(d: Buffer) { buf += dec.write(d); let i; while ((i = buf.indexOf("\n")) >= 0) { onLine(buf.slice(0, i).replace(/\r$/, "")); buf = buf.slice(i + 1); } },
     flush() { if (buf) { onLine(buf); buf = ""; } },
   };
 };
@@ -64,6 +66,7 @@ class Session implements Dbg {
   pending = new Map<number, { resolve: (v: any) => void; reject: (e: Error) => void }>();
   state: DebugState;
   callFrames: any[] = [];
+  private turn = 0; // cambia en cada pausa, reanudación o final: descarta lo que llegue tarde
   bps = new Map<string, { file: string; line: number; ids: string[] }>();
   scriptUrls = new Map<string, string>(); // scriptId -> url
   maps = new Map<string, LineMap>(); // url -> líneas generadas/originales (TypeScript con enum o namespace, que Node reescribe)
@@ -79,20 +82,21 @@ class Session implements Dbg {
     const onErr = (d: Buffer) => {
       const t = d.toString(); err += t;
       const m = /Debugger listening on (ws:\/\/\S+)/.exec(err);
-      if (m && !this.ws) { err = ""; void this.connect(m[1]); }
+      if (m && !this.ws) { err = ""; this.connect(m[1]).catch((e: Error) => { this.log("No se pudo conectar con el depurador: " + e.message); this.readyReject(e); try { this.proc.kill("SIGKILL"); } catch {} }); }
       // al acabar el script, Node espera a que el depurador se desconecte: lo soltamos para que salga con su código real
       if (/Waiting for the debugger to disconnect/.test(t)) { try { this.ws?.close(); } catch {} }
-      for (const l of t.split("\n")) if (l && !/^(Debugger listening|For help, see|Debugger attached|Waiting for the debugger)/.test(l)) this.log(l);
+      errLines.push(d);
     };
+    const errLines = lines((l) => { if (l && !/^(Debugger listening|For help, see|Debugger attached|Waiting for the debugger)/.test(l)) this.log(l); });
     this.proc.stderr!.on("data", onErr);
     const out = lines((l) => this.log(l));
     this.proc.stdout!.on("data", (d: Buffer) => out.push(d));
     this.proc.on("error", (e) => { this.log("No se pudo lanzar: " + e.message); this.finish(null); this.readyReject(e); });
-    this.proc.on("close", (code) => { out.flush(); this.finish(code); this.readyReject(new Error("El programa terminó antes de pausarse")); });
+    this.proc.on("close", (code) => { out.flush(); errLines.flush(); this.finish(code); this.readyReject(new Error("El programa terminó antes de pausarse")); });
   }
 
   log(l: string) { this.state.output.push(l); if (this.state.output.length > MAX_OUT) this.state.output.splice(0, this.state.output.length - MAX_OUT); }
-  finish(code: number | null) { this.state.status = "exited"; this.state.exitCode = code; this.state.frames = []; this.state.scopes = []; this.callFrames = []; try { this.ws?.close(); } catch {} }
+  finish(code: number | null) { this.state.status = "exited"; this.state.exitCode = code; this.state.frames = []; this.state.scopes = []; this.callFrames = []; this.turn++; for (const p of this.pending.values()) p.reject(new Error("El programa ya terminó")); this.pending.clear(); try { this.ws?.close(); } catch {} }
 
   async connect(url: string) {
     const ws = (this.ws = new WebSocket(url));
@@ -124,11 +128,12 @@ class Session implements Dbg {
       if (m.params.sourceMapURL && /\.[cm]?ts$/.test(m.params.url)) { const lm = lineMapFromDataUrl(m.params.sourceMapURL); if (lm) this.maps.set(m.params.url, lm); }
     }
     else if (m.method === "Debugger.paused") void this.onPaused(m.params);
-    else if (m.method === "Debugger.resumed") { this.state.status = "running"; this.state.frames = []; this.state.scopes = []; this.callFrames = []; }
+    else if (m.method === "Debugger.resumed") { this.turn++; this.state.status = "running"; this.state.frames = []; this.state.scopes = []; this.callFrames = []; }
     else if (m.method === "Runtime.exceptionThrown") this.log("Excepción: " + (m.params.exceptionDetails?.exception?.description ?? m.params.exceptionDetails?.text));
   }
 
   async onPaused(p: any) {
+    const turn = ++this.turn;
     this.callFrames = p.callFrames;
     this.state.reason = p.reason;
     this.state.frames = p.callFrames.map((f: any) => ({ fn: f.functionName || "(anónima)", file: this.fileOf(f), line: this.origLine(f), col: f.location.columnNumber + 1 }));
@@ -141,6 +146,7 @@ class Session implements Dbg {
         scopes.push({ name: sc.type === "local" ? "Local" : sc.type === "closure" ? "Cierre" : sc.type === "module" ? "Módulo" : sc.type === "block" ? "Bloque" : sc.type, vars: r.result.filter((x: any) => x.value && !(x.name === "__proto__")).slice(0, 60).map((x: any) => ({ name: x.name, value: preview(x.value), type: x.value.subtype ?? x.value.type })) });
       } catch {}
     }
+    if (turn !== this.turn || this.state.status === "exited") return;
     this.state.scopes = scopes;
     this.state.status = "paused";
     this.readyResolve();
@@ -155,7 +161,7 @@ class Session implements Dbg {
 
   fileOf(f: any): string {
     const url = f.url || this.scriptUrls.get(f.location.scriptId) || "";
-    try { return url.startsWith("file:") ? new URL(url).pathname.replace(/^\/([a-zA-Z]:)/, "$1") : url; } catch { return url; }
+    try { return url.startsWith("file:") ? fileURLToPath(url) : url; } catch { return url; }
   }
 
   async step(action: string) {
@@ -193,6 +199,15 @@ class Session implements Dbg {
 /** Intérprete de Python: KERN_PYTHON, o `python` en Windows y `python3` en el resto */
 const pythonBin = () => envv("PYTHON") || (process.platform === "win32" ? "python" : "python3");
 
+/** Copia el puente de Python a una carpeta propia y privada (un nombre fijo en /tmp lo podría crear antes otro usuario) */
+let bridgeDir = "";
+const pyBridge = () => {
+  if (!bridgeDir || !fs.existsSync(bridgeDir)) bridgeDir = fs.mkdtempSync(path.join(os.tmpdir(), "kern-pydebug-"));
+  const f = path.join(bridgeDir, "bridge.py");
+  fs.writeFileSync(f, PY_DEBUG_SCRIPT);
+  return f;
+};
+
 class PySession implements Dbg {
   proc!: ChildProcess;
   state: DebugState;
@@ -200,7 +215,7 @@ class PySession implements Dbg {
   sock?: net.Socket;
   buf = "";
   bps = new Map<string, number[]>();
-  pendingEval = new Map<number, (r: string) => void>();
+  pendingEval = new Map<number, { ok: (r: string) => void; fail: (e: Error) => void }>();
   seq = 0;
   ready: Promise<void>;
   private readyResolve!: () => void;
@@ -213,14 +228,13 @@ class PySession implements Dbg {
     this.server.on("connection", (c) => {
       this.sock = c;
       c.setEncoding("utf8");
-      c.on("data", (d: string) => { this.buf += d; let i; while ((i = this.buf.indexOf("\n")) >= 0) { const l = this.buf.slice(0, i); this.buf = this.buf.slice(i + 1); if (l) this.onMessage(JSON.parse(l)); } });
+      c.on("data", (d: string) => { this.buf += d; let i; while ((i = this.buf.indexOf("\n")) >= 0) { const l = this.buf.slice(0, i); this.buf = this.buf.slice(i + 1); if (l) { try { this.onMessage(JSON.parse(l)); } catch {} } } });
       c.on("error", () => {});
       this.readyResolve();
     });
     this.server.listen(0, "127.0.0.1", () => {
       const port = (this.server.address() as net.AddressInfo).port;
-      const file = path.join(os.tmpdir(), `kern-pydebug-${process.pid}.py`);
-      fs.writeFileSync(file, PY_DEBUG_SCRIPT);
+      const file = pyBridge();
       this.proc = spawn(pythonBin(), ["-u", file, String(port), script, ...args], { cwd, env: { ...process.env, PYTHONIOENCODING: "utf-8" } });
       const out = lines((l) => this.log(l)), err = lines((l) => this.log(l));
       this.proc.stdout!.on("data", (d: Buffer) => out.push(d));
@@ -231,7 +245,7 @@ class PySession implements Dbg {
   }
 
   log(l: string) { this.state.output.push(l); if (this.state.output.length > MAX_OUT) this.state.output.splice(0, this.state.output.length - MAX_OUT); }
-  finish(code: number | null) { this.state.status = "exited"; this.state.exitCode = code; this.state.frames = []; this.state.scopes = []; try { this.sock?.destroy(); this.server.close(); } catch {} }
+  finish(code: number | null) { this.state.status = "exited"; this.state.exitCode = code; this.state.frames = []; this.state.scopes = []; for (const p of this.pendingEval.values()) p.fail(new Error("El programa ya terminó")); this.pendingEval.clear(); try { this.sock?.destroy(); this.server.close(); } catch {} }
   tx(m: object) { this.sock?.write(JSON.stringify(m) + "\n"); }
 
   onMessage(m: any) {
@@ -240,7 +254,7 @@ class PySession implements Dbg {
       this.state.frames = m.frames.map((f: any) => ({ fn: f.fn, file: f.file, line: f.line, col: 1 }));
       this.state.scopes = m.scopes;
       this.state.status = "paused";
-    } else if (m.ev === "result") this.pendingEval.get(m.id)?.(m.result);
+    } else if (m.ev === "result") { this.pendingEval.get(m.id)?.ok(m.result); this.pendingEval.delete(m.id); }
   }
 
   async setBreakpoints(file: string, lines: number[]) {
@@ -261,7 +275,7 @@ class PySession implements Dbg {
   evaluate(expr: string, frame = 0): Promise<string> {
     if (this.state.status !== "paused") return Promise.reject(new Error("El programa no está pausado"));
     const id = ++this.seq;
-    return new Promise((resolve) => { this.pendingEval.set(id, (r) => { this.pendingEval.delete(id); resolve(r); }); this.tx({ cmd: "eval", id, expr, frame }); });
+    return new Promise((resolve, reject) => { this.pendingEval.set(id, { ok: resolve, fail: reject }); this.tx({ cmd: "eval", id, expr, frame }); });
   }
 
   stop() { try { this.tx({ cmd: "stop" }); this.proc?.kill("SIGKILL"); } catch {} this.finish(this.state.exitCode); }
@@ -316,4 +330,4 @@ export async function debugCommand(id: string, action: string, arg: any = {}): P
   throw new Error("Acción de depuración desconocida");
 }
 
-export function stopAllDebug() { for (const s of sessions.values()) s.stop(); sessions.clear(); }
+export function stopAllDebug() { for (const s of sessions.values()) s.stop(); sessions.clear(); if (bridgeDir) { try { fs.rmSync(bridgeDir, { recursive: true, force: true }); } catch {} bridgeDir = ""; } }

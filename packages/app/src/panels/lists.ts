@@ -3,6 +3,10 @@ import type { PanelContent } from "../panel";
 import { icon, withIcon, dot } from "../icons";
 import { esc, num, openExternal } from "../html.js";
 
+/** Un fallo de red se enseña en el panel como cualquier otro error (si no, se queda en «…») */
+const getJson = async (url: string): Promise<{ r: { ok: boolean }; j: any }> => {
+  try { const r = await fetch(url); return { r, j: await r.json() }; } catch (e) { return { r: { ok: false }, j: { error: "Sin respuesta del daemon: " + (e as Error).message } }; }
+};
 const CI: Record<string, string> = { success: dot("ok"), failure: dot("err"), pending: dot("warn"), none: dot("idle") };
 const field = "background:var(--code-bg);color:inherit;border:1px solid var(--border);border-radius:4px;padding:3px 6px;font:12px ui-monospace,monospace";
 const link = (url: string) => `data-url="${esc(url)}" style="cursor:pointer"`;
@@ -41,11 +45,10 @@ function createForge(props: Record<string, any>, onChange: () => void, cfg: Forg
     q("msg").textContent = "…";
     const v = input!.value.trim();
     const qs = cfg.slug.test(v) ? `repo=${encodeURIComponent(v)}` : `cwd=${encodeURIComponent(v || "~")}`;
-    const r = await fetch(`${cfg.api}?${qs}`);
-    const j = await r.json();
+    const { r, j } = await getJson(`${cfg.api}?${qs}`);
     if (!r.ok) { q("msg").innerHTML = `<span style="color:var(--danger)">${icon("warn", 14)} ${esc(j.error)}</span>`; q("body").innerHTML = ""; return; }
     lastRepo = j.repo;
-    q("msg").textContent = `${j.repo}${j.authenticated ? "" : " · sin token (límite bajo; ${cfg.settings})"}`;
+    q("msg").textContent = `${j.repo}${j.authenticated ? "" : ` · sin token (límite bajo; ${cfg.settings})`}`;
     const row = (html: string, url: string) => `<div ${link(url)} class="row" style="padding:5px 8px;border-bottom:1px solid var(--panel-2);cursor:pointer">${html}</div>`;
     q("body").innerHTML =
       `<div style="padding:6px 8px;color:var(--accent)">${cfg.prLabel} (${j.prs.length})</div>` +
@@ -72,8 +75,7 @@ export function createLinear(props: Record<string, any>, onChange: () => void): 
   let text = "";
   const refresh = async () => {
     q("msg").textContent = "…";
-    const r = await fetch("/api/linear");
-    const j = await r.json();
+    const { r, j } = await getJson("/api/linear");
     if (!r.ok) { q("msg").innerHTML = `<span style="color:var(--danger)">${icon("warn", 14)} ${esc(j.error)}</span>`; q("body").innerHTML = ""; return; }
     q("hd").textContent = `Asignadas a ${j.user}`;
     q("msg").textContent = `${j.issues.length} issues abiertas`;

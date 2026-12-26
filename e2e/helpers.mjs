@@ -22,7 +22,8 @@ export async function startDaemon({ port, token = "", env = {}, brand = "kern", 
     full = out;
   }
   full = { ...full, ...rawEnv }; // variables tal cual, sin conversión de marca (para probar la prioridad CELYN_ > KERN_)
-  const proc = spawn(process.execPath, ["--import", "tsx", path.join(ROOT, "packages/daemon/src/index.ts")], { cwd: ROOT, stdio: "ignore", env: full });
+  const run = () => spawn(process.execPath, ["--import", "tsx", path.join(ROOT, "packages/daemon/src/index.ts")], { cwd: ROOT, stdio: "ignore", env: full });
+  let proc = run();
   const url = `http://127.0.0.1:${port}`;
   for (let i = 0; i < 80; i++) {
     try { if ((await fetch(url + "/api/info", { headers: token ? { authorization: "Bearer " + token } : {} })).ok) break; } catch {}
@@ -40,7 +41,7 @@ export async function startDaemon({ port, token = "", env = {}, brand = "kern", 
     }
     fs.rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   };
-  return { url, home, stop, proc };
+  return { url, home, stop, proc, kill: () => new Promise((r) => { proc.once("exit", r); proc.kill(); }), restart: () => { proc = run(); } };
 }
 
 export async function openApp(url) {

@@ -4,7 +4,9 @@ import type { PanelContent } from "../panel";
 import { icon, withIcon } from "../icons";
 import { esc, num } from "../html.js";
 
-type F = { x: string; y: string; path: string; staged: boolean; unstaged: boolean; conflict: boolean };
+type F = { x: string; y: string; path: string; from?: string; staged: boolean; unstaged: boolean; conflict: boolean };
+/** Un renombrado son dos rutas: la nueva y la vieja */
+const both = (f: F) => (f.from ? [f.path, f.from] : [f.path]);
 type Sel = { path: string; staged: boolean; untracked: boolean } | null;
 
 async function api(op: string, cwd: string, body: Record<string, unknown> = {}) {
@@ -75,7 +77,7 @@ export function createGit(props: Record<string, any>, onChange: () => void, open
   const cwdIn = q<HTMLInputElement>(".cwd"), filesEl = q(".files"), diffEl = q(".diff"), msgEl = q(".msg"), info = q(".info"), brSel = q<HTMLSelectElement>(".branches");
   const histEl = q(".history"), changesEl = q(".changes"), dname = q(".dname"), blameB = q<HTMLButtonElement>(".blame"), modeB = q<HTMLButtonElement>(".mode");
   cwdIn.value = props.cwd ?? "~";
-  let root = cwdIn.value, sel: Sel = null, files: F[] = [], text = "", split = props.split === true, tab: "changes" | "history" = "changes", blameOn = false;
+  let root = cwdIn.value, sel: Sel = null, files: F[] = [], text = "", diffText = "", split = props.split === true, tab: "changes" | "history" = "changes", blameOn = false;
   const dirKey = () => root;
 
   const fail = (e: unknown) => { msgEl.style.display = "block"; msgEl.textContent = (e as Error).message; };
@@ -83,13 +85,15 @@ export function createGit(props: Record<string, any>, onChange: () => void, open
   const act = async (fn: () => Promise<unknown>, ok?: string) => { try { clearMsg(); await fn(); if (ok) { toast(ok); say(ok + ".", "ok"); } } catch (e) { fail(e); } await refresh(); };
 
   const btn = (label: string, cls: string, title: string) => `<button class="${cls}" title="${title}" aria-label="${title}" style="padding:0 6px;font-size:11px">${label}</button>`;
+  /** El daemon admite 500 rutas por petición */
+  const many = async (op: string, paths: string[]) => { for (let i = 0; i < paths.length; i += 400) await api(op, root, { paths: paths.slice(i, i + 400) }); };
   const group = (title: string, list: F[], kind: "conflict" | "staged" | "unstaged") => {
     if (!list.length) return;
     const h = document.createElement("div");
     h.style.cssText = "padding:4px 8px;color:var(--dim);display:flex;align-items:center;gap:6px;background:var(--panel-2)";
     h.innerHTML = `<b style="flex:1">${title} (${list.length})</b>` + (kind === "staged" ? btn("Quitar todo", "all-un", "Quitar todo del commit") : kind === "unstaged" ? btn("Preparar todo", "all-st", "Preparar todos los cambios") : "");
-    h.querySelector(".all-un")?.addEventListener("click", () => act(() => api("unstage", root, { paths: list.map((f) => f.path) })));
-    h.querySelector(".all-st")?.addEventListener("click", () => act(() => api("stage", root, { paths: list.map((f) => f.path) })));
+    h.querySelector(".all-un")?.addEventListener("click", () => act(() => many("unstage", list.flatMap(both))));
+    h.querySelector(".all-st")?.addEventListener("click", () => act(() => many("stage", list.map((f) => f.path))));
     filesEl.append(h);
     for (const f of list) {
       const untracked = f.x === "?";
@@ -106,7 +110,7 @@ export function createGit(props: Record<string, any>, onChange: () => void, open
       row.ondblclick = () => openAt?.(root.replace(/\/$/, "") + "/" + f.path, 1, 1);
       const on = (c: string, fn: () => Promise<unknown>) => row.querySelector(c)?.addEventListener("click", () => act(fn));
       on(".st", () => api("stage", root, { paths: [f.path] }));
-      on(".un", () => api("unstage", root, { paths: [f.path] }));
+      on(".un", () => api("unstage", root, { paths: both(f) }));
       on(".ours", () => api("resolve", root, { path: f.path, side: "ours" }));
       on(".theirs", () => api("resolve", root, { path: f.path, side: "theirs" }));
       on(".done", () => api("resolve", root, { path: f.path, side: "add" }));
@@ -138,8 +142,10 @@ export function createGit(props: Record<string, any>, onChange: () => void, open
     try {
       if (blameOn) return await showBlame();
       const url = `/api/git/diff?cwd=${encodeURIComponent(root)}&path=${encodeURIComponent(sel.path)}&staged=${sel.staged ? 1 : 0}&untracked=${sel.untracked ? 1 : 0}`;
-      const d: string = (await (await fetch(url)).json()).diff ?? "";
-      text += "\n" + d;
+      const r = await fetch(url), j = await r.json();
+      if (!r.ok) throw new Error(j.error ?? "error de git");
+      const d: string = j.diff ?? "";
+      diffText = d;
       const { head, hunks } = splitDiff(d);
       if (!hunks.length) { diffEl.innerHTML = `<div style="padding:8px;color:var(--dim)">${d ? esc(d) : "Sin cambios de texto (¿binario o solo permisos?)."}</div>`; return; }
       diffEl.replaceChildren();
@@ -247,5 +253,5 @@ export function createGit(props: Record<string, any>, onChange: () => void, open
   const timer = setInterval(() => { if (document.visibilityState === "visible" && !el.querySelector(".cmsg:focus")) void refresh(); }, 5000);
   void refresh();
   void dirKey;
-  return { el, dispose: () => clearInterval(timer), searchText: () => text };
+  return { el, dispose: () => clearInterval(timer), searchText: () => text + "\n" + diffText };
 }

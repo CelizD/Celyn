@@ -5,7 +5,10 @@ import { initVimMode } from "monaco-vim";
 import { EmacsExtension } from "monaco-emacs";
 
 export type KeyMode = "normal" | "vim" | "emacs";
-const KEY = "kern.keys";
+const KEY = "kern.keymode";
+// antes se guardaba en «kern.keys», que es la clave de los atajos: elegir Vim o Emacs impedía volver a abrir la app
+const old = localStorage.getItem("kern.keys");
+if (old === "vim" || old === "emacs" || old === "normal") { localStorage.removeItem("kern.keys"); if (!localStorage.getItem(KEY)) localStorage.setItem(KEY, old); }
 export const getKeyMode = (): KeyMode => (["vim", "emacs"].includes(localStorage.getItem(KEY) ?? "") ? (localStorage.getItem(KEY) as KeyMode) : "normal");
 
 interface Handle { ed: Monaco.editor.IStandaloneCodeEditor; status: HTMLElement; off?: () => void }

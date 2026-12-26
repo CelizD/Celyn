@@ -1,4 +1,4 @@
-import { askText, askConfirm, tell } from "./dialogs";
+import { askText, askConfirm, tell, dialogHooks } from "./dialogs";
 import { Canvas } from "./canvas";
 import { Panel } from "./panel";
 import { Palette, fuzzy, type Action } from "./palette";
@@ -52,7 +52,7 @@ import { esc } from "./html.js";
 
 initTheme();
 
-const socketSend = (o: unknown) => socket.send(o);
+const socketSend = (o: Record<string, any>) => socket.send(o);
 const canvas = new Canvas();
 initBackdrop(canvas);
 const panels = new Map<string, Panel>();
@@ -65,9 +65,13 @@ const snapshot = (): Layout => ({
   links: links.list,
   view: { x: canvas.x, y: canvas.y, zoom: canvas.zoom },
 });
+let frozen = false; // no guardar: el lienzo no corresponde a lo que hay en disco (carga fallida o copia recién restaurada)
+let saveFailed = false;
+const store = (name: string) => saveLayout(name, snapshot()).then(() => { saveFailed = false; }, (e) => { if (!saveFailed) toast("No se pudo guardar el layout: " + (e as Error).message); saveFailed = true; });
 const persist = () => {
-  clearTimeout(timer);
-  timer = window.setTimeout(() => { saveLayout(currentLayout, snapshot()); syncChains(); }, 300);
+  clearTimeout(timer); timer = undefined;
+  if (frozen) return;
+  timer = window.setTimeout(() => { timer = undefined; void store(currentLayout); syncChains(); }, 300);
 };
 canvas.onChange = persist;
 const isAgent = (id: string) => panels.get(id)?.state.type === "agent";
@@ -146,7 +150,7 @@ function addPanel(st: PanelState) {
     }) :
     st.type === "git" ? createGit(st.props, persist, (path, line, column) => newPanel("editor", { path, line, column }, path.split(/[\\/]/).pop()), toast) :
     st.type === "zone" ? createZone() :
-    st.type === "editor" ? createEditor(st.props, persist, (t) => { p.setTitle(t); persist(); }, (path, line, column) => newPanel("editor", { path, line, column }, path.split(/[\\/]/).pop())) :
+    st.type === "editor" ? createEditor(st.props, persist, (t) => { if (t !== st.title) { p.setTitle(t); persist(); } }, (path, line, column) => newPanel("editor", { path, line, column }, path.split(/[\\/]/).pop()), toast) :
     unknownPanel(st.type);
   p.mount(c);
   canvas.world.append(p.el);
@@ -181,13 +185,24 @@ async function applyLayout(l: Layout) {
   if (last) setTimeout(() => last.focus(), 150);
 }
 
+let switchSeq = 0;
 async function switchLayout(name: string) {
+  const n = ++switchSeq;
+  // lo que estuviera por guardar es del layout que se deja, no del nuevo
+  if (timer !== undefined) { clearTimeout(timer); timer = undefined; if (name !== currentLayout) await store(currentLayout); }
   let l: Layout | null;
-  try { l = await loadLayout(name); } catch { toast("Layout protegido: desbloquea el vault antes de abrirlo"); return; }
+  try { l = await loadLayout(name); }
+  catch (e) {
+    if (n !== switchSeq) return;
+    if (!panels.size) frozen = true;
+    toast(`No se pudo abrir el layout «${name}»: ${(e as Error).message}${frozen ? ". No se guardará nada encima: recarga o abre otro layout." : ""}`);
+    return;
+  }
+  if (n !== switchSeq) return; // se pidió otro mientras tanto
+  frozen = false;
   currentLayout = name;
   localStorage.setItem("kern.layout", name);
-  if (l) await applyLayout(l);
-  else await applyLayout({ panels: [], view: { x: 0, y: 0, zoom: 1 } });
+  await applyLayout(l ?? { panels: [], view: { x: 0, y: 0, zoom: 1 } });
 }
 
 async function setSecret(key: string, label: string) {
@@ -240,7 +255,7 @@ async function sendContext(agentId: string) {
   if (p.state.props.path) ctx += ` Archivo: ${p.state.props.path}.`;
   const t = (p.content?.searchText?.() ?? "").trim();
   if (t) ctx += `\n${t.split("\n").slice(-30).join("\n").slice(-2000)}`;
-  socketSend({ type: "input", id: agentId, data: ctx.replace(/\\n/g, "\n") });
+  socketSend({ type: "input", id: agentId, data: ctx });
 }
 
 /** Carpeta del proyecto en uso: la del panel enfocado, o la de cualquier panel que tenga una */
@@ -428,8 +443,9 @@ async function actions(q: string): Promise<Action[]> {
   base.push({ label: "Copia de seguridad: hacer una ahora (layouts y ajustes)", hint: bks.length ? `${bks.length} guardadas` : "", run: async () => { const r = await (await fetch("/api/backups", { method: "POST" })).json(); toast(r.name ? `Copia ${r.name} hecha (${r.files} archivos)` : "No hay nada que copiar"); } });
   for (const b of bks.slice(0, 8)) base.push({ label: `Copia de seguridad: restaurar ${b.name}`, hint: `${b.files} archivos`, run: async () => {
     if (!await askConfirm(`¿Restaurar la copia ${b.name}? Se guarda antes una copia de lo actual y se recarga Celyn.`)) return;
+    clearTimeout(timer); frozen = true; // el lienzo abierto no debe guardarse encima de lo restaurado
     const r = await (await fetch("/api/backups/restore", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: b.name }) })).json();
-    if (r.error) return toast("Error: " + r.error);
+    if (r.error) { frozen = false; return toast("Error: " + r.error); }
     toast(`Copia restaurada (${r.restored} archivos)`); setTimeout(() => location.reload(), 800);
   } });
   const all = await listLayouts();
@@ -459,7 +475,9 @@ async function actions(q: string): Promise<Action[]> {
   } else base.push({ label: "Enlazar paneles… (escribe «enlazar»)", hint: "une el panel activo con otro mediante una línea", run: () => palette.open("Enlazar") });
   for (const p of panels.values()) base.push({ label: `Ir a: ${p.state.title}`, hint: p.state.type, run: () => { canvas.centerOn(p.state.x, p.state.y, p.state.w, p.state.h); p.focus(); } });
   if (!q) return base;
-  const res = base.filter((a) => fuzzy(q, a.label));
+  // lo que contiene el texto tal cual va antes que las coincidencias sueltas de letras: «Nueva nota» + Enter no debe abrir otra cosa
+  const lq = q.toLowerCase(), rank = (a: Action) => { const l = a.label.toLowerCase(); return l === lq ? 0 : l.startsWith(lq) ? 1 : l.includes(lq) ? 2 : 3; };
+  const res = base.filter((a) => fuzzy(q, a.label)).sort((a, b) => rank(a) - rank(b));
   // unified search over panel content
   for (const p of panels.values()) {
     const t = p.content?.searchText?.() ?? "";
@@ -509,7 +527,10 @@ function toggleFocus() {
 
 // ---- configurable keybindings (Ctrl+Shift+<key>) ----
 const DEFAULT_KEYS: Record<string, string> = { terminal: "T", notes: "N", editor: "E", git: "G", zone: "Z", focus: "F", minimap: "M" };
-const keys: Record<string, string> = { ...DEFAULT_KEYS, ...JSON.parse(localStorage.getItem("kern.keys") ?? "{}") };
+/** Solo acciones conocidas con una tecla de verdad: un valor raro no debe impedir que arranque la app */
+const validKeys = (v: any): Record<string, string> => Object.fromEntries(Object.entries(v && typeof v === "object" ? v : {}).filter(([a, k]) => a in DEFAULT_KEYS && typeof k === "string" && k.trim())) as Record<string, string>;
+const savedKeys = () => { try { return validKeys(JSON.parse(localStorage.getItem("kern.keys") ?? "{}")); } catch { return {}; } };
+const keys: Record<string, string> = { ...DEFAULT_KEYS, ...savedKeys() };
 const bindingLabel = (a: string) => `Ctrl+Shift+${keys[a]}`;
 const commands: Record<string, () => void> = {
   terminal: () => newPanel("terminal"),
@@ -523,7 +544,7 @@ const commands: Record<string, () => void> = {
 async function editBindings() {
   const r = await askText("Atajos (Ctrl+Shift+letra) como JSON:", JSON.stringify(keys));
   if (!r) return;
-  try { Object.assign(keys, JSON.parse(r)); localStorage.setItem("kern.keys", JSON.stringify(keys)); } catch { await tell("JSON inválido"); }
+  try { Object.assign(keys, validKeys(JSON.parse(r))); localStorage.setItem("kern.keys", JSON.stringify(keys)); } catch { await tell("JSON inválido"); }
 }
 window.addEventListener("keydown", (e) => {
   if (!(e.ctrlKey || e.metaKey) || !e.shiftKey) return;
@@ -734,7 +755,7 @@ document.getElementById("hud")!.append(presenceEl);
 socket.onCommand(async (m) => {
   if (m.action === "presence") presenceEl.textContent = m.count > 1 ? ` · ${m.count} conectados` : "";
   else if (m.action === "layout-updated") {
-    if (m.name === currentLayout && m.from !== clientId) { const l = await loadLayout(m.name); if (l) mergeLayout(l); }
+    if (m.name === currentLayout && m.from !== clientId) { const l = await loadLayout(m.name).catch(() => null); if (l) mergeLayout(l); }
   }
   else if (m.action === "toast") toast(m.text);
   else if (m.action === "layout") switchLayout(m.name);
@@ -754,16 +775,20 @@ type Macros = Record<string, Step[]>;
 let recording: { name: string; steps: Step[] } | null = null;
 const loadMacros = async (): Promise<Macros> => (await fetch("/api/macros")).json();
 const saveMacros = (m: Macros) => fetch("/api/macros", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(m) });
+const record = (r: string | null) => { if (recording?.steps.length) recording.steps[recording.steps.length - 1].answers.push(r); };
 const realPrompt = window.prompt.bind(window);
 let replayAnswers: (string | null)[] | null = null;
 window.prompt = (msg?: string, def?: string) => {
   if (replayAnswers) return replayAnswers.shift() ?? null;
   const r = realPrompt(msg, def);
-  if (recording && recording.steps.length) recording.steps[recording.steps.length - 1].answers.push(r);
+  record(r);
   return r;
 };
-function startRecording() {
-  const n = realPrompt("Nombre de la macro");
+// en la app de escritorio no hay prompt(): las preguntas van por dialogs.ts
+dialogHooks.answer = () => (replayAnswers ? replayAnswers.shift() ?? null : undefined);
+dialogHooks.record = (r) => record(r);
+async function startRecording() {
+  const n = await askText("Nombre de la macro");
   if (!n) return;
   recording = { name: n, steps: [] };
   toast(`Grabando macro "${n}"… (paleta → "Macro: detener grabación")`);

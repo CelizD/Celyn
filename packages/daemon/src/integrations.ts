@@ -177,8 +177,12 @@ export async function notify(text: string): Promise<string[]> {
   const discord = process.env.DISCORD_WEBHOOK_URL || (await secret("discord_webhook"));
   const post = (url: string, body: unknown) => fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(10000) })
     .then((r) => { if (!r.ok) throw new Error(String(r.status)); });
-  if (slack) { await post(slack, { text }); sent.push("slack"); }
-  if (discord) { await post(discord, { content: text.slice(0, 1900) }); sent.push("discord"); }
+  // si uno falla, el otro se envía igualmente
+  const failed: string[] = [];
+  const attempt = async (name: string, url: string, body: unknown) => { try { await post(url, body); sent.push(name); } catch (e) { failed.push(`${name}: ${(e as Error).message}`); } };
+  if (slack) await attempt("slack", slack, { text });
+  if (discord) await attempt("discord", discord, { content: text.slice(0, 1900) });
+  if (failed.length) throw new Error(failed.join("; ") + (sent.length ? ` (sí se envió a ${sent.join(", ")})` : ""));
   return sent;
 }
 
@@ -191,6 +195,9 @@ export async function gitlabToken() {
   return process.env.GITLAB_TOKEN || (await secret("gitlab_token"));
 }
 
+/** Los tokens de «Iniciar sesión» (OAuth, 64 hexadecimales) solo valen como Bearer; los personales van en PRIVATE-TOKEN */
+export const gitlabAuth = (token: string): Record<string, string> => (!token ? {} : /^[0-9a-f]{64}$/.test(token) ? { authorization: `Bearer ${token}` } : { "private-token": token });
+
 /** Ruta del proyecto (grupo/sub/nombre) a partir del remoto, si es del host indicado */
 export function parseGitlabProject(remote: string, host: string): string | null {
   const r = remote.trim().replace(/\.git$/, "");
@@ -200,7 +207,7 @@ export function parseGitlabProject(remote: string, host: string): string | null 
 }
 
 async function gl<T>(base: string, p: string, token: string): Promise<T> {
-  const r = await fetch(`${base}/api/v4${p}`, { headers: { ...(token ? { "private-token": token } : {}), "user-agent": "kern" }, signal: AbortSignal.timeout(15000) });
+  const r = await fetch(`${base}/api/v4${p}`, { headers: { ...gitlabAuth(token), "user-agent": "kern" }, signal: AbortSignal.timeout(15000) });
   if (!r.ok) throw new Error(`GitLab ${r.status}: ${(await r.text()).slice(0, 160)}`);
   return r.json() as Promise<T>;
 }

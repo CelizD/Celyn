@@ -47,14 +47,16 @@ export const clientId = Math.random().toString(36).slice(2, 10);
 export const uid = () => Math.random().toString(36).slice(2, 10);
 
 export async function saveLayout(name: string, l: Layout) {
-  await fetch(`/api/layout/${encodeURIComponent(name)}`, {
+  const r = await fetch(`/api/layout/${encodeURIComponent(name)}`, {
     method: "PUT", headers: { "content-type": "application/json", "x-kern-client": clientId }, body: JSON.stringify({ ...l, version: LAYOUT_VERSION }),
   });
+  if (!r.ok) throw new Error(((await r.json().catch(() => null)) as any)?.error ?? "error " + r.status);
 }
+/** null solo si no existe; si no se puede leer, da error (tratarlo como vacío acabaría guardando un lienzo en blanco encima) */
 export async function loadLayout(name: string): Promise<Layout | null> {
   const r = await fetch(`/api/layout/${encodeURIComponent(name)}`);
   if (r.status === 404) return null;
-  if (!r.ok) throw new Error("No se pudo abrir el layout; comprueba el vault y los datos originales");
+  if (!r.ok) throw new Error("desbloquea el vault o comprueba los datos originales");
   return migrateLayout(await r.json());
 }
 export async function listLayouts(): Promise<string[]> {

@@ -31,19 +31,22 @@ export async function detectChecks(cwd: string): Promise<Check[]> {
   return out;
 }
 
-export interface RunResult { code: number | null; output: string; ms: number; timedOut: boolean }
+/** `output` mezcla stdout y stderr (para enseñarlo); `stdout` va aparte (para interpretarlo) */
+export interface RunResult { code: number | null; output: string; stdout: string; ms: number; timedOut: boolean }
 
-export function runCheck(cwd: string, command: string, timeoutMs = 120_000): Promise<RunResult> {
+export function runCheck(cwd: string, command: string, timeoutMs = 120_000, max = 8000): Promise<RunResult> {
   return new Promise((resolve) => {
     const t0 = Date.now();
     const win = process.platform === "win32";
-    const p = spawn(command, { cwd: expand(cwd || "~"), shell: true, detached: !win, env: { ...process.env, CI: "1", FORCE_COLOR: "0" } });
-    let out = "";
+    const p = spawn(command, { stdio: ["ignore", "pipe", "pipe"], cwd: expand(cwd || "~"), shell: true, detached: !win, env: { ...process.env, CI: "1", FORCE_COLOR: "0" } });
+    p.stdout.setEncoding("utf8"); p.stderr.setEncoding("utf8");
+    let out = "", stdout = "";
     let timedOut = false;
     let done = false;
-    const finish = (code: number | null) => { if (done) return; done = true; clearTimeout(timer); resolve({ code, output: out, ms: Date.now() - t0, timedOut }); };
-    const add = (d: Buffer) => { out = (out + d.toString()).slice(-8000); };
-    p.stdout.on("data", add);
+    const finish = (code: number | null) => { if (done) return; done = true; clearTimeout(timer); resolve({ code, output: out.slice(-max), stdout: stdout.slice(-max), ms: Date.now() - t0, timedOut }); };
+    const tail = (s: string) => (s.length > 2 * max ? s.slice(-max) : s); // se conserva el final sin recortar en cada trozo
+    const add = (d: string) => { out = tail(out + d); };
+    p.stdout.on("data", (d: string) => { add(d); stdout = tail(stdout + d); });
     p.stderr.on("data", add);
     const killTree = () => {
       try {

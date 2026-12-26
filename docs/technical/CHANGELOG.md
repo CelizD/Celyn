@@ -17,6 +17,7 @@
 ## Próxima versión propuesta (sin publicar)
 - F06.07 (candidato): auditoría encadenada con rotación y permisos 0600; escrituras atómicas de ajustes y datos; backups con manifiesto SHA-256 verificado antes de restaurar.
 - F06.08 (candidato): trabajo de CI `supply-chain` con puerta SCA (npm audit con excepciones caducables), escáner de secretos, SAST con reglas locales de Semgrep y SBOM CycloneDX.
+- Revisión general de fiabilidad (candidato): datos que se podían perder al guardar a la vez o con archivos dañados, git con rutas con acentos, editor (Ctrl+S con varios abiertos, cambios sin guardar, BOM y binarios), cambio de layout, reconexión de terminales, Vim/Emacs que impedía abrir la app y macros en el escritorio; pruebas de regresión en `robustez.test.ts` y en la suite E2E.
 - F07 (propuesta): diseño del plan Pro con acceso remoto desde el celular (doc 32); no implementa nada ni autoriza cobrar.
 - F06.08/09 (complemento): acciones de terceros fijadas por hash de commit y regla R6 en `ci-policy` que lo exige.
 - F06.07 (complemento): cierre ordenado del daemon; en SIGTERM/SIGINT registra `daemon.stop`, cierra conexiones y terminales y vacía la cola de auditoría (doc 24). No aplica en Windows con Electron.

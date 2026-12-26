@@ -1,9 +1,9 @@
-import { createWriteStream, type WriteStream } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { KERN_HOME } from "./layouts.js";
 import { makeStreamRedactor } from "./redact.js";
 import { getSettings } from "./settings.js";
+import { locked } from "./atomic.js";
 
 export const HISTORY_DIR = path.join(KERN_HOME, "history");
 const MAX_BYTES = 8_000_000; // por sesión; al superarlo se rota a .1 (se conservan ~2 archivos)
@@ -21,31 +21,31 @@ export function makeRecorder(id: string): Recorder {
   return { write: (d) => red.push(d), end: () => { red.flush(); raw.end(); } };
 }
 
-function makeRawRecorder(id: string): Recorder {
-  let stream: WriteStream | undefined;
-  let bytes = 0;
+/** Escribe por lotes y en orden. Mira el archivo en cada lote: así la rotación no pierde fragmentos y se puede borrar el historial de una terminal abierta */
+export function makeRawRecorder(id: string, maxBytes = MAX_BYTES): Recorder {
   const file = path.join(HISTORY_DIR, id + ".jsonl");
-  const open = async () => {
-    await fs.mkdir(HISTORY_DIR, { recursive: true });
-    bytes = await fs.stat(file).then((s) => s.size).catch(() => 0);
-    stream = createWriteStream(file, { flags: "a" });
-    stream.on("error", () => {}); // disco lleno o carpeta borrada: se pierde el historial, no el daemon
+  let pending: string[] = [];
+  let busy = false;
+  const drain = async () => {
+    if (busy) return;
+    busy = true;
+    while (pending.length) {
+      const lot = pending.join("");
+      pending = [];
+      try {
+        await locked(file, async () => {
+          const size = await fs.stat(file).then((s) => s.size, () => 0);
+          if (size && size + Buffer.byteLength(lot) > maxBytes) await fs.rename(file, path.join(HISTORY_DIR, id + ".1.jsonl"));
+          await fs.mkdir(HISTORY_DIR, { recursive: true });
+          await fs.appendFile(file, lot);
+        });
+      } catch { /* disco lleno o sin permisos: se pierde este lote, pero la terminal sigue */ }
+    }
+    busy = false;
   };
-  const ready = open();
-  const pending: string[] = [];
   return {
-    write(d) {
-      const line = JSON.stringify({ t: Date.now(), d }) + "\n";
-      if (!stream) { pending.push(line); ready.then(() => { while (pending.length) stream!.write(pending.shift()!); }).catch(() => {}); return; }
-      bytes += line.length;
-      if (bytes > MAX_BYTES) {
-        stream.end();
-        fs.rename(file, path.join(HISTORY_DIR, id + ".1.jsonl")).catch(() => {}).finally(() => { bytes = 0; stream = createWriteStream(file, { flags: "a" }); stream.on("error", () => {}); });
-        return;
-      }
-      stream.write(line);
-    },
-    end() { ready.then(() => stream?.end()).catch(() => {}); },
+    write(d) { pending.push(JSON.stringify({ t: Date.now(), d }) + "\n"); void drain(); },
+    end() {},
   };
 }
 

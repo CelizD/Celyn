@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { KERN_HOME } from "./layouts.js";
-import { atomicPrivateWrite, preserveCorrupt } from "./atomic.js";
+import { atomicPrivateWrite, locked, preserveCorrupt } from "./atomic.js";
 
 export interface Settings { historyRecord: boolean; historyRedact: boolean; historyDays: number }
 const FILE = path.join(KERN_HOME, "settings.json");
@@ -12,7 +12,7 @@ const DEFAULTS: Settings = { historyRecord: true, historyRedact: true, historyDa
 export function getSettings(): Settings {
   try { return { ...DEFAULTS, ...JSON.parse(readFileSync(FILE, "utf8")) }; } catch { return { ...DEFAULTS }; }
 }
-export async function updateSettings(patch: Partial<Settings>): Promise<Settings> {
+export const updateSettings = (patch: Partial<Settings>): Promise<Settings> => locked(FILE, async () => {
   const cur = getSettings();
   const next: Settings = {
     historyRecord: patch.historyRecord ?? cur.historyRecord,
@@ -22,4 +22,4 @@ export async function updateSettings(patch: Partial<Settings>): Promise<Settings
   await preserveCorrupt(FILE);
   await atomicPrivateWrite(FILE, JSON.stringify(next, null, 2));
   return next;
-}
+});

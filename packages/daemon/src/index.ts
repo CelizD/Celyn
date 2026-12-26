@@ -4,10 +4,9 @@ import crypto from "node:crypto";
 import http from "node:http";
 import https from "node:https";
 import fs from "node:fs/promises";
-import { atomicPrivateWrite, atomicUserWrite } from "./atomic.js";
+import { atomicPrivateWrite, atomicUserWrite, locked, readJsonFile } from "./atomic.js";
 import os from "node:os";
 import path from "node:path";
-import { execFile } from "node:child_process";
 import * as gitops from "./gitops.js";
 import { liveCwd, resolveTerminalPath } from "./termlinks.js";
 import { reviewDetail, postComment, submitReview, withHeader } from "./reviews.js";
@@ -42,6 +41,8 @@ const desktopProof = envv("DESKTOP_PROOF") ?? "";
 scrubEnv("DESKTOP_PROOF");
 scrubEnv("TOKEN"); // do not propagate owner credentials to child terminals
 const PORT = Number(envv("PORT") ?? 7777);
+// red de seguridad: un fallo suelto en una tarea de fondo no debe llevarse por delante todas las terminales
+process.on("unhandledRejection", (e) => { const error = String((e as Error)?.message ?? e).slice(0, 300); console.error("[kern] error no controlado:", error); void audit("error.unhandled", { error }); });
 const manager = new PtyManager();
 const agents = new AgentManager(manager);
 await agents.load();
@@ -50,11 +51,6 @@ const bodies = new WeakMap<http.IncomingMessage, unknown>();
 async function body(req: http.IncomingMessage): Promise<any> { return bodies.get(req) ?? {}; }
 const httpRate = new RateLimit(limits.httpRate);
 let activeRequests = 0;
-
-const git = (cwd: string, args: string[]) =>
-  new Promise<string>((resolve, reject) =>
-    execFile("git", args, { cwd, maxBuffer: 10_000_000 }, (err, out, errout) => (err ? reject(new Error(errout || String(err))) : resolve(out))),
-  );
 
 const clients = new Set<WebSocket>();
 function sendBounded(ws: WebSocket, o: unknown) {
@@ -70,6 +66,7 @@ const handleRequest: http.RequestListener = async (req, res) => {
   let url: URL;
   try { url = new URL(req.url ?? "/", "http://x"); } catch { res.writeHead(400); res.end(); return; }
   const send = (code: number, data: unknown) => {
+    if (res.headersSent) return void res.destroy(); // ya iba una respuesta a medias
     res.writeHead(code, { "content-type": "application/json" });
     res.end(JSON.stringify(data));
   };
@@ -183,7 +180,8 @@ const handleRequest: http.RequestListener = async (req, res) => {
     if (url.pathname === "/api/agents/chain" && req.method === "POST") {
       const b = await body(req);
       chains = (Array.isArray(b.links) ? b.links : []).filter((l: unknown) => Array.isArray(l) && l.length === 2).map((l: string[]) => [String(l[0]), String(l[1])] as [string, string]);
-      await atomicPrivateWrite(CHAINS, JSON.stringify(chains));
+      const text = JSON.stringify(chains);
+      await locked(CHAINS, () => atomicPrivateWrite(CHAINS, text));
       return send(200, { ok: true, links: chains.length });
     }
     if (url.pathname === "/api/agents" && req.method === "GET") return send(200, { agents: agents.list(), roles: Object.keys(ROLES), memory: MEMORY_FILE });
@@ -390,11 +388,11 @@ const handleRequest: http.RequestListener = async (req, res) => {
     }
     if (url.pathname === "/api/macros") {
       const f = path.join(KERN_HOME, "macros.json");
-      if (req.method === "PUT") { await atomicPrivateWrite(f, JSON.stringify(await body(req), null, 2)); return send(200, { ok: true }); }
-      return send(200, JSON.parse(await fs.readFile(f, "utf8").catch(() => "{}")));
+      if (req.method === "PUT") { const b = await body(req); await locked(f, () => atomicPrivateWrite(f, JSON.stringify(b, null, 2))); return send(200, { ok: true }); }
+      return send(200, await readJsonFile(f, {}));
     }
     if (url.pathname === "/api/hooks") {
-      if (req.method === "PUT") { await atomicPrivateWrite(HOOKS_FILE, JSON.stringify(await body(req), null, 2)); return send(200, { ok: true }); }
+      if (req.method === "PUT") { const b = await body(req); if (!Array.isArray(b)) return send(400, { error: "Los hooks deben ser una lista" }); await locked(HOOKS_FILE, () => atomicPrivateWrite(HOOKS_FILE, JSON.stringify(b, null, 2))); return send(200, { ok: true }); }
       return send(200, { hooks: await loadHooks(), file: HOOKS_FILE });
     }
     // Layouts as code: JSON or YAML text -> saved layout
@@ -461,14 +459,19 @@ const handleRequest: http.RequestListener = async (req, res) => {
       const file = resolveFile(url.searchParams.get("path") ?? "");
       if (req.method === "GET") {
         try {
-          return send(200, { content: await fs.readFile(file, "utf8"), path: file });
-        } catch {
-          return send(404, { error: "not found" });
+          const raw = await fs.readFile(file);
+          const content = raw.toString("utf8");
+          // binario o en otra codificación: se puede mirar, pero guardarlo como UTF-8 lo estropearía
+          const lossy = raw.subarray(0, 8000).includes(0) || !Buffer.from(content).equals(raw);
+          return send(200, { content, path: file, ...(lossy ? { lossy: true } : {}) });
+        } catch (e: any) {
+          return e?.code === "ENOENT" ? send(404, { error: "not found" }) : send(400, { error: String(e?.message ?? e) });
         }
       }
       if (req.method === "PUT") {
-        await fs.mkdir(path.dirname(file), { recursive: true });
-        await atomicUserWrite(file, (await body(req)).content ?? "");
+        const { content } = await body(req);
+        if (typeof content !== "string") return send(400, { error: "Falta el contenido del archivo" }); // sin esto, una petición incompleta lo vaciaría
+        await locked(file, () => atomicUserWrite(file, content));
         return send(200, { ok: true });
       }
     }
@@ -477,6 +480,8 @@ const handleRequest: http.RequestListener = async (req, res) => {
   } catch (e) {
     if (res.destroyed || res.headersSent) return;
     if (e instanceof InputError) { if (e.status === 413 || e.status === 408) res.setHeader("connection", "close"); return send(e.status, { error: e.message }); }
+    if (e instanceof URIError) return send(400, { error: "Dirección no válida" });
+    console.error("[kern] error en", req.method, url.pathname, String((e as Error)?.message ?? e).slice(0, 200)); // la respuesta no da detalles; aquí queda la causa
     send(500, { error: "Error interno" });
   }
   } finally { activeRequests--; }
@@ -581,7 +586,9 @@ wss.on("connection", (ws: WebSocket, req: http.IncomingMessage) => {
         const existed = manager.get(msg.id);
         const extraEnv = !existed && typeof msg.envFile === "string" && msg.envFile ? await readEnvFile(msg.cwd, msg.envFile) : {}; // sin envFile no hay await: el orden de mensajes no cambia
         if (ws.readyState !== ws.OPEN) return;
-        manager.create(msg.id, msg.cols, msg.rows, msg.cwd, undefined, undefined, extraEnv);
+        // un fallo al abrir una terminal se enseña en ella; cerrar la conexión dejaría sin servicio a todas las demás
+        try { manager.create(msg.id, msg.cols, msg.rows, msg.cwd, undefined, undefined, extraEnv); }
+        catch (e) { if (e instanceof InputError) throw e; audit("pty.create.fail", { id: msg.id }, req.socket.remoteAddress ?? ""); sendJson({ type: "output", id: msg.id, data: `\r\nNo se pudo abrir la terminal: ${String((e as Error).message).slice(0, 200)}\r\n` }); return; }
         const s = manager.get(msg.id)!;
         sendJson({ type: "ready", id: msg.id, replay: existed ? s.buffer : "", existed: !!existed });
         if (existed) manager.resize(msg.id, msg.cols, msg.rows);
@@ -609,7 +616,7 @@ wss.on("connection", (ws: WebSocket, req: http.IncomingMessage) => {
 // ---- encadenado de agentes: cuando A termina, su resultado se envía al agente B enlazado ----
 const CHAINS = path.join(KERN_HOME, "chains.json");
 let chains: [string, string][] = [];
-fs.readFile(CHAINS, "utf8").then((t) => { chains = JSON.parse(t); }).catch(() => {});
+fs.readFile(CHAINS, "utf8").then((t) => { const j = JSON.parse(t); if (Array.isArray(j)) chains = j.filter((l) => Array.isArray(l) && l.length === 2); }).catch(() => {});
 async function handoff(from: string) {
   for (const [a, b] of chains) {
     if (a !== from || !agents.agents.has(b) || agents.status(b) === "done") continue;
@@ -655,6 +662,12 @@ purgeHistory(getSettings().historyDays).catch(() => {});
 if (!envv("NO_BACKUP")) { setTimeout(() => makeBackup().catch(() => {}), 8000).unref(); setInterval(() => makeBackup().catch(() => {}), 6 * 3600_000).unref(); }
 setInterval(() => purgeHistory(getSettings().historyDays).catch(() => {}), 6 * 3600_000);
 
+server.on("error", (e: NodeJS.ErrnoException) => {
+  if (server.listening) return void console.error("[kern] error del servidor:", e.message);
+  console.error(e.code === "EADDRINUSE" ? `El puerto ${PORT} ya está en uso: ¿hay otro Celyn abierto? Ciérralo o elige otro con KERN_PORT.` : `No se pudo escuchar en ${HOST}:${PORT}: ${e.message}`);
+  process.exit(1);
+});
+wss.on("error", () => {}); // ws repite el error del servidor: ya se trata arriba
 server.listen(PORT, HOST, () => {
   console.log(`kern daemon on ${HOST}:${PORT}${TOKEN ? " (token requerido)" : ""}`);
 });

@@ -27,7 +27,7 @@ export function createLogs(props: Record<string, any>, onChange: () => void, toa
   /** Texto plano, o /regex/flags; null si está vacío o la regex no es válida */
   const alertRe = (): RegExp | null => {
     const v = alr.value.trim(); if (!v) return null;
-    try { const m = /^\/(.+)\/([a-z]*)$/.exec(v); return m ? new RegExp(m[1], m[2].includes("i") ? m[2] : m[2] + "i") : new RegExp(v.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i"); } catch { return null; }
+    try { const m = /^\/(.+)\/([a-z]*)$/.exec(v); return m ? new RegExp(m[1], (m[2].includes("i") ? m[2] : m[2] + "i").replace(/[gy]/g, "")) : new RegExp(v.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i"); } catch { return null; }
   };
   let alerts = 0, lastToast = 0;
   const countHits = (ls: string[]) => { const re = alertRe(); return re ? ls.filter((l) => re.test(l)).length : 0; };
@@ -48,7 +48,18 @@ export function createLogs(props: Record<string, any>, onChange: () => void, toa
     st.textContent = `${vis.length} de ${lines.length} líneas${paused ? " · en pausa" : ""}${alerts ? ` · ${alerts} alerta${alerts === 1 ? "" : "s"}` : ""}`;
     if (stick) out.scrollTop = out.scrollHeight;
   };
-  const add = (text: string) => { const fresh = text.split("\n").filter((l, i, a) => l !== "" || i < a.length - 1); lines.push(...fresh); if (lines.length > MAX_LINES) lines = lines.slice(-MAX_LINES); return fresh; };
+  let open = false; // la última línea aún no ha terminado: lo siguiente que llegue va pegado a ella
+  /** Añade texto y devuelve cuántas alertas nuevas trae */
+  const add = (text: string) => {
+    if (!text) return 0;
+    const fresh = text.split("\n");
+    let seen = 0;
+    if (open && lines.length) { const prev = lines.pop()!; seen = countHits([prev]); fresh[0] = prev + fresh[0]; }
+    open = fresh[fresh.length - 1] !== "";
+    if (!open) fresh.pop();
+    lines.push(...fresh); if (lines.length > MAX_LINES) lines = lines.slice(-MAX_LINES);
+    return countHits(fresh) - seen;
+  };
 
   const poll = async () => {
     if (busy || paused || !src.value.trim()) return;
@@ -58,19 +69,19 @@ export function createLogs(props: Record<string, any>, onChange: () => void, toa
       if (s.startsWith("docker:")) {
         const r = await fetch(`/api/docker/logs?id=${encodeURIComponent(s.slice(7))}`); const j = await r.json();
         if (!r.ok) throw new Error(j.error);
-        const before = countHits(lines); lines = []; add(j.logs); raise(countHits(lines) - before);
+        const before = countHits(lines); lines = []; open = false; add(j.logs); raise(countHits(lines) - before);
       } else {
         const r = await fetch(`/api/logs/read?path=${encodeURIComponent(s)}&offset=${offset}`); const j = await r.json();
         if (!r.ok) throw new Error(j.error);
-        if (j.reset) lines.push("— archivo rotado —");
+        if (j.reset) open = false, lines.push("— archivo rotado —");
         offset = j.offset;
-        if (j.text) raise(countHits(add(j.text)));
+        if (j.text) raise(add(j.text));
       }
       render();
     } catch (e) { st.textContent = "Error: " + (e as Error).message; }
     busy = false;
   };
-  const restart = () => { lines = []; offset = -1; save(); render(); poll(); };
+  const restart = () => { lines = []; open = false; offset = -1; save(); render(); poll(); };
   src.onkeydown = (e) => { if (e.key === "Enter") restart(); e.stopPropagation(); };
   flt.oninput = () => { save(); render(); };
   flt.onkeydown = (e) => e.stopPropagation();
@@ -78,7 +89,7 @@ export function createLogs(props: Record<string, any>, onChange: () => void, toa
   alr.onkeydown = (e) => e.stopPropagation();
   lvlB.onclick = () => { onlyErr = !onlyErr; paintBtns(); save(); render(); };
   pauseB.onclick = () => { paused = !paused; paintBtns(); render(); };
-  q(".clr").onclick = () => { lines = []; alerts = 0; render(); };
+  q(".clr").onclick = () => { lines = []; open = false; alerts = 0; render(); };
   paintBtns(); render();
   timer = window.setInterval(poll, 1000);
   poll();

@@ -1,5 +1,5 @@
 // Revisión de pull requests (GitHub) y merge requests (GitLab): detalle con diff, comentarios, comentarios en línea, aprobar.
-import { GH, githubToken, gitlabBase, gitlabToken } from "./integrations.js";
+import { GH, githubToken, gitlabAuth, gitlabBase, gitlabToken } from "./integrations.js";
 
 export type Provider = "github" | "gitlab";
 export interface ReviewFile { path: string; oldPath?: string; status: string; additions: number; deletions: number; patch: string }
@@ -24,7 +24,7 @@ async function api<T>(provider: Provider, p: string, opts: { method?: string; bo
   const base = gh ? GH() : (await gitlabBase()) + "/api/v4";
   const token = gh ? await githubToken() : await gitlabToken();
   if (opts.method && opts.method !== "GET" && !token) throw new Error(`Para escribir en ${gh ? "GitHub" : "GitLab"} hace falta conectar tu cuenta (paleta → Conectar cuentas)`);
-  const headers: Record<string, string> = { "user-agent": "kern", ...(gh ? { accept: "application/vnd.github+json", ...(token ? { authorization: `Bearer ${token}` } : {}) } : token ? { "private-token": token } : {}) };
+  const headers: Record<string, string> = { "user-agent": "kern", ...(gh ? { accept: "application/vnd.github+json", ...(token ? { authorization: `Bearer ${token}` } : {}) } : gitlabAuth(token)) };
   if (opts.body !== undefined) headers["content-type"] = "application/json";
   const r = await fetch(base + p, { method: opts.method ?? "GET", headers, body: opts.body === undefined ? undefined : JSON.stringify(opts.body), signal: AbortSignal.timeout(20000) });
   if (!r.ok) throw new Error(`${gh ? "GitHub" : "GitLab"} ${r.status}: ${(await r.text()).slice(0, 200)}`);

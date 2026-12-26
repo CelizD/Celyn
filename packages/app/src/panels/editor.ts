@@ -39,7 +39,13 @@ monaco.editor.registerEditorOpener({
     return true;
   },
 });
-const langFor = (file: string) => { const ext = file.split(".").pop(); return monaco.languages.getLanguages().find((l) => l.extensions?.includes("." + ext))?.id; };
+const langFor = (file: string) => {
+  const base = file.split(/[\\/]/).pop()!, ext = "." + base.split(".").pop()!.toLowerCase(), ls = monaco.languages.getLanguages();
+  return (ls.find((l) => l.filenames?.some((n) => n.toLowerCase() === base.toLowerCase())) ?? ls.find((l) => l.extensions?.includes(ext)))?.id;
+};
+/** Lo que hay en disco de cada archivo abierto (el modelo lo comparten todos los editores del mismo archivo) */
+interface Disk { text: string; bom: boolean; editors: number; /** cambios sin guardar de un editor cerrado al cambiar de layout */ keep?: boolean }
+const disks = new WeakMap<monaco.editor.ITextModel, Disk>();
 const modelFor = (file: string, content: string) => {
   const uri = monaco.Uri.file(file);
   const m = monaco.editor.getModel(uri);
@@ -47,7 +53,7 @@ const modelFor = (file: string, content: string) => {
   return monaco.editor.createModel(content, langFor(file), uri);
 };
 
-export function createEditor(props: Record<string, any>, onChange: () => void, setTitle: (t: string) => void, openAt?: (path: string, line: number, column: number) => void): PanelContent {
+export function createEditor(props: Record<string, any>, onChange: () => void, setTitle: (t: string) => void, openAt?: (path: string, line: number, column: number) => void, toast: (m: string) => void = () => {}): PanelContent {
   const el = document.createElement("div");
   el.style.cssText = "display:flex;flex-direction:column;width:100%;height:100%";
   const host = document.createElement("div");
@@ -75,7 +81,7 @@ export function createEditor(props: Record<string, any>, onChange: () => void, s
 
   if (openAt) openers.set(ed, openAt);
   const detachKeys = attachKeyMode(ed, status);
-  onTheme(() => monaco.editor.setTheme(monacoTheme()));
+  const offTheme = onTheme(() => monaco.editor.setTheme(monacoTheme()));
 
   let previewing = !!props.preview;
   const isMd = () => /\.(md|markdown)$/i.test(String(props.path ?? ""));
@@ -99,40 +105,70 @@ export function createEditor(props: Record<string, any>, onChange: () => void, s
     } catch { /* sin definiciones entre archivos */ }
   };
 
+  let blocked = "", closed = false, held: Disk | undefined, heldModel: monaco.editor.ITextModel | undefined;
+  /** Suelta el archivo. Si era el último editor y se cerró al cambiar de layout, sus cambios sin guardar se conservan */
+  const release = (keep = false) => {
+    if (!held || !heldModel) return;
+    if (--held.editors === 0) held.keep = keep && !heldModel.isDisposed() && heldModel.getValue() !== held.text;
+    held = heldModel = undefined;
+  };
   const load = async () => {
     if (!props.path) return;
-    const r = await fetch(`/api/file?path=${encodeURIComponent(props.path)}`);
-    if (r.ok) {
-      const j = await r.json();
-      const model = modelFor(j.path ?? props.path, j.content);
-      if (model.getValue() !== j.content) model.setValue(j.content);
+    blocked = "";
+    const r = await fetch(`/api/file?path=${encodeURIComponent(props.path)}`).catch(() => null);
+    const j = await r?.json().catch(() => null);
+    if (closed) return;
+    if (r?.ok && j) {
+      const bom = j.content.startsWith("\uFEFF"), content = bom ? j.content.slice(1) : j.content; // Monaco quita la marca BOM: se repone al guardar
+      const model = modelFor(j.path ?? props.path, content);
+      const d: Disk = disks.get(model) ?? { text: "", bom, editors: 0 };
+      disks.set(model, d); d.bom = bom;
+      if (d.editors > 0 && model.getValue() !== d.text) toast("Este archivo ya está abierto con cambios sin guardar: se muestran esos cambios");
+      else if (d.keep) toast("Se recuperaron los cambios que dejaste sin guardar");
+      else { if (model.getValue() !== content) model.setValue(content); d.text = model.getValue(); }
+      d.keep = false;
+      release(); held = d; held.editors++; heldModel = model;
       ed.setModel(model);
+      if (j.lossy) { blocked = "Este archivo es binario o no está en UTF-8: se abre solo para lectura, porque guardarlo lo estropearía"; toast(blocked); }
       if (/\.[cm]?[jt]sx?$/.test(String(j.path ?? props.path))) loadImports();
+    } else if (r?.status !== 404) {
+      blocked = `No se pudo leer el archivo (${j?.error ?? "sin respuesta del daemon"}): no se guardará encima. Vuelve a abrirlo.`;
+      toast(blocked);
     }
+    ed.updateOptions({ readOnly: !!blocked });
     setTitle(String(props.path).split(/[\\/]/).pop()!);
     syncPreview();
     if (props.line) { const n = Number(props.line); ed.revealLineInCenter(n); ed.setPosition({ lineNumber: n, column: Number(props.column) || 1 }); const dec = ed.createDecorationsCollection([{ range: new monaco.Range(n, 1, n, 1), options: { isWholeLine: true, className: "kern-hit-line" } }]); setTimeout(() => dec.clear(), 2500); }
   };
   load();
 
-  const put = (content: string) => fetch(`/api/file?path=${encodeURIComponent(props.path)}`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ content }) });
+  const put = async (content: string) => {
+    const r = await fetch(`/api/file?path=${encodeURIComponent(props.path)}`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ content: (held?.bom ? "\uFEFF" : "") + content }) }).catch(() => null);
+    if (!r?.ok) throw new Error((await r?.json().catch(() => null))?.error ?? "sin respuesta del daemon");
+    if (held) held.text = content;
+  };
   const save = async () => {
     if (!props.path) return;
-    await put(ed.getValue());
+    if (blocked) { toast(blocked); return; }
+    const text = ed.getValue(), version = ed.getModel()?.getVersionId();
+    try { await put(text); } catch (e) { toast("No se pudo guardar: " + (e as Error).message); return; }
     const saved = () => window.dispatchEvent(new CustomEvent("kern:saved", { detail: { path: props.path } }));
     if (localStorage.getItem("kern.formatOnSave") === "0") return saved();
     try {
       // Prettier lee el archivo ya guardado y devuelve el texto formateado
       const f = await (await fetch("/api/format", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ path: props.path }) })).json();
-      if (f.formatted && typeof f.content === "string" && f.content !== ed.getValue()) {
-        ed.executeEdits("format", [{ range: ed.getModel()!.getFullModelRange(), text: f.content }]);
-        await put(f.content);
+      const out = typeof f.content === "string" ? f.content.replace(/^\uFEFF/, "") : "";
+      // si se ha seguido escribiendo mientras tanto, no se toca: se formateará al guardar otra vez
+      if (f.formatted && out && out !== text && !closed && ed.getModel()?.getVersionId() === version) {
+        ed.executeEdits("format", [{ range: ed.getModel()!.getFullModelRange(), text: out }]);
+        await put(ed.getValue());
       }
     } catch { /* sin formateo: queda guardado tal cual */ }
     saved();
   };
-  ed.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, save);
+  // addAction y no addCommand: los comandos de Monaco son globales y Ctrl+S guardaría siempre el último editor abierto
+  ed.addAction({ id: "celyn.save", label: "Guardar", keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS], run: () => { void save(); } });
   ed.onDidChangeModelContent(() => { if (!props.path) { props.text = ed.getValue(); onChange(); } });
 
-  return { el, insertText: (t: string) => { ed.focus(); ed.trigger("kern", "type", { text: t }); }, focus: () => ed.focus(), dispose: () => { detachKeys(); ed.dispose(); }, searchText: () => ed.getValue() };
+  return { el, insertText: (t: string) => { ed.focus(); ed.trigger("kern", "type", { text: t }); }, focus: () => ed.focus(), dispose: (permanent?: boolean) => { closed = true; offTheme(); release(!permanent); detachKeys(); ed.dispose(); }, searchText: () => ed.getValue() };
 }

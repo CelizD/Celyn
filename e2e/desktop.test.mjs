@@ -196,3 +196,21 @@ test("escritorio con marca Celyn: solo CELYN_* (puerto, home, sin actualizacione
     assert.ok(fs.readdirSync(home).length > 0, "los datos se escriben en CELYN_HOME");
   } finally { await app.close().catch(() => {}); fs.rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); }
 });
+
+test("escritorio: la ventana no navega a otra web y solo abre fuera http, https y correo", async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "kern-desk-"));
+  const app = await electron.launch({
+    executablePath: require("electron"),
+    args: [path.join(ROOT, "desktop"), ...(process.platform === "linux" ? ["--no-sandbox"] : [])],
+    env: { ...process.env, KERN_PORT: String(PORT + 1), KERN_HOME: home, KERN_NO_UPDATE: "1", KERN_QUICK_KEY: "CommandOrControl+Alt+F8" },
+  });
+  try {
+    const page = await app.firstWindow();
+    await page.waitForFunction(() => window.kern, null, { timeout: 30000 });
+    await app.evaluate(({ shell }) => { globalThis.abiertos = []; shell.openExternal = async (u) => { globalThis.abiertos.push(u); }; });
+    await page.evaluate(() => { window.open("file:///etc/passwd"); window.open("https://ejemplo.test/a"); location.href = "https://ejemplo.test/b"; });
+    await page.waitForTimeout(1000);
+    assert.deepEqual(await app.evaluate(() => globalThis.abiertos), ["https://ejemplo.test/a"]);
+    assert.equal(new URL(page.url()).port, String(PORT + 1)); assert.ok(await page.evaluate(() => !!window.kern));
+  } finally { await app.close(); }
+});
