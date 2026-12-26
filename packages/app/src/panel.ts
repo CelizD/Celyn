@@ -13,6 +13,8 @@ export interface PanelContent {
   update?(props: Record<string, any>): void;
   /** text used by unified search */
   searchText?(): string;
+  /** líneas de la terminal tal como se ven, con las partidas ya unidas */
+  rows?(): string[];
   /** inserta texto donde está el cursor (portapapeles y fragmentos) */
   insertText?(text: string): void;
 }

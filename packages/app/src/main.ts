@@ -5,7 +5,7 @@ import { Palette, fuzzy, type Action } from "./palette";
 import { createTerminalGroup } from "./panels/terminals";
 import { BUILTIN, instantiate, collectVars, toTemplate, type Template } from "./templates";
 import { createNotes } from "./panels/notes";
-import { initVoran, speak, isShown, setShown, isVoiceOn, setVoiceOn, voices, voiceName, setVoiceName, getRate, setRate, getPitch, setPitch, getVolume, setVolume, COLORS, getColor, setColor, dictate } from "./voran";
+import { initVoran, speak, isShown, setShown, isVoiceOn, setVoiceOn, voices, voiceName, setVoiceName, getRate, setRate, getPitch, setPitch, getVolume, setVolume, COLORS, getColor, setColor, dictate, type VoiceTarget } from "./voran";
 import { say } from "./say";
 import { initBackdrop, setBackdrop, getBackdrop, BACKDROPS, refreshBackdrop, imageAvailable } from "./backdrop";
 import { EFFECTS, getEffect, setEffect, getDim, setDim, getGlass, setGlass, pickImage, clearImage } from "./wallpaper";
@@ -40,7 +40,8 @@ import { createTasks } from "./panels/tasks";
 import { createPomodoro } from "./panels/pomodoro";
 import { createBrowser } from "./panels/browser";
 import { createGithub, createGitlab, createLinear, createAccounts } from "./panels/lists";
-import { createAgent, lastAgents, pollAgents } from "./panels/agent";
+import { changedFiles, createAgent, lastAgents, pollAgents, watchAgents } from "./panels/agent";
+import { findSummary, isAsking, VOICE_NOTE, Watch } from "./agentvoice";
 import { socket } from "./ws";
 import { showTour, maybeTour } from "./tour";
 import { clientId, uid, saveLayout, loadLayout, listLayouts, migrateLayout, type Layout, type PanelState, type PanelType } from "./state";
@@ -231,23 +232,90 @@ async function launchAgent(opts?: { count?: number }) {
   localStorage.setItem("kern.repo", repo);
   const role = await askText(`Rol (${meta.roles.join(", ")})`, "implementacion");
   if (role === null) return;
-  const preset = await askText("Agente: claude, codex, aider o un comando propio ($KERN_PROMPT contiene la tarea)", "claude");
+  const preset = await askText("Agente: claude, codex, aider o un comando propio ($KERN_PROMPT contiene la tarea)", localStorage.getItem("kern.agent.preset") ?? "claude");
   if (preset === null) return;
-  const cmd = ({ claude: 'claude "$KERN_PROMPT"', codex: 'codex "$KERN_PROMPT"', aider: 'aider --message "$KERN_PROMPT"' } as Record<string, string>)[preset] ?? preset;
+  localStorage.setItem("kern.agent.preset", preset); localStorage.setItem("kern.agent.role", role);
   const task = await askText("Tarea para el agente", "");
   if (task === null) return;
-  const n = opts?.count ?? 1;
+  const err = await spawnAgents({ repo, role, preset, task, count: opts?.count });
+  if (err) await tell(err);
+}
+
+/** Crea los agentes y sus paneles. Devuelve el mensaje de error, o null si todo fue bien */
+async function spawnAgents({ repo, role, preset, task, count: n = 1, voice = false }: { repo: string; role: string; preset: string; task: string; count?: number; voice?: boolean }): Promise<string | null> {
+  const cmd = ({ claude: 'claude "$KERN_PROMPT"', codex: 'codex "$KERN_PROMPT"', aider: 'aider --message "$KERN_PROMPT"' } as Record<string, string>)[preset] ?? preset;
   for (let i = 0; i < n; i++) {
     const id = uid();
-    const r = await fetch("/api/agents", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id, repo, role, command: cmd, prompt: task }) });
+    const r = await fetch("/api/agents", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id, repo, role, command: cmd, prompt: voice ? `${task}\n\n${VOICE_NOTE}` : task }) });
     const j = await r.json();
-    if (!r.ok) { await tell(j.error); return; }
+    if (!r.ok) return j.error ?? "No se pudo lanzar el agente";
     const c = canvas.toWorld(canvas.center().x, canvas.center().y);
     const p = addPanel({ id, type: "agent", x: c.x - 320 + i * 40, y: c.y - 220 + i * 40, w: 640, h: 440, title: j.name, props: { agentId: id, name: j.name, role: j.role, repo: j.repo, worktree: j.worktree } });
     p.focus();
+    if (voice) followAgent(id, null);
   }
   persist();
   pollAgents();
+  return null;
+}
+
+// ---- voz con los agentes: se les dicta y se lee su respuesta ----
+const agentPanel = (aid: string) => [...panels.values()].find((p) => p.state.type === "agent" && p.state.props.agentId === aid);
+const followed = new Map<string, Watch>();
+let unfollow: (() => void) | null = null;
+function followAgent(id: string, before: string | null) {
+  followed.set(id, new Watch(before, Date.now()));
+  unfollow ??= watchAgents((rows) => {
+    for (const [aid, w] of followed) {
+      const me = rows.find((x) => x.id === aid), p = agentPanel(aid);
+      if (!p) { followed.delete(aid); continue; } // panel cerrado
+      if (!me) continue;
+      const news = w.look({ status: me.status, rows: p.content?.rows?.() ?? [] }, Date.now());
+      if (!news) continue;
+      if (news.kind === "asking") { say(`${me.name} te pide permiso. Respóndele en su panel.`, "error"); continue; }
+      followed.delete(aid);
+      if (news.kind === "result") say(`${me.name}: ${news.text}`, "ok");
+      else void fetch(`/api/agent/${aid}/diff`).then((x) => x.json()).then((j) => changedFiles(j.diff ?? ""), () => 0)
+        .then((n) => say(`${me.name} terminó${n ? ` y cambió ${n === 1 ? "un archivo" : n + " archivos"}` : ""}. Revisa su panel.`, "ok"));
+    }
+    if (!followed.size) queueMicrotask(() => { if (!followed.size) { unfollow?.(); unfollow = null; } });
+  });
+}
+const ASKING_MSG = "El agente está pidiendo permiso. Respóndele en su panel antes de mandarle otra cosa.";
+/** Escribe a un agente en marcha y pulsa Intro. Nunca con una pregunta de permiso a la vista: Intro podría aceptarla */
+async function tellAgent(id: string, text: string): Promise<string | null> {
+  const p = agentPanel(id);
+  if (!p) return "Ese agente ya no está abierto.";
+  const rows = () => p.content?.rows?.() ?? [];
+  await pollAgents();
+  if (lastAgents.find((a) => a.id === id)?.status === "done") return "Ese agente ya terminó. Lanza uno nuevo.";
+  if (isAsking(rows())) return ASKING_MSG;
+  const before = findSummary(rows());
+  socketSend({ type: "input", id, data: `${text} (${VOICE_NOTE})` });
+  await new Promise((res) => setTimeout(res, 300)); // aparte: muchos agentes toman texto e Intro juntos por un pegado
+  if (isAsking(rows())) return ASKING_MSG;
+  socketSend({ type: "input", id, data: "\r" });
+  followAgent(id, before);
+  p.focus();
+  return null;
+}
+/** A quién se le puede dictar; el primero es el que se propone */
+function voiceTargets(agentFirst: boolean): VoiceTarget[] {
+  const cur = focusedPanel(), alive = [...panels.values()].filter((p) => p.state.type === "agent" && lastAgents.find((a) => a.id === p.state.props.agentId)?.status !== "done");
+  const agent = (p: Panel): VoiceTarget => { const name = p.state.props.name ?? p.state.title; const aid: string = p.state.props.agentId; return { id: aid, label: name, verb: "Enviar", send: (t) => tellAgent(aid, t) }; };
+  const repo = localStorage.getItem("kern.repo"), where = repo?.replace(/[\\/]+$/, "").split(/[\\/]/).pop();
+  const fresh: VoiceTarget = { id: "new", label: where && where !== "~" ? `Agente nuevo en ${where}` : "Agente nuevo", verb: "Lanzar", send: async (t) => {
+    const dir = repo && repo !== "~/" ? repo : await askText("Ruta del repositorio git", "~/");
+    if (!dir) return "Falta la carpeta del proyecto.";
+    const err = await spawnAgents({ repo: dir, role: localStorage.getItem("kern.agent.role") ?? "implementacion", preset: localStorage.getItem("kern.agent.preset") ?? "claude", task: t, voice: true });
+    if (!err) localStorage.setItem("kern.repo", dir);
+    return err;
+  } };
+  const note: VoiceTarget = { id: "note", label: "Nota nueva", verb: "Guardar", send: async (t) => { newPanel("notes", { text: t }, "dictado"); return null; } };
+  const here: VoiceTarget[] = cur?.content?.insertText ? [{ id: "panel", label: cur.state.title, verb: "Insertar", send: async (t) => { cur.content.insertText!(t); return null; } }] : [];
+  const agents = alive.sort((a, b) => Number(b === cur) - Number(a === cur)).map(agent);
+  if (agentFirst || cur?.state.type === "agent") return [...agents, fresh, ...here, note];
+  return [...here, ...(here.length ? [] : [note]), ...agents, fresh, ...(here.length ? [note] : [])];
 }
 
 async function sendContext(agentId: string) {
@@ -317,6 +385,7 @@ async function actions(q: string): Promise<Action[]> {
     { label: isVoiceOn() ? "Voran: silenciar la voz" : "Voran: activar la voz", run: () => { setVoiceOn(!isVoiceOn()); toast(isVoiceOn() ? "Voran hablará" : "Voran en silencio"); } },
     { label: "Voran: decir algo (probar la voz)", run: () => { if (!isShown()) setShown(true); speak("Hola, soy Voran. Si me oyes, la voz funciona.", "ok"); } },
     { label: "Dictar con la voz (hablas y se escribe)", run: () => dictate() },
+    { label: "Hablar con un agente", hint: "le dictas y te lee el resultado", run: () => dictate(true) },
     ...voices().filter((v) => v.lang.toLowerCase().startsWith("es")).slice(0, 8).map((v) => ({ label: `Voran: voz ${v.name}`, hint: (voiceName() ? voiceName() === v.name : false) ? "activa" : v.lang, run: () => { setVoiceName(v.name); speak(`Esta es mi voz: ${v.name}.`, "info"); } })),
     { label: "Voran: hablar más rápido", hint: `${getRate()}×`, run: () => { setRate(getRate() + 0.1); speak("Hablo más rápido.", "info"); } },
     { label: "Voran: hablar más lento", hint: `${getRate()}×`, run: () => { setRate(getRate() - 0.1); speak("Hablo más lento.", "info"); } },
@@ -622,10 +691,7 @@ socket.onStatus((up) => {
   if (up) { toast("Conexión con el daemon recuperada"); say("Conexión con el daemon recuperada.", "ok"); }
   else say("Perdí la conexión con el daemon. Intento reconectar.", "error");
 });
-initVoran({
-  name: () => { const p = focusedPanel(); return p?.content?.insertText ? p.state.title : null; },
-  insert: (text) => { const c = focusedPanel()?.content; if (c?.insertText) c.insertText(text); else newPanel("notes", { text }, "dictado"); },
-});
+initVoran(voiceTargets);
 initSounds();
 watchClipboard();
 // primer encuentro: se presenta una sola vez, con el primer gesto del usuario (los navegadores no dejan hablar antes)

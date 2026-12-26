@@ -77,6 +77,14 @@ export function createTerminal(id: string, cwd?: string, run?: string, envFile?:
     onResize() { try { fit.fit(); } catch {} },
     focus() { term.focus(); },
     insertText(t: string) { term.paste(t); term.focus(); },
+    rows() {
+      const b = term.buffer.active, out: string[] = [];
+      for (let y = Math.max(0, b.length - 400); y < b.length; y++) {
+        const l = b.getLine(y); if (!l) continue;
+        if (l.isWrapped && out.length) out[out.length - 1] += l.translateToString(true); else out.push(l.translateToString(true));
+      }
+      return out;
+    },
     dispose(permanent?: boolean) { closed = true; offReconnect(); offTheme(); if (permanent) socket.send({ type: "kill", id }); socket.unsubscribe(id); term.dispose(); },
     searchText() { return ser.serialize().replace(/\x1b\[[0-9;?]*[A-Za-z]/g, ""); },
   };

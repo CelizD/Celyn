@@ -263,16 +263,18 @@ button { display:inline-flex; align-items:center; justify-content:center; gap:5p
 @keyframes vr-wave { from { transform:scaleY(.14); } 45% { transform:scaleY(.5); } to { transform:scaleY(.95); } }
 @keyframes vr-wait { from { opacity:.25; } to { opacity:1; } }
 .vr-cap { display:none; min-width:0; max-height:88px; overflow:hidden; overflow-wrap:anywhere; margin-right:6px; padding:8px 0; font-size:13.5px; line-height:1.4; }
-#voran.vr-open:not(.vr-form-on) .vr-cap { display:block; }
+#voran.vr-open .vr-cap { display:block; }
+.vr-form-on .vr-cap { position:absolute; left:14px; right:14px; bottom:calc(100% + 8px); margin:0; padding:9px 14px; background:var(--panel); border:1px solid var(--c); border-radius:12px; box-shadow:var(--shadow); }
 .vr-bubble { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
 .vr-form { flex:1; min-width:0; display:flex; align-items:center; gap:4px; } .vr-form[hidden] { display:none; }
 .vr-text { flex:1; min-width:0; height:36px; padding:0 4px; border:0; background:none; color:var(--text); font:14px var(--sans); outline:none; }
+.vr-to { flex:0 1 auto; min-width:0; max-width:150px; height:32px; padding:0 6px; border:1px solid var(--border); border-radius:16px; background:var(--panel-2); color:var(--text); font:13px var(--sans); text-overflow:ellipsis; }
 #voran .vr-send { width:auto; padding:0 14px; background:var(--accent); color:var(--on-accent); }
 #voran .vr-send:hover { background:var(--accent); color:var(--on-accent); } #voran .vr-send:disabled { background:var(--chip); color:var(--dim); cursor:default; }
 #voran .vr-mic { color:var(--text); }
 #voran .vr-mic[aria-pressed="true"] { background:var(--c); color:var(--panel); }
 @media (max-width:1180px) { #voran, #voran.vr-form-on { bottom:60px; max-width:min(600px, calc(100vw - var(--l) - 24px)); } }
-@media (max-width:720px) { #voran, #voran.vr-form-on { --l:0px; bottom:12px; } .vr-form-on .vr-wave, .vr-form-on .vr-body { display:none; } }
+@media (max-width:720px) { #voran, #voran.vr-form-on { --l:0px; bottom:12px; } .vr-form-on .vr-wave, .vr-form-on .vr-body { display:none; } #voran .vr-form { flex-wrap:wrap; padding:6px 0; } .vr-text { flex-basis:100%; } .vr-to { flex:1; max-width:none; } }
 @media (prefers-reduced-motion: reduce) { .vr-speaking .vr-wave i, .vr-listening .vr-wave i { transform:scaleY(.5); } }
 /* Diálogos propios (el escritorio no tiene prompt/confirm/alert) */
 .kdlg-wrap { position:fixed; inset:0; z-index:9000; background:var(--overlay); display:flex; align-items:center; justify-content:center; padding:16px; }

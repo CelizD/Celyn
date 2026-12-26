@@ -91,35 +91,43 @@ export const setPitch = (n: number) => localStorage.setItem("kern.voran.pitch", 
 export const setVolume = (n: number) => localStorage.setItem("kern.voran.volume", String(Math.round(Math.min(1, Math.max(0, n)) * 10) / 10));
 
 // ---------- Dictado ----------
-interface Target { name(): string | null; insert(text: string): void }
+export interface VoiceTarget { id: string; label: string; /** texto del botón */ verb: string; /** null si salió bien; si no, el motivo, y lo dictado se conserva */ send(text: string): Promise<string | null> }
+type Targets = (agentFirst: boolean) => VoiceTarget[];
 let listening: (() => void) | null = null, starting = false;
-let toggleMic: () => void = () => {};
+let toggleMic: (agentFirst?: boolean) => void = () => {};
 /** Empieza o termina de dictar (paleta y botón del micrófono) */
-export const dictate = () => { if (!isShown()) setShown(true); toggleMic(); };
+export const dictate = (agentFirst = false) => { if (!isShown()) setShown(true); toggleMic(agentFirst); };
 
-function initMic(bars: HTMLElement[], target: Target) {
-  const form = document.createElement("form"), input = document.createElement("input"), send = document.createElement("button"), cancel = document.createElement("button"), mic = document.createElement("button");
+function initMic(bars: HTMLElement[], targets: Targets) {
+  const form = document.createElement("form"), input = document.createElement("input"), send = document.createElement("button"), cancel = document.createElement("button"), mic = document.createElement("button"), to = document.createElement("select");
+  let list: VoiceTarget[] = [], sending = false;
+  const target = () => list.find((t) => t.id === to.value) ?? list[0];
+  to.className = "vr-to"; to.setAttribute("aria-label", "Para quién es"); to.title = "Para quién es";
   form.className = "vr-form"; form.hidden = true;
   input.className = "vr-text"; input.setAttribute("aria-label", "Texto dictado"); input.autocomplete = "off";
-  send.className = "vr-send"; send.type = "submit"; send.textContent = "Insertar";
+  send.className = "vr-send"; send.type = "submit";
   cancel.className = "vr-x"; cancel.type = "button"; cancel.innerHTML = icon("close", 15); cancel.title = "Descartar"; cancel.setAttribute("aria-label", "Descartar lo dictado");
   mic.className = "vr-mic"; mic.type = "button";
-  form.append(input, send, cancel);
+  form.append(input, to, send, cancel);
   const sync = () => {
     const on = !!listening; mic.innerHTML = icon(on ? "stop" : "mic", 17); mic.title = on ? "Terminar de dictar" : "Dictar: habla y se escribe"; mic.setAttribute("aria-label", mic.title); mic.setAttribute("aria-pressed", String(on));
-    root.classList.toggle("vr-listening", on); send.disabled = !input.value.trim();
+    root.classList.toggle("vr-listening", on); send.disabled = sending || !input.value.trim(); send.textContent = target()?.verb ?? "Insertar";
     input.placeholder = on ? "Te escucho…" : "Escribe o dicta";
   };
   const close = () => { listening?.(); listening = null; input.value = ""; form.hidden = true; root.classList.remove("vr-form-on"); sync(); };
-  const open = () => { form.hidden = false; root.classList.add("vr-form-on"); const n = target.name(); send.title = n ? `Insertar en «${n}»` : "Guardar en una nota nueva"; sync(); input.focus(); };
+  const open = (agentFirst: boolean) => {
+    list = targets(agentFirst); to.replaceChildren(...list.map((t) => new Option(t.label, t.id)));
+    form.hidden = false; root.classList.add("vr-form-on"); sync(); input.focus();
+  };
+  const fail = (msg: string) => { typeOut(msg, 400); show(msg, "error", 6000); };
 
-  const start = async () => {
+  const start = async (agentFirst: boolean) => {
     if (starting) return;
     starting = true;
     try {
       stopSpeaking();
       if (!canDictate()) { // el campo sirve igual con el dictado del sistema operativo
-        open();
+        open(agentFirst);
         const how = /Win/i.test(navigator.userAgent) ? "pulsa Windows + H y habla" : /Mac/i.test(navigator.userAgent) ? "pulsa dos veces la tecla del micrófono (o Fn) y habla" : "ábrela en Chrome, Edge o Safari";
         input.placeholder = `Aquí no hay dictado propio: ${how}`; return;
       }
@@ -128,7 +136,7 @@ function initMic(bars: HTMLElement[], target: Target) {
         if (!await askConfirm("Para escribir lo que dices, tu navegador envía el audio a su fabricante (Google, Microsoft o Apple). Celyn no lo recibe ni lo guarda.\n\nNo dictes contraseñas. ¿Usar el dictado?")) return;
         localStorage.setItem("kern.voran.cloud", "1");
       }
-      open();
+      open(agentFirst);
       const before = input.value.trim();
       let mine: (() => void) | null = null, ended = false;
       mine = listen(local, {
@@ -140,24 +148,34 @@ function initMic(bars: HTMLElement[], target: Target) {
           if (form.hidden) return sync();
           sync();
           if (!input.value.trim()) close(); else input.focus();
-          if (error) { typeOut(error, 400); show(error, "error", 5000); }
+          if (error) fail(error);
         },
       });
       if (!ended) listening = mine;
       sync();
     } finally { starting = false; }
   };
-  toggleMic = () => { if (listening) listening(); else void start(); };
+  toggleMic = (agentFirst = false) => { if (listening) listening(); else void start(agentFirst); };
+  to.addEventListener("change", sync);
   mic.addEventListener("click", () => toggleMic());
   cancel.addEventListener("click", close);
   input.addEventListener("input", sync);
   input.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Escape") close(); });
-  form.addEventListener("submit", (e) => { e.preventDefault(); const t = input.value.replace(/\s+/g, " ").trim(); if (!t) return; close(); target.insert(t); }); // sin saltos de línea: en la terminal nunca se ejecuta solo
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const text = input.value.replace(/\s+/g, " ").trim(), t = target(); // sin saltos de línea: en la terminal nunca se ejecuta solo
+    if (!text || !t || sending) return;
+    listening?.(); listening = null; sending = true; sync();
+    let error: string | null;
+    try { error = await t.send(text); } catch { error = "No se pudo enviar. Lo dictado sigue aquí."; }
+    sending = false;
+    if (error) { sync(); fail(error); } else close();
+  });
   sync();
   return { form, mic };
 }
 
-export function initVoran(target: Target) {
+export function initVoran(targets: Targets) {
   root = document.createElement("div");
   root.id = "voran"; root.dataset.mood = "idle"; root.setAttribute("role", "group"); root.setAttribute("aria-label", "Voz");
   const wave = document.createElement("div"); wave.className = "vr-wave"; wave.setAttribute("aria-hidden", "true");
@@ -167,7 +185,7 @@ export function initVoran(target: Target) {
   bubble = document.createElement("div"); bubble.className = "vr-bubble"; bubble.setAttribute("role", "status"); bubble.setAttribute("aria-live", "polite");
   btn = document.createElement("button"); btn.className = "vr-body"; btn.type = "button";
   btn.addEventListener("click", () => { setVoiceOn(!isVoiceOn()); if (isVoiceOn()) speak("Voz activada. Aquí estoy.", "ok"); else { typeOut("Voz silenciada. Seguiré avisando por escrito.", 500); show("Voz silenciada. Seguiré avisando por escrito.", "info", 3000); } });
-  const { form, mic } = initMic(bars, target);
+  const { form, mic } = initMic(bars, targets);
   root.append(wave, caption, bubble, form, mic, btn);
   document.body.append(root);
   place(); syncBtn(); dress();
