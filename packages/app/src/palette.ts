@@ -62,7 +62,7 @@ export class Palette {
 
 /** Icono según de qué habla la acción; el orden importa: gana la primera que coincide */
 const ICONS: [RegExp, string][] = [
-  [/voran|dictar/i, "mic"], [/celular|móvil/i, "phone"], [/agente/i, "agent"], [/ssh|terminal|comando|shell/i, "terminal"], [/github/i, "github"], [/gitlab/i, "gitlab"], [/linear/i, "linear"], [/docker|contenedor/i, "docker"], [/sql/i, "sql"], [/http/i, "http"],
+  [/voran|dictar|^hablar con/i, "mic"], [/celular|móvil/i, "phone"], [/agente/i, "agent"], [/ssh|terminal|comando|shell/i, "terminal"], [/github/i, "github"], [/gitlab/i, "gitlab"], [/linear/i, "linear"], [/docker|contenedor/i, "docker"], [/sql/i, "sql"], [/http/i, "http"],
   [/worktree|rama|\bgit\b/i, "git"], [/navegador/i, "browser"], [/compar/i, "compare"], [/buscar/i, "search"], [/nota/i, "notes"], [/tests?\b/i, "check"], [/tarea|todo/i, "checkSquare"], [/logs?\b/i, "logs"], [/variables/i, "env"], [/depurador/i, "bug"], [/problemas/i, "warn"], [/pomodoro/i, "clock"], [/zona/i, "zone"],
   [/snapshot/i, "snapshot"], [/layout|plantilla|ordenar|alinear|zoom|minimapa/i, "layout"], [/tema|contraste/i, "sun"], [/fondo|paleta/i, "eye"], [/cuentas|token|clave|bóveda/i, "key"], [/slack|discord|aviso|notific/i, "bell"], [/plugin/i, "plugin"], [/hook/i, "hook"], [/auditor|segur/i, "shield"], [/historial|replay/i, "history"], [/enlaz/i, "link"], [/copia|export|import/i, "download"], [/editor/i, "editor"], [/archivo/i, "files"],
 ];

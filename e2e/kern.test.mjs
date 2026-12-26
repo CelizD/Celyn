@@ -2214,3 +2214,40 @@ test("barra de voz: las ondas y el texto siguen a la voz; dictar pide permiso, e
     assert.equal(await bar.isVisible(), true);
   });
 });
+
+test("voz con agentes: se le dicta la tarea, se lee su resumen, se le sigue hablando y nunca se responde a un permiso", { timeout: 90000 }, async () => {
+  const repo = tempRepo();
+  // agente falso: repite lo que recibe (como hacen los de verdad), trabaja y contesta
+  const cmd = `echo "TAREA: $KERN_PROMPT"; echo cambio >> f.txt; sleep 1; echo; echo "CELYN_VOZ: Cambié el archivo que pediste."; echo; while read -r l; do echo; if [[ "$l" == *borra* ]]; then echo "Borrar? (y/n)"; read -r r; echo "RESPUESTA=[$r]"; else echo "oído"; echo; echo "CELYN_VOZ: Hecho por segunda vez."; echo; fi; done`;
+  await withApp(async ({ page, act, answers }) => {
+    await page.addInitScript(([repo, cmd]) => {
+      window.__spoken = [];
+      window.SpeechSynthesisUtterance = class { constructor(t) { this.text = t; } };
+      Object.defineProperty(window, "speechSynthesis", { configurable: true, value: { speak(u) { window.__spoken.push(u.text); setTimeout(() => u.onend(), 30); }, cancel() {}, getVoices() { return []; }, addEventListener() {} } });
+      window.SpeechRecognition = window.webkitSpeechRecognition = class { constructor() { window.__rec = this; } start() { this.on = true; } stop() { this.on = false; setTimeout(() => this.onend(), 10); } };
+      for (const [k, v] of Object.entries({ "kern.voran.met": "1", "kern.voran.summary": "0", "kern.voran.cloud": "1", "kern.repo": repo, "kern.agent.preset": cmd, "kern.agent.role": "libre" })) localStorage.setItem(k, v);
+    }, [repo, cmd]);
+    await page.reload(); await page.waitForFunction(() => window.kern);
+    const dictate = async (t) => { await page.waitForFunction(() => window.__rec?.on); await page.evaluate((t) => { window.__rec.onresult({ results: [Object.assign([{ transcript: t }], { isFinal: true })] }); }, t); };
+    const spoken = (re) => page.waitForFunction((r) => window.__spoken.some((t) => new RegExp(r).test(t)), re.source, { timeout: 20000 });
+    await act("Hablar con un agente"); await dictate("cambia el archivo");
+    assert.match(await page.locator(".vr-to option:checked").innerText(), /^Agente nuevo en kern-repo/); assert.equal(await page.locator(".vr-send").innerText(), "Lanzar");
+    assert.equal(await page.locator(".panel").count(), 0, "no se lanza nada hasta confirmarlo");
+    await page.locator(".vr-send").click();
+    await page.waitForSelector(".ag-status"); await spoken(/: Cambié el archivo que pediste\.$/);
+    assert.equal(await page.evaluate(() => window.__spoken.length), 1, "lee el resumen, no la petición");
+    // seguir hablando: el agente enfocado es el destino
+    await page.locator(".vr-mic").click(); await dictate("otra cosa"); assert.equal(await page.locator(".vr-send").innerText(), "Enviar");
+    if (process.env.CELYN_SHOTS) await page.screenshot({ path: `${process.env.CELYN_SHOTS}/voz-agente.png` });
+    await page.locator(".vr-send").click(); await spoken(/: Hecho por segunda vez\.$/);
+    // pide permiso: avisa, y lo que se dicte no se envía ni se pierde
+    await page.locator(".vr-mic").click(); await dictate("borra todo"); await page.locator(".vr-send").click(); await spoken(/te pide permiso/);
+    await page.locator(".vr-mic").click(); await dictate("sí"); await page.locator(".vr-send").click();
+    await page.waitForFunction(() => /está pidiendo permiso/.test(document.querySelector(".vr-bubble").textContent));
+    assert.equal(await page.inputValue(".vr-text"), "sí"); await page.waitForTimeout(600);
+    assert.equal(await page.evaluate(() => document.querySelector(".ag-term .xterm-rows").innerText.includes("RESPUESTA")), false);
+    if (process.env.CELYN_SHOTS) await page.screenshot({ path: `${process.env.CELYN_SHOTS}/voz-permiso.png` });
+    await page.locator(".vr-x").click();
+    assert.equal(answers.length, 0);
+  });
+});

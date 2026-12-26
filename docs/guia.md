@@ -29,6 +29,8 @@ Escribe `Ctrl+K` (o pulsa el campo grande) y empieza a teclear lo que quieres ha
 | Buscar en el código | Panel **Buscar**; un clic abre el archivo en esa línea. Reemplazar tiene **Deshacer** |
 | Varias terminales en un panel | Botón **+** y **Dividir** dentro de la terminal |
 | Apuntar ideas | **Nota** con Markdown y vista previa |
+| Dictar en vez de escribir | Micrófono de la barra de abajo; revisa el texto y pulsa **Insertar** |
+| Pedirle algo a un agente hablando | Barra lateral → **Hablar con un agente**; cuando termina, Celyn te lee el resumen |
 | Recordar un comando de ayer | Panel **Historial**: busca en todo lo que escribiste |
 | Editar `.env` sin enseñar secretos | Panel **Variables** (valores ocultos; avisa si falta en `.gitignore`) |
 | Unir dos paneles | `Ctrl+K` → «enlazar». Entre dos agentes, la flecha pasa el resultado del primero al segundo |

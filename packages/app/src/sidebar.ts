@@ -100,7 +100,7 @@ export function initSidebar(d: Deps) {
     const run = (a: Action) => async () => { picked(); await a.run(); if (isOpen()) void render(); };
 
     top.replaceChildren();
-    for (const [name, label, re, hint] of [["terminal", "Nueva terminal", /^Nueva terminal$/, ""], ["agent", "Lanzar agente", /^Lanzar agente…$/, ""]] as [string, string, RegExp, string][]) {
+    for (const [name, label, re, hint] of [["terminal", "Nueva terminal", /^Nueva terminal$/, ""], ["agent", "Lanzar agente", /^Lanzar agente…$/, ""], ["mic", "Hablar con un agente", /^Hablar con un agente$/, ""]] as [string, string, RegExp, string][]) {
       const a = acts.find((x) => re.test(x.label));
       if (a) top.append(item(name, label, run(a), hint ? el("kbd", "", hint) : undefined));
     }

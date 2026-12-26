@@ -28,7 +28,9 @@ function subscribe(f: Sub) {
   poll();
   return () => { subs.delete(f); if (!subs.size) { clearInterval(timer); timer = undefined; } };
 }
-export { poll as pollAgents };
+export { poll as pollAgents, subscribe as watchAgents };
+/** Archivos distintos que hay en un diff de git */
+export const changedFiles = (d: string) => parseDiff(d).length;
 
 interface Hunk { text: string }
 interface FileDiff { file: string; header: string; isNew: boolean; hunks: Hunk[] }
@@ -174,6 +176,7 @@ export function createAgent(props: Record<string, any>, setTitle: (t: string) =>
     onResize: () => term.onResize?.(),
     focus: () => term.focus?.(),
     dispose: (permanent) => { unsub(); stopReplay(); offTheme(); rterm?.dispose(); term.dispose?.(permanent); },
+    rows: () => term.rows?.() ?? [],
     searchText: () => diffText + "\n" + (term.searchText?.() ?? ""),
   };
 }
