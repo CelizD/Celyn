@@ -3,12 +3,11 @@ import type { PanelContent } from "../panel";
 import { Terminal } from "@xterm/xterm";
 import { createTerminal } from "./terminal";
 import { onTheme, xtermTheme } from "../theme";
-import { icon, withIcon, dot } from "../icons";
+import { icon, withIcon } from "../icons";
 import { esc } from "../html.js";
+import { AGENT_STATE, type AgentStatus } from "../agentstate";
 
-export interface AgentRow { id: string; name: string; role: string; repo: string; branch: string; worktree: string; status: "working" | "waiting" | "idle" | "done" }
-
-const ICON: Record<string, string> = { working: `${dot("ok")} trabajando`, waiting: `${dot("warn")} esperando aprobación`, idle: `${dot("idle")} inactivo`, done: `${dot("off")} terminado` };
+export interface AgentRow { id: string; name: string; role: string; repo: string; branch: string; worktree: string; status: AgentStatus }
 
 // shared poller
 type Sub = (rows: AgentRow[]) => void;
@@ -68,7 +67,7 @@ export function createAgent(props: Record<string, any>, setTitle: (t: string) =>
   const termEl = el.querySelector<HTMLElement>(".ag-term")!;
   const statusEl = el.querySelector<HTMLElement>(".ag-status")!;
   let view: "term" | "diff" | "replay" = "term";
-  let diffText = "";
+  let diffText = "", shown = "";
 
   const replayEl = el.querySelector<HTMLElement>(".ag-replay")!;
   const show = (v: "term" | "diff" | "replay") => {
@@ -164,10 +163,14 @@ export function createAgent(props: Record<string, any>, setTitle: (t: string) =>
 
   const unsub = subscribe((rows) => {
     const me = rows.find((r) => r.id === id);
-    if (!me) { statusEl.textContent = "agente no encontrado"; return; }
-    statusEl.innerHTML = `${ICON[me.status]} · ${esc(me.role)} · ${esc(me.branch)}`;
-    setTitle(`${me.name} — ${me.status}`);
-    el.dataset.status = me.status;
+    const now = me?.status ?? "", changed = el.dataset.status !== now;
+    el.dataset.status = now;
+    const name = me?.name ?? props.name;
+    if (name && name !== shown) setTitle(shown = name); // sin el estado: el nombre se guarda con el layout
+    if (changed) window.dispatchEvent(new Event("kern:panel"));
+    if (!me) { statusEl.textContent = "Agente no encontrado"; return; }
+    const mark = document.createElement("span"); mark.className = "dot " + AGENT_STATE[me.status].dot;
+    statusEl.replaceChildren(mark, ` ${AGENT_STATE[me.status].text} · ${me.role} · ${me.branch}`);
     if (view === "diff" && me.status === "working") loadDiff();
   });
 

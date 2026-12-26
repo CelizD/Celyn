@@ -1,4 +1,5 @@
 // Página del celular: se conecta con la computadora a través del puente y muestra sus terminales a pantalla completa
+import { AGENT_STATE, type AgentStatus } from "../agentstate";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
@@ -104,12 +105,11 @@ const title = () => { $("title").textContent = terms.find((t) => t.id === view)?
 // ---------- lista de terminales ----------
 function drawer(open: boolean) { $("drawer").hidden = !open; $("menu").setAttribute("aria-expanded", String(open)); if (open) { draw(); say({ t: "list" }); } }
 function draw() {
-  const status: Record<string, string> = { working: "trabajando", waiting: "esperando tu respuesta", done: "terminado" };
   $("drawer").replaceChildren(
     button("+ Terminal nueva", () => { drawer(false); say({ t: "new", ...dims() }); }, "main"),
     ...terms.map((t) => {
       const row = el("div", "", "item"), b = button(t.title, () => { drawer(false); say({ t: "open", id: t.id, ...dims() }); }, "open");
-      b.append(el("small", t.agent ? "agente · " + (status[t.agent] ?? t.agent) : t.cwd));
+      b.append(el("small", t.agent ? "agente · " + (AGENT_STATE[t.agent as AgentStatus]?.text.toLowerCase() ?? "") : t.cwd));
       if (t.id === view) b.setAttribute("aria-current", "true");
       const x = button("×", () => { if (confirm(`¿Cerrar «${t.title}»? Se detendrá lo que esté ejecutando.`)) { say({ t: "kill", id: t.id }); setTimeout(() => say({ t: "list" }), 300); } });
       x.setAttribute("aria-label", "Cerrar " + t.title);

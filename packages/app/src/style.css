@@ -119,6 +119,8 @@ body.sb-open #sidebar { transform:none; visibility:visible; transition:transform
 .sb-item .ico { display:flex; flex:none; color:var(--dim); }
 .sb-item .lbl { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .sb-item kbd { color:var(--dim); font-size:11px; }
+.sb-state { display:flex; align-items:center; gap:6px; padding-bottom:5px; font-size:12px; font-weight:400; color:var(--dim); } .sb-state.warn { color:var(--warn); font-weight:600; } .sb-state .dot { width:7px; height:7px; }
+.sb-item .lbl:has(.sb-state) { padding-top:5px; }
 .sb-item .x { display:flex; padding:4px; border-radius:6px; color:var(--dim); opacity:0; }
 .sb-item:hover .x, .sb-item:focus-within .x, .sb-item.active .x { opacity:1; }
 .sb-item .x:hover { color:var(--text); background:var(--border); }

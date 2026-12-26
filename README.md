@@ -40,7 +40,7 @@ No hecho (a propósito): firma del instalador y nube/cuentas (requieren servicio
 ## Fase 3 — Agentes
 Paleta (`Ctrl+K`):
 - **Lanzar agente…** / **varios en paralelo**: pide repo, rol, agente (`claude`, `codex`, `aider` o comando propio con `$KERN_PROMPT`) y tarea. Cada agente corre en su propio `git worktree` (rama `kern/<id>`, en `~/.kern/worktrees`).
-- El panel del agente muestra su estado (trabajando / esperando aprobación / inactivo / terminado) y alterna entre **Terminal** y **Diff**. En Diff apruebas (stage) o rechazas (revierte) cada bloque; **Commit** confirma lo aprobado; **Eliminar** borra el worktree.
+- El panel del agente muestra su estado (trabajando / esperando tu permiso / en pausa / terminado), que también se ve en la barra lateral, y alterna entre **Terminal** y **Diff**. En Diff apruebas (stage) o rechazas (revierte) cada bloque; **Commit** confirma lo aprobado; **Eliminar** borra el worktree.
 - **Roles**: implementacion, tests, seguridad, documentacion, libre.
 - **Memoria compartida**: `~/.kern/memory.md` (variable `$KERN_MEMORY`); se abre desde la paleta y se indica a cada agente en su prompt.
 - **Contexto por panel**: "Enviar contexto del panel activo a: <agente>" escribe en su terminal el archivo/nota/terminal que estás mirando.
