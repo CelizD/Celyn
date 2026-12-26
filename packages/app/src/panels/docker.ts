@@ -4,7 +4,7 @@ import { esc } from "../html.js";
 
 export function createDocker(props: Record<string, any>, onChange: () => void, openShell: (id: string, name: string) => void): PanelContent {
   const el = document.createElement("div");
-  el.style.cssText = "display:flex;height:100%;font:12px ui-monospace,monospace";
+  el.style.cssText = "display:flex;height:100%;font:13px var(--sans)";
   el.innerHTML = `<div class="list" style="width:45%;overflow:auto;border-right:1px solid var(--border)"></div><pre class="logs" style="flex:1;margin:0;padding:6px;overflow:auto;white-space:pre-wrap"></pre>`;
   const list = el.querySelector<HTMLElement>(".list")!, logs = el.querySelector<HTMLElement>(".logs")!;
   let sel: string | undefined = props.sel;

@@ -6,7 +6,7 @@ Celyn es un lienzo infinito donde colocas terminales reales, editores, notas, gi
 
 ## 1. Tu primer espacio
 
-Escribe `Ctrl+K` (o pulsa el campo grande) y empieza a teclear lo que quieres hacer: «terminal», «nota», «git»… También puedes abrir el menú **el menú lateral** (`Ctrl+B`) y pulsar un botón de **Crear**.
+Escribe `Ctrl+K` (o pulsa el campo grande) y empieza a teclear lo que quieres hacer: «terminal», «nota», «git»… Lo más usado también está en la **barra lateral**, y el resto en **Más herramientas**. `Ctrl+B` la pliega para dejar más sitio.
 
 - **Mover** un panel: arrastra su barra de título. **Redimensionar**: la esquina inferior derecha.
 - **Moverte por el lienzo**: arrastra el fondo, o `Ctrl`+rueda para el zoom. En el móvil, un dedo mueve y dos dedos hacen zoom.
@@ -33,7 +33,7 @@ Escribe `Ctrl+K` (o pulsa el campo grande) y empieza a teclear lo que quieres ha
 | Editar `.env` sin enseñar secretos | Panel **Variables** (valores ocultos; avisa si falta en `.gitignore`) |
 | Unir dos paneles | `Ctrl+K` → «enlazar». Entre dos agentes, la flecha pasa el resultado del primero al segundo |
 
-![Menú lateral](img/menu.png)
+![Barra lateral](img/menu.png)
 
 ## 3. Compartir y usar desde el móvil
 

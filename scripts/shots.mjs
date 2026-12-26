@@ -18,7 +18,7 @@ const page = await (await browser.newContext({ viewport: { width: 1440, height: 
 const shot = (name) => page.screenshot({ path: path.join(out, name + ".png") });
 const P = (id, type, x, y, w, h, title, props = {}) => ({ id, type, x, y, w, h, title, props });
 const layout = {
-  view: { x: 20, y: 60, zoom: 1 },
+  view: { x: 20, y: 70, zoom: 0.8 },
   panels: [
     P("t1", "terminal", 0, 0, 640, 330, "terminal", { cwd: dir }),
     P("f1", "files", 660, 0, 300, 330, "archivos", { root: dir, open: [`${dir}/src`] }),
@@ -48,9 +48,9 @@ await page.waitForFunction(() => document.querySelectorAll(".chk[data-state='ok'
 await page.waitForTimeout(500);
 await shot("espacio");
 // 3) menú lateral
-await page.click("#menu-btn"); await page.waitForTimeout(500);
+await page.locator("#sidebar summary").first().click(); await page.waitForTimeout(500);
 await shot("menu");
-await page.keyboard.press("Escape"); await page.waitForTimeout(300);
+await page.locator("#sidebar summary").first().click(); await page.waitForTimeout(300);
 // 4) paleta
 await page.keyboard.press("Control+k"); await page.keyboard.type("plantilla"); await page.waitForTimeout(500);
 await shot("paleta");

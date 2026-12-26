@@ -33,7 +33,7 @@ export class Canvas {
       const dx = m.clientX - p.x, dy = m.clientY - p.y;
       p.x = m.clientX; p.y = m.clientY;
       if (pts.size === 2) {
-        const d = this.dist(pts), c = this.center(pts);
+        const d = this.dist(pts), c = this.mid(pts);
         if (pinch) this.zoomAt(c.x, c.y, this.zoom * (d / pinch));
         pinch = d;
         this.x += dx / 2; this.y += dy / 2; this.apply();
@@ -45,7 +45,7 @@ export class Canvas {
   }
 
   private dist(pts: Map<number, { x: number; y: number }>) { const [a, b] = [...pts.values()]; return Math.hypot(a.x - b.x, a.y - b.y) || 1; }
-  private center(pts: Map<number, { x: number; y: number }>) { const [a, b] = [...pts.values()]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; }
+  private mid(pts: Map<number, { x: number; y: number }>) { const [a, b] = [...pts.values()]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; }
 
   zoomAt(cx: number, cy: number, z: number) {
     z = Math.min(3, Math.max(0.1, z));
@@ -66,9 +66,18 @@ export class Canvas {
   /** viewport screen point -> world coords */
   toWorld(sx: number, sy: number) { return { x: (sx - this.x) / this.zoom, y: (sy - this.y) / this.zoom }; }
 
+  /** Centro de la zona libre (sin contar la barra de herramientas) */
+  center() { const l = this.left(); return { x: l + (window.innerWidth - l) / 2, y: window.innerHeight / 2 }; }
+  /** Lo que ocupa la barra lateral fija: 264 abierta, 56 plegada, nada en pantallas pequeñas (igual que en style.css) */
+  left() {
+    if (window.innerWidth <= 720 || document.body.classList.contains("focus-mode")) return 0;
+    return window.innerWidth > 900 && document.body.classList.contains("sb-open") ? 264 : 56;
+  }
+
   centerOn(px: number, py: number, pw: number, ph: number) {
-    this.x = window.innerWidth / 2 - (px + pw / 2) * this.zoom;
-    this.y = window.innerHeight / 2 - (py + ph / 2) * this.zoom;
+    const m = this.center();
+    this.x = m.x - (px + pw / 2) * this.zoom;
+    this.y = m.y - (py + ph / 2) * this.zoom;
     this.apply();
   }
 
@@ -76,9 +85,10 @@ export class Canvas {
     if (!rects.length) return;
     const minX = Math.min(...rects.map((r) => r.x)), minY = Math.min(...rects.map((r) => r.y));
     const maxX = Math.max(...rects.map((r) => r.x + r.w)), maxY = Math.max(...rects.map((r) => r.y + r.h));
-    const z = Math.min(1, Math.min(window.innerWidth / (maxX - minX + 80), window.innerHeight / (maxY - minY + 80)));
+    const l = this.left();
+    const z = Math.min(1, Math.min((window.innerWidth - l) / (maxX - minX + 80), window.innerHeight / (maxY - minY + 80)));
     this.zoom = Math.max(0.1, z);
-    this.x = (window.innerWidth - (maxX - minX) * this.zoom) / 2 - minX * this.zoom;
+    this.x = l + (window.innerWidth - l - (maxX - minX) * this.zoom) / 2 - minX * this.zoom;
     this.y = (window.innerHeight - (maxY - minY) * this.zoom) / 2 - minY * this.zoom;
     this.apply();
   }

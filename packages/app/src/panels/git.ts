@@ -41,11 +41,11 @@ export function sideBySide(hunk: string) {
 
 export function createGit(props: Record<string, any>, onChange: () => void, openAt?: (path: string, line: number, col: number) => void, toast: (m: string) => void = () => {}): PanelContent {
   const el = document.createElement("div");
-  el.style.cssText = "display:flex;flex-direction:column;height:100%;font:12px ui-monospace,monospace";
+  el.style.cssText = "display:flex;flex-direction:column;height:100%;font:13px var(--sans)";
   el.innerHTML = `
     <div style="display:flex;gap:6px;padding:6px;border-bottom:1px solid var(--border);flex-wrap:wrap">
-      <input class="cwd" style="flex:1;min-width:140px;background:var(--code-bg);color:inherit;border:1px solid var(--border);border-radius:4px;padding:3px 6px" placeholder="ruta del repo (~/proyecto)">
-      <select class="branches" title="Cambiar de rama" style="max-width:150px;background:var(--code-bg);color:inherit;border:1px solid var(--border);border-radius:4px"></select>
+      <input class="cwd" style="flex:1;min-width:140px;background:var(--code-bg);color:inherit;border:1px solid var(--border);border-radius:8px;padding:3px 6px" placeholder="ruta del repo (~/proyecto)">
+      <select class="branches" title="Cambiar de rama" style="max-width:150px;background:var(--code-bg);color:inherit;border:1px solid var(--border);border-radius:8px"></select>
       <button class="newbr" title="Crear rama" aria-label="Crear rama">${icon("plus", 15)}</button>
       <button class="fetch" title="Traer cambios (fetch)">Fetch</button><button class="pull" title="Actualizar (pull, solo avance rápido)">Pull</button><button class="push" title="Subir (push)">Push</button>
       <button class="stash" title="Guardar los cambios en un stash">Stash</button><button class="stashes" title="Ver y restaurar stashes">Stashes</button>
@@ -60,7 +60,7 @@ export function createGit(props: Record<string, any>, onChange: () => void, open
       <div style="width:44%;min-width:210px;display:flex;flex-direction:column;border-right:1px solid var(--border)">
         <div class="files" style="flex:1;overflow:auto"></div>
         <div style="border-top:1px solid var(--border);padding:6px;display:flex;flex-direction:column;gap:4px">
-          <textarea class="cmsg" rows="2" placeholder="Mensaje del commit" style="resize:vertical;background:var(--code-bg);color:inherit;border:1px solid var(--border);border-radius:4px;padding:3px 6px;font:inherit"></textarea>
+          <textarea class="cmsg" rows="2" placeholder="Mensaje del commit" style="resize:vertical;background:var(--code-bg);color:inherit;border:1px solid var(--border);border-radius:8px;padding:3px 6px;font:inherit"></textarea>
           <div style="display:flex;gap:6px;align-items:center"><button class="commit">Confirmar</button><label style="color:var(--dim);white-space:nowrap"><input type="checkbox" class="amend"> enmendar</label></div>
         </div>
       </div>
@@ -69,7 +69,7 @@ export function createGit(props: Record<string, any>, onChange: () => void, open
           <span class="dname" style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dim)"></span>
           <button class="blame" style="display:none">Blame</button><button class="mode" title="Alternar vista">Lado a lado</button>
         </div>
-        <div class="diff" style="flex:1;overflow:auto;padding:4px 0"></div>
+        <div class="diff" style="flex:1;overflow:auto;padding:4px 0;font:12px/1.55 var(--mono)"></div>
       </div>
     </div>
     <div class="history" style="display:none;flex:1;overflow:auto;padding:6px"></div>`;

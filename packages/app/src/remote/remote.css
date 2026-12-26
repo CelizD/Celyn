@@ -1,14 +1,14 @@
-:root { color-scheme:dark; --bg:#262624; --panel:#30302E; --panel-2:#3A3A37; --border:#52524C; --text:#FAF9F5; --dim:#B5B2A8; --accent:#D97757; --danger:#FF8A80; --ok:#7FD18B; }
+:root { color-scheme:dark; --bg:#121214; --panel:#1E1E20; --panel-2:#2A2A2E; --border:#3E3E44; --text:#F2F2F4; --dim:#A9ABB4; --accent:#FF8F61; --danger:#FF8A80; --ok:#7FD18B; }
 * { box-sizing:border-box; }
 [hidden] { display:none !important; }
-html, body { margin:0; height:100%; overflow:hidden; overscroll-behavior:none; background:var(--bg); color:var(--text); font:16px/1.45 system-ui, sans-serif; }
+html, body { margin:0; height:100%; overflow:hidden; overscroll-behavior:none; background:var(--bg); color:var(--text); font:16px/1.45 Inter, "Segoe UI Variable Text", system-ui, sans-serif; }
 body { display:flex; flex-direction:column; height:var(--h, 100dvh); padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); }
 header { display:flex; align-items:center; gap:10px; padding:6px 10px; min-height:48px; background:var(--panel); border-bottom:1px solid var(--border); }
 #title { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 #state { color:var(--dim); font-size:13px; }
 #state.on { color:var(--ok); }
 button { min-height:44px; min-width:44px; padding:0 14px; border:1px solid var(--border); border-radius:10px; background:var(--panel-2); color:var(--text); font:inherit; touch-action:manipulation; }
-button.main { background:var(--accent); border-color:var(--accent); color:#1b1410; font-weight:600; }
+button.main { background:var(--accent); border-color:var(--accent); color:#1C0F08; font-weight:600; }
 button:focus-visible, input:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
 main { flex:1; min-height:0; position:relative; }
 #term { position:absolute; inset:0; padding:4px 6px; }
@@ -24,6 +24,6 @@ main { flex:1; min-height:0; position:relative; }
 footer { background:var(--panel); border-top:1px solid var(--border); padding-bottom:env(safe-area-inset-bottom); }
 #keys { display:flex; gap:6px; overflow-x:auto; padding:6px 8px; scrollbar-width:none; }
 #keys button { flex:none; padding:0 12px; font:15px ui-monospace, monospace; }
-#keys button[aria-pressed="true"] { background:var(--accent); color:#1b1410; }
+#keys button[aria-pressed="true"] { background:var(--accent); color:#1C0F08; }
 #line { display:flex; gap:6px; padding:0 8px 8px; }
 #text { flex:1; min-width:0; height:44px; padding:0 12px; border:1px solid var(--border); border-radius:10px; background:var(--bg); color:var(--text); font:16px ui-monospace, monospace; }

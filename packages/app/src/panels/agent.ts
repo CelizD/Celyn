@@ -123,7 +123,7 @@ export function createAgent(props: Record<string, any>, setTitle: (t: string) =>
     diffEl.innerHTML = files.length ? "" : `<div style="color:var(--dim)">Sin cambios pendientes de revisar</div>`;
     files.forEach((f, fi) => {
       const box = document.createElement("div");
-      box.style.cssText = "margin-bottom:12px;border:1px solid var(--border);border-radius:6px";
+      box.style.cssText = "margin-bottom:12px;border:1px solid var(--border);border-radius:8px";
       box.innerHTML = `<div style="padding:4px 8px;background:var(--panel-2);color:var(--accent)">${esc(f.file)}${f.isNew ? " (nuevo)" : ""}${f.isNew ? ` <span style="float:right"><button data-fi="${fi}" data-act="approve">Aprobar</button> <button data-fi="${fi}" data-act="reject">Rechazar</button></span>` : ""}</div>`;
       f.hunks.forEach((h, hi) => {
         const hb = document.createElement("div");

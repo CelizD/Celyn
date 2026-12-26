@@ -273,15 +273,24 @@ test("estilo: bienvenida con saludo, menú lateral (paneles, crear, ir a) y tema
   await withApp(async ({ page, act, panels }) => {
     assert.match(await page.locator("#greeting").innerText(), /Buen/);
     assert.ok((await page.locator("#empty-chips button").count()) >= 3, "botones rápidos en la bienvenida");
-    // el botón de menú abre la barra lateral; su botón "Terminal" crea un panel
+    // la barra lateral es fija: se pliega a una tira de iconos, se recuerda y no se cierra al elegir ni con Esc
+    const isOpen = () => page.evaluate(() => document.body.classList.contains("sb-open"));
+    assert.equal(await isOpen(), true);
+    await page.click("#sb-close"); await page.waitForFunction(() => !document.body.classList.contains("sb-open"));
+    await page.reload(); await page.waitForFunction(() => window.kern); assert.equal(await isOpen(), false, "recuerda que estaba plegada");
+    assert.ok((await page.locator("#dock-tools button").count()) >= 8);
     await page.click("#menu-btn");
+    await page.locator("#sidebar summary", { hasText: "Más herramientas" }).click();
     await page.waitForSelector("body.sb-open #sidebar .sb-grid button");
     await page.locator("#sidebar .sb-grid button", { hasText: "Nota" }).click();
     await page.waitForFunction(() => document.querySelectorAll(".panel").length === 1);
-    assert.equal(await page.evaluate(() => document.body.classList.contains("sb-open")), false, "la barra se cierra al elegir");
+    assert.equal(await isOpen(), true); await page.keyboard.press("Escape"); assert.equal(await isOpen(), true);
     // aparece en "Paneles abiertos"; clic en la lista lo enfoca
     await act("Nuevo cliente HTTP");
-    await page.keyboard.press("Control+b");
+    // plegarla mueve el lienzo lo mismo que la barra: los paneles no quedan debajo
+    const left = () => page.evaluate(() => document.querySelector(".panel").getBoundingClientRect().left);
+    const x0 = await left(); await page.keyboard.press("Control+b"); assert.equal(Math.round(x0 - await left()), 264 - 56);
+    await page.keyboard.press("Control+b"); assert.equal(await left(), x0);
     await page.waitForSelector("body.sb-open");
     await page.waitForFunction(() => [...document.querySelectorAll("#sidebar .sb-item .lbl")].some((e) => e.textContent === "http"));
     const labels = await page.locator("#sidebar .sb-item .lbl").allInnerTexts();
@@ -1278,7 +1287,8 @@ for (const [name, theme, hc] of [["claro", "light", false], ["oscuro", "dark", f
         assert.deepEqual(bad, [], `${where}: ${bad.join("; ")}`);
       };
       await scan("bienvenida");
-      await page.keyboard.press("Control+b"); await page.waitForTimeout(350); await scan("barra lateral"); await page.keyboard.press("Escape");
+      await page.keyboard.press("Control+b"); await page.waitForTimeout(350); await scan("barra plegada"); await page.keyboard.press("Control+b");
+      for (const f of await page.locator("#sidebar summary").all()) await f.click(); await page.waitForTimeout(350); await scan("barra lateral");
       await page.keyboard.press("Control+k"); await page.waitForTimeout(250); await scan("paleta"); await page.keyboard.press("Escape");
       await page.evaluate(() => { for (const [t, n] of [["notes", "n"], ["git", "g"], ["http", "h"], ["problems", "p"], ["tests", "t"], ["todos", "td"], ["audit", "a"], ["debug", "d"], ["search", "s"], ["logs", "l"], ["docker", "dk"], ["sql", "q"], ["files", "f"], ["status", "st"], ["env", "e"], ["review", "r"], ["github", "gh"], ["gitlab", "gl"], ["history", "hi"], ["browser", "b"]]) window.kern.newPanel(t, { cwd: "~" }, n); });
       await page.waitForTimeout(1200);
@@ -1634,7 +1644,7 @@ test("paletas de color: se aplican, se recuerdan y cumplen WCAG AA en claro y os
     await page.addScriptTag({ path: AXE });
     await page.evaluate(() => { for (const [t, n] of [["notes", "n"], ["git", "g"], ["http", "h"], ["todos", "td"], ["tasks", "ta"], ["pomodoro", "po"], ["compare", "c"]]) window.kern.newPanel(t, {}, n); });
     await page.waitForTimeout(1000);
-    for (const pal of ["oceano", "bosque", "violeta", "rosa", "grafito"]) {
+    for (const pal of ["calido", "oceano", "bosque", "violeta", "rosa", "grafito"]) {
       await act(`Paleta de color: ${pal}`);
       assert.equal(await page.evaluate(() => document.documentElement.dataset.palette), pal);
       for (const theme of ["light", "dark"]) {
@@ -1646,7 +1656,7 @@ test("paletas de color: se aplican, se recuerdan y cumplen WCAG AA en claro y os
     }
     await page.reload(); await page.waitForFunction(() => window.kern);
     assert.equal(await page.evaluate(() => document.documentElement.dataset.palette), "grafito", "se recuerda");
-    await act("Paleta de color: calido");
+    await act("Paleta de color: celyn");
     assert.equal(await page.evaluate(() => document.documentElement.dataset.palette), undefined);
   });
 });

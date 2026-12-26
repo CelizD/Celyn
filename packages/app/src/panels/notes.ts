@@ -34,7 +34,7 @@ export function createNotes(props: Record<string, any>, onChange: () => void): P
   const el = document.createElement("div");
   el.style.cssText = "display:flex;flex-direction:column;height:100%";
   el.innerHTML = `
-    <div class="notes-bar" style="display:flex;gap:4px;padding:4px 8px;border-bottom:1px solid var(--border);align-items:center"></div>
+    <div class="notes-bar" style="display:flex;flex-wrap:wrap;gap:4px;padding:4px 8px;border-bottom:1px solid var(--border);align-items:center"></div>
     <textarea class="notes-area" placeholder="Notas (admite Markdown)…" style="flex:1"></textarea>
     <div class="md-view" style="flex:1;overflow:auto;padding:10px 18px;display:none"></div>`;
   const bar = el.querySelector<HTMLElement>(".notes-bar")!;

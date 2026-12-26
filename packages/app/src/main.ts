@@ -16,12 +16,13 @@ import { createZone } from "./panels/zone";
 import { Minimap } from "./minimap";
 import { initTheme, toggleTheme, setThemeMode, getThemeMode, getContrast, setContrast, PALETTES, getPalette, setPalette } from "./theme";
 import { initSidebar } from "./sidebar";
+import { initDock, runAction } from "./dock";
 import { createHttp } from "./panels/http";
 import { createSql } from "./panels/sql";
 import { createDocker } from "./panels/docker";
 import qrcode from "qrcode-generator";
 import { Links } from "./links";
-import { withIcon } from "./icons";
+import { icon } from "./icons";
 import { getKeyMode, setKeyMode } from "./keymode";
 import { createFiles } from "./panels/files";
 import { createStatus } from "./panels/status";
@@ -64,7 +65,7 @@ const links = new Links(canvas.world, panels);
 const snapshot = (): Layout => ({
   panels: [...panels.values()].map((p) => p.state),
   links: links.list,
-  view: { x: canvas.x, y: canvas.y, zoom: canvas.zoom },
+  view: { x: canvas.x - canvas.left(), y: canvas.y, zoom: canvas.zoom },
 });
 let frozen = false; // no guardar: el lienzo no corresponde a lo que hay en disco (carga fallida o copia recién restaurada)
 let saveFailed = false;
@@ -166,7 +167,7 @@ function openReview(provider: "github" | "gitlab", repo: string, number: number,
 
 function newPanel(type: PanelType, props: Record<string, any> = {}, title?: string, id = uid()): Panel {
   const w = ["terminal", "agent", "browser", "docker", "history", "search", "logs", "tests", "problems", "todos", "audit", "compare"].includes(type) ? 640 : ["git", "debug", "review"].includes(type) ? 780 : type === "zone" ? 900 : 480, h = type === "terminal" || type === "agent" ? 440 : type === "zone" ? 600 : 360;
-  const c = canvas.toWorld(window.innerWidth / 2, window.innerHeight / 2);
+  const c = canvas.toWorld(canvas.center().x, canvas.center().y);
   const off = panels.size * 24;
   const p = addPanel({ id, type, x: c.x - w / 2 + off, y: c.y - h / 2 + off, w, h, title: title ?? type, props });
   p.focus();
@@ -180,7 +181,7 @@ async function applyLayout(l: Layout) {
   l.panels.forEach(addPanel);
   links.set(l.links);
   syncCollapsed();
-  canvas.set(l.view.x, l.view.y, l.view.zoom);
+  canvas.set(l.view.x + canvas.left(), l.view.y, l.view.zoom);
   // dejar el foco en el último panel para poder teclear sin hacer clic
   const last = [...panels.values()].filter((p) => p.state.type !== "zone").pop();
   if (last) setTimeout(() => last.focus(), 150);
@@ -241,7 +242,7 @@ async function launchAgent(opts?: { count?: number }) {
     const r = await fetch("/api/agents", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id, repo, role, command: cmd, prompt: task }) });
     const j = await r.json();
     if (!r.ok) { await tell(j.error); return; }
-    const c = canvas.toWorld(window.innerWidth / 2, window.innerHeight / 2);
+    const c = canvas.toWorld(canvas.center().x, canvas.center().y);
     const p = addPanel({ id, type: "agent", x: c.x - 320 + i * 40, y: c.y - 220 + i * 40, w: 640, h: 440, title: j.name, props: { agentId: id, name: j.name, role: j.role, repo: j.repo, worktree: j.worktree } });
     p.focus();
   }
@@ -356,7 +357,7 @@ async function actions(q: string): Promise<Action[]> {
     { label: "Historial: tachar secretos al grabar (alternar)", run: async () => { const cur = await (await fetch("/api/settings")).json(); await putSettings({ historyRedact: !cur.historyRedact }); toast(cur.historyRedact ? "Los secretos se guardarán sin tachar" : "Los secretos se tachan antes de guardarse"); } },
     { label: "Exportar layout a un archivo", run: exportLayout },
     { label: "Importar layout desde un archivo…", run: importLayout },
-    { label: "Abrir menú lateral", hint: "Ctrl+B", run: () => sidebar.toggle() },
+    { label: "Abrir o plegar la barra lateral", hint: "Ctrl+B", run: () => sidebar.toggle() },
     { label: "Nueva nota", run: () => newPanel("notes") },
     { label: "Nuevo editor", run: () => newPanel("editor") },
     { label: "Lanzar agente…", run: () => launchAgent() },
@@ -422,7 +423,7 @@ async function actions(q: string): Promise<Action[]> {
     { label: "Abrir archivo en editor…", run: async () => { const p = await askText("Ruta del archivo"); if (p) newPanel("editor", { path: p }, p.split("/").pop()); } },
     { label: "Guardar layout como…", run: async () => { const n = await askText("Nombre del layout"); if (n) { currentLayout = n; localStorage.setItem("kern.layout", n); await saveLayout(n, snapshot()); } } },
     { label: "Zoom para ver todo", run: () => canvas.fit([...panels.values()].map((p) => p.state)) },
-    { label: "Zoom 100%", run: () => canvas.zoomAt(window.innerWidth / 2, window.innerHeight / 2, 1) },
+    { label: "Zoom 100%", run: () => canvas.zoomAt(canvas.center().x, canvas.center().y, 1) },
   ];
   const lic: any = await fetch("/api/license").then((r) => r.json()).catch(() => null);
   if (lic) {
@@ -496,7 +497,7 @@ window.addEventListener("keydown", (e) => {
   const list = [...panels.values()].filter((p) => p.state.type !== "zone" && p !== cur);
   if (!list.length) return;
   e.preventDefault();
-  const c = cur ? { x: cur.state.x + cur.state.w / 2, y: cur.state.y + cur.state.h / 2 } : canvas.toWorld(window.innerWidth / 2, window.innerHeight / 2);
+  const c = cur ? { x: cur.state.x + cur.state.w / 2, y: cur.state.y + cur.state.h / 2 } : canvas.toWorld(canvas.center().x, canvas.center().y);
   const dir = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key] as number[];
   let best: Panel | undefined, bs = Infinity;
   for (const p of list) {
@@ -579,23 +580,32 @@ const syncEmpty = () => { emptyEl.hidden = canvas.world.querySelector(".panel") 
 const hour = new Date().getHours();
 document.getElementById("greeting")!.textContent = hour < 6 ? "Buenas noches" : hour < 13 ? "Buenos días" : hour < 20 ? "Buenas tardes" : "Buenas noches";
 document.getElementById("empty-input")!.addEventListener("click", () => palette.open());
-(async () => {
+{
   const chips = document.getElementById("empty-chips")!;
-  for (const [ico, label, re] of [["terminal", "Nueva terminal", /^Nueva terminal$/], ["notes", "Nueva nota", /^Nueva nota$/], ["agent", "Lanzar agente", /^Lanzar agente…$/], ["key", "Conectar cuentas", /^Conectar cuentas/]] as [string, string, RegExp][]) {
-    const b = document.createElement("button");
-    b.innerHTML = withIcon(ico, label);
-    b.addEventListener("click", async () => (await actions("")).find((a) => re.test(a.label))?.run());
+  const cards: [string, string, string, RegExp][] = [
+    ["terminal", "Nueva terminal", "Sigue viva aunque cierres Celyn", /^Nueva terminal$/],
+    ["agent", "Lanzar agente", "Pídele una tarea y revisa sus cambios", /^Lanzar agente…$/],
+    ["files", "Ver archivos", "Recorre las carpetas de tu proyecto", /^Nuevo árbol de archivos$/],
+    ["git", "Abrir git", "Cambios, ramas e historial", /^Nuevo panel de git$/],
+    ["key", "Conectar cuentas", "GitHub, GitLab y otros servicios", /^Conectar cuentas/],
+    ["phone", "Conectar mi celular", "Usa tus terminales desde fuera", /^Conectar mi celular/],
+  ];
+  for (const [ico, title, text, re] of cards) {
+    const b = document.createElement("button"), i = document.createElement("span"), t = document.createElement("span"), d = document.createElement("small");
+    i.className = "c-ico"; i.innerHTML = icon(ico, 18); t.textContent = title; d.textContent = text;
+    b.append(i, t, d);
+    b.addEventListener("click", () => { void runAction(actions, re); });
     chips.append(b);
   }
-})();
+}
 
 const sidebar = initSidebar({
-  panels, actions,
+  canvas, panels, actions, search: () => palette.open(),
   goTo: (p) => { canvas.centerOn(p.state.x, p.state.y, p.state.w, p.state.h); p.focus(); },
   closePanel: (p) => { p.content?.dispose?.(true); p.el.remove(); panels.delete(p.state.id); links.removePanel(p.state.id); persist(); },
   currentLayout: () => currentLayout,
 });
-new MutationObserver(() => { syncEmpty(); if (document.body.classList.contains("sb-open")) sidebar.render(); }).observe(canvas.world, { childList: true });
+new MutationObserver(() => { syncEmpty(); sidebar.render(); }).observe(canvas.world, { childList: true });
 syncEmpty();
 
 // ---- toasts + commands from the CLI / hooks ----
@@ -773,6 +783,7 @@ window.kernDesktop?.onQuickCapture(() => {
 });
 
 const minimap = new Minimap(canvas, panels);
+initDock({ canvas, panels, minimap, actions });
 // ---- macros: graban acciones de la paleta (y las respuestas a sus diálogos) ----
 interface Step { label: string; answers: (string | null)[] }
 type Macros = Record<string, Step[]>;

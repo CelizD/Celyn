@@ -8,7 +8,7 @@ const getJson = async (url: string): Promise<{ r: { ok: boolean }; j: any }> => 
   try { const r = await fetch(url); return { r, j: await r.json() }; } catch (e) { return { r: { ok: false }, j: { error: "Sin respuesta del daemon: " + (e as Error).message } }; }
 };
 const CI: Record<string, string> = { success: dot("ok"), failure: dot("err"), pending: dot("warn"), none: dot("idle") };
-const field = "background:var(--code-bg);color:inherit;border:1px solid var(--border);border-radius:4px;padding:3px 6px;font:12px ui-monospace,monospace";
+const field = "background:var(--code-bg);color:inherit;border:1px solid var(--border);border-radius:8px;padding:3px 6px;font:12px ui-monospace,monospace";
 const link = (url: string) => `data-url="${esc(url)}" style="cursor:pointer"`;
 
 function shell(placeholder: string, props: Record<string, any>, onChange: () => void, withInput: boolean, slug: RegExp = /^[\w.-]+(\/[\w.-]+)+$/) {

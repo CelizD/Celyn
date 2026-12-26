@@ -2,7 +2,7 @@
 const STEPS: { title: string; text: string }[] = [
   { title: "Bienvenido a Celyn", text: "Es un lienzo infinito para trabajar: cada terminal, nota, editor o panel de git es una ventana que colocas donde quieras. Arrastra el fondo para moverte y usa la rueda o pellizca para acercar." },
   { title: "Ctrl+K lo hace todo", text: "Pulsa Ctrl+K (o el campo grande de la bienvenida) y escribe lo que quieres: «terminal», «git», «problemas», «tests»… También encuentras ahí layouts, plantillas, cuentas y ajustes." },
-  { title: "El menú lateral", text: "El botón de arriba a la izquierda (o Ctrl+B) abre la barra lateral: crea paneles con un clic, salta entre los abiertos y cambia de layout o de tema. Tus terminales siguen vivas aunque cierres la ventana." },
+  { title: "La barra lateral", text: "Arriba creas y buscas; en medio está todo lo que tienes abierto, y abajo los ajustes. Con Ctrl+B se pliega y deja solo los iconos. Tus terminales siguen vivas aunque cierres la ventana." },
 ];
 
 export function showTour(onDone?: () => void) {
