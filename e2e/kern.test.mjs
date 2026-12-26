@@ -105,7 +105,13 @@ test("agente: worktree aislado, diff por bloques (aprobar/rechazar) y replay", a
     })).json();
     assert.ok(r.worktree, r.error);
     await page.evaluate((r) => window.kern.newPanel("agent", { agentId: r.id, name: r.name, role: r.role, repo: r.repo, worktree: r.worktree }, r.name), r);
-    await page.waitForFunction(() => document.querySelector(".ag-status")?.textContent.includes("esperando"), null, { timeout: 15000 });
+    await page.waitForFunction(() => document.querySelector(".ag-status")?.textContent.includes("Esperando tu permiso"), null, { timeout: 15000 });
+    const row = page.locator("#sb-scroll .sb-item", { has: page.locator(".sb-state") });
+    assert.equal(await row.locator(".sb-state").innerText(), "Esperando tu permiso");
+    assert.equal(await page.locator(".panel .name").first().innerText(), r.name, "el título no lleva el estado");
+    if (process.env.CELYN_SHOTS) await page.screenshot({ path: `${process.env.CELYN_SHOTS}/estado.png` });
+    await page.click(".ag-term .xterm"); await page.keyboard.press("Enter");
+    await page.waitForFunction(() => document.querySelector(".sb-state")?.textContent === "Terminado", null, { timeout: 8000 });
     await page.click("button[data-v=diff]");
     await page.waitForSelector(".ag-diff button[data-act]");
     assert.equal(await page.locator(".ag-diff button[data-act]").count(), 4, "2 bloques × (aprobar, rechazar)");

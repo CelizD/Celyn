@@ -4,6 +4,7 @@ import type { Panel } from "./panel";
 import { BACKDROPS, getBackdrop, setBackdrop, imageAvailable } from "./backdrop";
 import { getContrast, setContrast, onTheme } from "./theme";
 import { icon, PANEL_ICON } from "./icons";
+import { AGENT_STATE, type AgentStatus } from "./agentstate";
 
 interface Deps {
   canvas: Canvas;
@@ -87,7 +88,13 @@ export function initSidebar(d: Deps) {
     for (const p of d.panels.values()) {
       const x = el("span", "x"); x.innerHTML = icon("close", 14); x.title = "Cerrar panel";
       x.addEventListener("click", (e) => { e.stopPropagation(); d.closePanel(p); renderOpen(); });
-      opened.append(item(PANEL_ICON[p.state.type] ?? "file", p.state.title, () => { picked(); d.goTo(p); }, x, p.state.id === focusedId));
+      const row = item(PANEL_ICON[p.state.type] ?? "file", p.state.title, () => { picked(); d.goTo(p); }, x, p.state.id === focusedId);
+      const st = p.state.type === "agent" ? AGENT_STATE[p.content?.el.dataset.status as AgentStatus] : undefined;
+      if (st) {
+        const line = el("small", "sb-state " + st.dot); line.append(el("span", "dot " + st.dot), st.text);
+        row.querySelector(".lbl")!.append(line);
+      }
+      opened.append(row);
     }
   }
 

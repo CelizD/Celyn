@@ -19,12 +19,6 @@
   },
   {
     "file": "packages/app/src/panels/agent.ts",
-    "expr": "ICON[me.status]",
-    "reviewed": "2026-12-12",
-    "reason": "Revisado a mano (doc 31): la plantilla solo interpola literales del código, índices/valores numéricos, o datos externos ya pasados por esc()/num(); el analizador no sigue ese flujo"
-  },
-  {
-    "file": "packages/app/src/panels/agent.ts",
     "expr": "f.isNew ? ` <span style=\"float:right\"><button data-fi=\"${fi}\" data-act=\"approve\"",
     "reviewed": "2026-12-12",
     "reason": "Revisado a mano (doc 31): la plantilla solo interpola literales del código, índices/valores numéricos, o datos externos ya pasados por esc()/num(); el analizador no sigue ese flujo"
