@@ -73,7 +73,22 @@ export async function setSecret(key: string, value: string) {
     if (!master) throw unavailable();
     const s = await unlocked(master);
     if (value) s[key] = value; else delete s[key];
+    if (key === "gitlab_token") delete s.gitlab_oauth; // otra cuenta o desconexión: la renovación de la anterior ya no vale
     await writeSecrets(s, master);
+  });
+}
+/** Datos de renovación de la sesión de GitLab. Van en la bóveda, pero la interfaz no puede leerlos ni escribirlos */
+export interface GitlabSession { refresh: string; expires: number; base: string; clientId: string }
+/** Guarda a la vez el token y su renovación. Con `previous`, solo si la cuenta no ha cambiado mientras tanto */
+export async function setGitlabSession(token: string, session: GitlabSession | null, previous?: string) {
+  return serialized(async () => {
+    const { key } = await masterKey();
+    if (!key) throw unavailable();
+    const s = await unlocked(key);
+    if (previous !== undefined && s.gitlab_token !== previous) return;
+    s.gitlab_token = token;
+    if (session) s.gitlab_oauth = JSON.stringify(session); else delete s.gitlab_oauth;
+    await writeSecrets(s, key);
   });
 }
 /** Encrypt all migrated SQL URLs in one transaction before replacing the layout. */
@@ -192,8 +207,20 @@ export async function gitlabBase() {
   return u.replace(/\/+$/, "").replace(/\/api\/v4$/, "");
 }
 export async function gitlabToken() {
-  return process.env.GITLAB_TOKEN || (await secret("gitlab_token"));
+  if (process.env.GITLAB_TOKEN) return process.env.GITLAB_TOKEN;
+  const s = await readSecrets();
+  const token = s.gitlab_token ?? "";
+  let o: GitlabSession | null = null;
+  try { o = JSON.parse(s.gitlab_oauth ?? "null"); } catch {}
+  if (!token || !o?.refresh || o.expires - Date.now() > 60_000 || o.base !== (await gitlabBase())) return token;
+  // la renovación es de un solo uso: las peticiones simultáneas comparten la misma
+  const { refreshGitlab } = await import("./oauth.js");
+  const session = o;
+  renewing ??= refreshGitlab(token, session).finally(() => { renewing = undefined; });
+  return renewing;
 }
+
+let renewing: Promise<string> | undefined;
 
 /** Los tokens de «Iniciar sesión» (OAuth, 64 hexadecimales) solo valen como Bearer; los personales van en PRIVATE-TOKEN */
 export const gitlabAuth = (token: string): Record<string, string> => (!token ? {} : /^[0-9a-f]{64}$/.test(token) ? { authorization: `Bearer ${token}` } : { "private-token": token });

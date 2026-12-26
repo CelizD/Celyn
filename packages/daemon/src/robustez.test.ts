@@ -2,6 +2,7 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { execFileSync, spawn, spawnSync, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
+import http from "node:http";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
@@ -11,13 +12,15 @@ import WebSocket from "ws";
 
 const HOME = fs.mkdtempSync(path.join(os.tmpdir(), "kern-rob-"));
 process.env.KERN_HOME = HOME;
+process.env.KERN_VAULT_KEY = Buffer.alloc(32, 7).toString("base64"); // clave de prueba
 const { atomicPrivateWrite: writeAtomic, locked, readJsonFile: readJson } = await import("./atomic.js");
 const { saveTasks, loadTasks } = await import("./tasks.js");
 const { addTime } = await import("./timelog.js");
-const { gitlabAuth, notify } = await import("./integrations.js");
+const { gitlabAuth, notify, setSecret, secret, setGitlabSession, gitlabToken } = await import("./integrations.js");
 const { makeRawRecorder, clearHistory, exportSession, HISTORY_DIR } = await import("./history.js");
 const { loadHooks, HOOKS_FILE } = await import("./tools.js");
 const { searchFiles, replaceFiles, undoReplace } = await import("./search.js");
+const { saveLayout, loadLayout, listLayouts } = await import("./layouts.js");
 const git = await import("./gitops.js");
 const { runCheck } = await import("./project.js");
 const { parseEslintJson, parseTestText, parseVitestJson } = await import("./diagnostics.js");
@@ -278,4 +281,80 @@ describe("daemon", () => {
     const b = run({});
     expect(b.status).toBe(1); expect(b.stderr).toMatch(/ya está en uso/);
   }, 35_000);
+});
+
+describe("nombres de layout", () => {
+  const L = (n: number) => ({ panels: [], n });
+  it("los que solo difieren en acentos o espacios no comparten archivo", async () => {
+    const names = ["diseño", "diseno", "dise_o", "mi plan", "mi_plan", "日本", "../fuera", "100%"];
+    for (const [i, n] of names.entries()) await saveLayout(n, L(i));
+    for (const [i, n] of names.entries()) expect(await loadLayout(n)).toEqual(L(i));
+    expect(await listLayouts()).toEqual(expect.arrayContaining(names));
+    expect(fs.existsSync(path.join(HOME, "fuera.json"))).toBe(false);
+    expect(await loadLayout("disen\u0303o")).toEqual(L(0)); // la misma ñ escrita como hace macOS
+  });
+  it("uno guardado por una versión anterior se sigue abriendo y no se borra", async () => {
+    fs.writeFileSync(path.join(HOME, "layouts", "caf_.json"), JSON.stringify(L(50)));
+    expect(await loadLayout("café")).toEqual(L(50));
+    await saveLayout("café", L(51));
+    expect(await loadLayout("café")).toEqual(L(51));
+    expect(await loadLayout("caf_")).toEqual(L(50));
+  });
+});
+
+describe("búsqueda con expresiones costosas", () => {
+  it("se corta con un aviso, sin bloquear el resto del programa ni tocar archivos", async () => {
+    const d = tmp("re-"), line = "a".repeat(40) + "!";
+    fs.writeFileSync(path.join(d, "a.txt"), line);
+    let ticks = 0; const t = setInterval(() => ticks++, 50);
+    await expect(searchFiles(d, "^(a+)+$", { regex: true })).rejects.toThrow(/tarda demasiado en a\.txt/);
+    await expect(replaceFiles(d, "^(a+)+$", "x", { regex: true }, ["a.txt"])).rejects.toThrow(/tarda demasiado/);
+    clearInterval(t);
+    expect(ticks).toBeGreaterThan(20);
+    expect(fs.readFileSync(path.join(d, "a.txt"), "utf8")).toBe(line);
+    await expect(searchFiles(d, "(", { regex: true })).rejects.toThrow(/regular expression/i);
+  }, 20_000);
+});
+
+describe("sesión de GitLab", () => {
+  let srv: http.Server, base = "", calls: URLSearchParams[] = [], reply: (n: number) => [number, unknown];
+  const T = (c: string) => c.repeat(64), soon = () => Date.now() + 1000;
+  beforeAll(async () => {
+    delete process.env.GITLAB_TOKEN;
+    srv = http.createServer((q, r) => { let b = ""; q.on("data", (c) => (b += c)); q.on("end", () => { calls.push(new URLSearchParams(b)); const [code, j] = reply(calls.length); r.writeHead(code); r.end(JSON.stringify(j)); }); });
+    await new Promise<void>((r) => srv.listen(0, "127.0.0.1", () => r()));
+    base = `http://127.0.0.1:${(srv.address() as net.AddressInfo).port}`;
+    process.env.KERN_GITLAB_API = base;
+  });
+  afterAll(() => { srv.close(); delete process.env.KERN_GITLAB_API; });
+  const start = async (expires: number) => { calls = []; await setGitlabSession(T("a"), { refresh: "r1", expires, base, clientId: "cid" }); };
+
+  it("se renueva una sola vez aunque haya varias peticiones a la vez, y guarda la siguiente renovación", async () => {
+    reply = () => [200, { access_token: T("b"), refresh_token: "r2", expires_in: 7200 }];
+    await start(soon());
+    expect(await Promise.all([gitlabToken(), gitlabToken(), gitlabToken()])).toEqual([T("b"), T("b"), T("b")]);
+    expect(calls.length).toBe(1);
+    expect(Object.fromEntries(calls[0])).toEqual({ grant_type: "refresh_token", refresh_token: "r1", client_id: "cid" });
+    expect(await gitlabToken()).toBe(T("b")); expect(calls.length).toBe(1);
+    expect(JSON.parse(await secret("gitlab_oauth")).refresh).toBe("r2");
+    expect(fs.readFileSync(path.join(HOME, "secrets.json"), "utf8")).not.toContain("r2\"");
+  });
+  it("si ya no se puede renovar, pide volver a iniciar sesión", async () => {
+    reply = () => [400, { error: "invalid_grant" }];
+    await start(Date.now() - 1000);
+    await expect(gitlabToken()).rejects.toThrow(/vuelve a iniciar sesión/);
+  });
+  it("un token puesto a mano no se renueva, y la interfaz no puede escribir la renovación", async () => {
+    await start(soon());
+    await setSecret("gitlab_token", "glpat-manual");
+    expect(await gitlabToken()).toBe("glpat-manual");
+    expect(calls.length).toBe(0); expect(await secret("gitlab_oauth")).toBe("");
+    await expect(setSecret("gitlab_oauth", "{}")).rejects.toThrow(/no permitida/);
+  });
+  it("no manda la renovación a otro servidor si cambias la dirección de GitLab", async () => {
+    await start(soon());
+    process.env.KERN_GITLAB_API = "http://127.0.0.1:1";
+    expect(await gitlabToken()).toBe(T("a")); expect(calls.length).toBe(0);
+    process.env.KERN_GITLAB_API = base;
+  });
 });

@@ -2074,3 +2074,33 @@ test("macros en la app de escritorio (sin prompt nativo): graban y repiten las r
     assert.equal(await page.locator(".kdlg").count(), 0);
   });
 });
+
+test("editor: los cambios sin guardar sobreviven a recargar la página y se olvidan al guardar", async () => {
+  const dir = tempRepo(), f = `${dir}/borrador.txt`, nuevo = `${dir}/nuevo.txt`;
+  fs.writeFileSync(f, "base");
+  await withApp(async ({ page }) => {
+    const reload = async () => { await page.waitForTimeout(900); await page.reload(); await page.waitForFunction(() => window.kern?.panels.size); };
+    const has = (i, t) => page.waitForFunction(([i, t]) => [...window.kern.panels.values()][i]?.content.searchText() === t, [i, t]);
+    const type = async (i, t) => { await page.locator(".panel").nth(i).locator(".view-lines").click(); await page.keyboard.press("Control+End"); await page.keyboard.type(t); };
+    const drafts = () => page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("kern.draft:")).length);
+    await openEditors(page, [f, nuevo]);
+    await has(0, "base"); await page.waitForTimeout(1400); // la disposición ya está guardada: la recarga llega justo tras teclear
+    await type(1, "nuevo"); await type(0, "+mio");
+    await page.reload(); await page.waitForFunction(() => window.kern?.panels.size);
+    await has(0, "base+mio"); await has(1, "nuevo");
+    assert.equal(fs.readFileSync(f, "utf8"), "base", "recuperar no escribe en disco");
+    // el archivo cambia por fuera: se avisa y Ctrl+Z enseña lo que hay en disco
+    fs.writeFileSync(f, "otro");
+    await reload(); await page.locator("text=ha cambiado en disco").first().waitFor(); await has(0, "base+mio");
+    await page.locator(".panel").nth(0).locator(".view-lines").click(); await page.keyboard.press("Control+z"); await has(0, "otro");
+    await type(0, "!"); await page.keyboard.press("Control+s"); await page.waitForTimeout(700);
+    assert.equal(fs.readFileSync(f, "utf8"), "otro!");
+    await type(1, "."); await page.keyboard.press("Control+s"); await page.waitForTimeout(700);
+    assert.equal(fs.readFileSync(nuevo, "utf8"), "nuevo.");
+    assert.equal(await drafts(), 0);
+    // cerrar el panel descarta sus cambios, como hasta ahora
+    await type(0, "x"); await page.waitForTimeout(600); assert.equal(await drafts(), 1);
+    await page.evaluate(() => { const p = [...window.kern.panels.values()][0]; p.cb.onClose(p); }); await page.waitForTimeout(600);
+    assert.equal(await drafts(), 0);
+  });
+});
