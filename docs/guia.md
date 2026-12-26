@@ -38,6 +38,7 @@ Escribe `Ctrl+K` (o pulsa el campo grande) y empieza a teclear lo que quieres ha
 ## 3. Compartir y usar desde el móvil
 
 - **Enseñar una terminal**: `Ctrl+K` → «Compartir terminal activa en solo lectura». El enlace caduca y Celyn tacha los tokens y claves que detecta. Quien lo abra no puede escribir.
+- **Controlar la computadora desde el celular, estés donde estés** (alfa): `Ctrl+K` → «Conectar mi celular…», escribe la dirección del puente, pulsa Activar y muestra el código QR. Escanéalo con la cámara, comprueba que los dos aparatos enseñan el mismo número y pulsa Permitir. Después el celular entra solo; en ese mismo diálogo puedes quitarle el acceso. La computadora tiene que estar encendida, sin suspender y con Celyn abierto.
 - **Usar Celyn desde el móvil** (misma wifi): exige HTTPS y un token; no basta con abrir el puerto. En la aplicación de escritorio, configura `KERN_TLS_CERT`, `KERN_TLS_KEY` y `KERN_TLS_HOST` (o sus equivalentes `CELYN_*`), abre `Ctrl+K` → «Acceso desde el móvil: activar» y luego «Abrir Celyn en el móvil (código QR)». El QR lleva una invitación de un solo uso que caduca a los 5 minutos. Sin TLS, Celyn rechaza activarlo. Detalles y modo headless (`kern serve`) en el [README](../README.md).
 
 ## 4. Privacidad

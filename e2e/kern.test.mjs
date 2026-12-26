@@ -2074,3 +2074,86 @@ test("macros en la app de escritorio (sin prompt nativo): graban y repiten las r
     assert.equal(await page.locator(".kdlg").count(), 0);
   });
 });
+
+test("editor: los cambios sin guardar sobreviven a recargar la página y se olvidan al guardar", async () => {
+  const dir = tempRepo(), f = `${dir}/borrador.txt`, nuevo = `${dir}/nuevo.txt`;
+  fs.writeFileSync(f, "base");
+  await withApp(async ({ page }) => {
+    const reload = async () => { await page.waitForTimeout(900); await page.reload(); await page.waitForFunction(() => window.kern?.panels.size); };
+    const has = (i, t) => page.waitForFunction(([i, t]) => [...window.kern.panels.values()][i]?.content.searchText() === t, [i, t]);
+    const type = async (i, t) => { await page.locator(".panel").nth(i).locator(".view-lines").click(); await page.keyboard.press("Control+End"); await page.keyboard.type(t); };
+    const drafts = () => page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("kern.draft:")).length);
+    await openEditors(page, [f, nuevo]);
+    await has(0, "base"); await page.waitForTimeout(1400); // la disposición ya está guardada: la recarga llega justo tras teclear
+    await type(1, "nuevo"); await type(0, "+mio");
+    await page.reload(); await page.waitForFunction(() => window.kern?.panels.size);
+    await has(0, "base+mio"); await has(1, "nuevo");
+    assert.equal(fs.readFileSync(f, "utf8"), "base", "recuperar no escribe en disco");
+    // el archivo cambia por fuera: se avisa y Ctrl+Z enseña lo que hay en disco
+    fs.writeFileSync(f, "otro");
+    await reload(); await page.locator("text=ha cambiado en disco").first().waitFor(); await has(0, "base+mio");
+    await page.locator(".panel").nth(0).locator(".view-lines").click(); await page.keyboard.press("Control+z"); await has(0, "otro");
+    await type(0, "!"); await page.keyboard.press("Control+s"); await page.waitForTimeout(700);
+    assert.equal(fs.readFileSync(f, "utf8"), "otro!");
+    await type(1, "."); await page.keyboard.press("Control+s"); await page.waitForTimeout(700);
+    assert.equal(fs.readFileSync(nuevo, "utf8"), "nuevo.");
+    assert.equal(await drafts(), 0);
+    // cerrar el panel descarta sus cambios, como hasta ahora
+    await type(0, "x"); await page.waitForTimeout(600); assert.equal(await drafts(), 1);
+    await page.evaluate(() => { const p = [...window.kern.panels.values()][0]; p.cb.onClose(p); }); await page.waitForTimeout(600);
+    assert.equal(await drafts(), 0);
+  });
+});
+
+test("celular: escanear el QR, aprobar con el mismo número, usar una terminal, volver solo y perder el acceso", { timeout: 90000 }, async () => {
+  const { createRelay } = await import("../packages/relay/relay.mjs");
+  const { devices } = await import("playwright");
+  const relay = createRelay({ dist: path.join(ROOT, "packages/app/dist") });
+  await new Promise((r) => relay.server.listen(7850, "127.0.0.1", r));
+  const s = await startDaemon({ port: 7851 });
+  const app = await openApp(s.url);
+  try {
+    const { page, act } = app, shot = (p, n) => process.env.CELYN_SHOTS ? p.screenshot({ path: `${process.env.CELYN_SHOTS}/${n}.png` }) : null;
+    await act("Nueva terminal"); await page.waitForSelector(".xterm"); await page.waitForTimeout(600);
+    await act("Conectar mi celular");
+    const dlg = page.getByRole("dialog", { name: "Conectar mi celular" });
+    await dlg.getByLabel("Dirección del puente").fill("http://ejemplo.com"); await dlg.getByRole("button", { name: "Activar" }).click();
+    await dlg.locator("text=debe usar https").waitFor();
+    await dlg.getByLabel("Dirección del puente").fill("http://127.0.0.1:7850"); await dlg.getByRole("button", { name: "Activar" }).click();
+    await dlg.getByRole("button", { name: "Mostrar código QR" }).click();
+    const url = await dlg.locator("img").getAttribute("data-url"); await shot(page, "pc-qr");
+    assert.ok(url.startsWith("http://127.0.0.1:7850/#h="));
+
+    const ctx = await app.browser.newContext({ ...devices["Pixel 7"] }), cel = await ctx.newPage(), errors = [];
+    cel.on("pageerror", (e) => errors.push(String(e))); cel.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); }); cel.on("dialog", (d) => d.accept());
+    await cel.goto(url);
+    const code = (await cel.locator(".code").textContent()).trim(); await shot(cel, "cel-codigo");
+    assert.equal(new URL(cel.url()).hash, "", "el secreto no se queda en la dirección");
+    await dlg.locator(`text=${code}`).waitFor(); await shot(page, "pc-permitir");
+    await dlg.getByRole("button", { name: "Permitir" }).click();
+    await cel.locator("#drawer .open").first().waitFor(); await shot(cel, "cel-lista");
+    const has = (re) => cel.waitForFunction((r) => new RegExp(r).test([...document.querySelectorAll("#term .xterm-rows")].map((e) => e.innerText).join("\n")), re.source, { timeout: 10000 });
+    // la terminal que ya estaba abierta en la computadora
+    await cel.locator("#drawer .open").first().click(); await cel.waitForTimeout(600);
+    await cel.fill("#text", "echo MOVIL-$((6*7))"); await cel.getByRole("button", { name: "Enviar" }).click(); await has(/MOVIL-42/);
+    await waitTerm(page, /MOVIL-42/);
+    // Ctrl pegajoso y tecla de interrumpir
+    await cel.fill("#text", "sleep 60; echo FIN"); await cel.getByRole("button", { name: "Enviar" }).click(); await cel.waitForTimeout(400);
+    await cel.getByRole("button", { name: "Control: se aplica" }).click(); await cel.fill("#text", "c"); await cel.getByRole("button", { name: "Enviar" }).click();
+    await has(/\^C/); await cel.fill("#text", "echo OTRA-$((1+1))"); await cel.getByRole("button", { name: "Enviar" }).click(); await has(/OTRA-2/); await shot(cel, "cel-terminal");
+    // nueva desde el celular: aparece también en la computadora
+    await dlg.getByRole("button", { name: "Cerrar" }).click(); const before = await app.panels();
+    await cel.getByRole("button", { name: "Terminales" }).click(); await cel.getByRole("button", { name: "+ Terminal nueva" }).click();
+    await page.waitForFunction((n) => document.querySelectorAll(".panel").length === n + 1, before);
+    await cel.waitForTimeout(600); await cel.fill("#text", "echo NUEVA-$((2+3))"); await cel.getByRole("button", { name: "Enviar" }).click(); await has(/NUEVA-5/);
+    // al recargar entra solo, sin QR y en la misma terminal
+    await cel.reload(); await has(/NUEVA-5/);
+    // quitar el acceso
+    await act("Conectar mi celular"); await dlg.getByRole("button", { name: "Quitar acceso" }).click();
+    await cel.locator("text=Este celular no tiene acceso").waitFor(); await shot(cel, "cel-sin-acceso");
+    await cel.reload(); await cel.locator("text=Conecta tu computadora").waitFor();
+    const { default: AxeSrc } = { default: fs.readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8") };
+    await cel.evaluate(AxeSrc); assert.deepEqual(await cel.evaluate(async () => (await window.axe.run()).violations.filter((v) => ["serious", "critical"].includes(v.impact)).map((v) => v.id)), []);
+    assert.deepEqual(errors, []); assert.deepEqual(app.errors, []);
+  } finally { await app.browser.close(); await s.stop(); await relay.close(); }
+});

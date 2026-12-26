@@ -1,0 +1,30 @@
+[Unit]
+Description=Puente de Celyn
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/bin/node /opt/celyn-relay/relay.mjs
+Environment=CELYN_RELAY_DIST=/opt/celyn-relay/app
+Environment=CELYN_RELAY_TRUST_PROXY=1
+# Solo estas computadoras (códigos separados por comas). Vacío: cualquiera puede usar tu puente.
+Environment=CELYN_RELAY_ALLOW=
+DynamicUser=yes
+Restart=always
+RestartSec=2
+LimitNOFILE=16384
+MemoryMax=1G
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

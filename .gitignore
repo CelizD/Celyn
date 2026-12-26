@@ -7,3 +7,4 @@ desktop/release
 *.pem
 .kern-license
 supply-chain/
+/release

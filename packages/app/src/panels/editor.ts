@@ -44,8 +44,32 @@ const langFor = (file: string) => {
   return (ls.find((l) => l.filenames?.some((n) => n.toLowerCase() === base.toLowerCase())) ?? ls.find((l) => l.extensions?.includes(ext)))?.id;
 };
 /** Lo que hay en disco de cada archivo abierto (el modelo lo comparten todos los editores del mismo archivo) */
-interface Disk { text: string; bom: boolean; editors: number; /** cambios sin guardar de un editor cerrado al cambiar de layout */ keep?: boolean }
+interface Disk { file: string; text: string; bom: boolean; editors: number; /** cambios sin guardar de un editor cerrado al cambiar de layout */ keep?: boolean }
 const disks = new WeakMap<monaco.editor.ITextModel, Disk>();
+// Borradores: lo escrito y no guardado se copia en este navegador (o app), así recargar o cerrar no lo pierde
+const DRAFT = "kern.draft:";
+interface Draft { text: string; /** lo que había en disco al empezar a cambiarlo */ base: string; t: number }
+const pendingDrafts = new Map<monaco.editor.ITextModel, ReturnType<typeof setTimeout> | undefined>();
+const unsavedDrafts = new Set<string>(); // no cupieron
+const readDraft = (file: string): Draft | null => {
+  try { const d = JSON.parse(localStorage.getItem(DRAFT + file) ?? "null"); return typeof d?.text === "string" ? d : null; } catch { return null; }
+};
+const syncDraft = (m: monaco.editor.ITextModel) => {
+  clearTimeout(pendingDrafts.get(m)); pendingDrafts.delete(m);
+  const d = disks.get(m);
+  if (!d || m.isDisposed()) return;
+  unsavedDrafts.delete(d.file);
+  const text = m.getValue();
+  if (text === d.text || (!d.editors && !d.keep)) { localStorage.removeItem(DRAFT + d.file); return; } // guardado o descartado
+  try { localStorage.setItem(DRAFT + d.file, JSON.stringify({ text, base: d.text, t: Date.now() } satisfies Draft)); } catch { unsavedDrafts.add(d.file); }
+};
+const watchDraft = (m: monaco.editor.ITextModel) => m.onDidChangeContent(() => { clearTimeout(pendingDrafts.get(m)); pendingDrafts.set(m, setTimeout(() => syncDraft(m), 400)); });
+const flushDrafts = () => [...pendingDrafts.keys()].forEach(syncDraft);
+window.addEventListener("pagehide", flushDrafts);
+// si un borrador no cupo, el navegador pregunta antes de salir (en Electron eso impediría cerrar sin explicar por qué)
+window.addEventListener("beforeunload", (e) => { flushDrafts(); if (unsavedDrafts.size && !window.kernDesktop) e.preventDefault(); });
+for (const k of Object.keys(localStorage)) if (k.startsWith(DRAFT) && !((readDraft(k.slice(DRAFT.length))?.t ?? 0) > Date.now() - 30 * 86400_000)) localStorage.removeItem(k); // olvidados hace más de un mes
+
 const modelFor = (file: string, content: string) => {
   const uri = monaco.Uri.file(file);
   const m = monaco.editor.getModel(uri);
@@ -110,22 +134,34 @@ export function createEditor(props: Record<string, any>, onChange: () => void, s
   const release = (keep = false) => {
     if (!held || !heldModel) return;
     if (--held.editors === 0) held.keep = keep && !heldModel.isDisposed() && heldModel.getValue() !== held.text;
+    if (!heldModel.isDisposed()) syncDraft(heldModel);
     held = heldModel = undefined;
   };
   const load = async () => {
     if (!props.path) return;
     blocked = "";
     const r = await fetch(`/api/file?path=${encodeURIComponent(props.path)}`).catch(() => null);
-    const j = await r?.json().catch(() => null);
+    let j = await r?.json().catch(() => null);
     if (closed) return;
-    if (r?.ok && j) {
+    if (r?.status === 404) { // archivo nuevo: vacío (o lo que ya se estuviera escribiendo en otro panel)
+      const open = monaco.editor.getModel(monaco.Uri.file(props.path));
+      j = { path: props.path, content: open ? disks.get(open)?.text ?? open.getValue() : props.text ?? "" };
+    }
+    if ((r?.ok || r?.status === 404) && j) {
       const bom = j.content.startsWith("\uFEFF"), content = bom ? j.content.slice(1) : j.content; // Monaco quita la marca BOM: se repone al guardar
       const model = modelFor(j.path ?? props.path, content);
-      const d: Disk = disks.get(model) ?? { text: "", bom, editors: 0 };
-      disks.set(model, d); d.bom = bom;
+      let d = disks.get(model);
+      if (!d) { d = { file: j.path ?? props.path, text: "", bom, editors: 0 }; disks.set(model, d); watchDraft(model); }
+      d.bom = bom;
       if (d.editors > 0 && model.getValue() !== d.text) toast("Este archivo ya está abierto con cambios sin guardar: se muestran esos cambios");
       else if (d.keep) toast("Se recuperaron los cambios que dejaste sin guardar");
-      else { if (model.getValue() !== content) model.setValue(content); d.text = model.getValue(); }
+      else { if (model.getValue() !== content) model.setValue(content); d.text = model.getValue();
+        const draft = d.editors || j.lossy ? null : readDraft(d.file);
+        if (draft && draft.text !== d.text) {
+          model.pushEditOperations([], [{ range: model.getFullModelRange(), text: draft.text }], () => null); // como una edición: Ctrl+Z vuelve a lo que hay en disco
+          toast(draft.base === d.text ? "Se recuperaron los cambios que dejaste sin guardar" : "Se recuperaron tus cambios sin guardar, pero el archivo ha cambiado en disco desde entonces: Ctrl+Z muestra lo que hay ahora");
+        }
+      }
       d.keep = false;
       release(); held = d; held.editors++; heldModel = model;
       ed.setModel(model);
@@ -145,7 +181,7 @@ export function createEditor(props: Record<string, any>, onChange: () => void, s
   const put = async (content: string) => {
     const r = await fetch(`/api/file?path=${encodeURIComponent(props.path)}`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ content: (held?.bom ? "\uFEFF" : "") + content }) }).catch(() => null);
     if (!r?.ok) throw new Error((await r?.json().catch(() => null))?.error ?? "sin respuesta del daemon");
-    if (held) held.text = content;
+    if (held) { held.text = content; if (heldModel && !heldModel.isDisposed()) syncDraft(heldModel); }
   };
   const save = async () => {
     if (!props.path) return;

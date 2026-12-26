@@ -100,4 +100,4 @@ Costos propios: servidor (ya lo tienes), dominio, correo transaccional, destino 
 6. ¿Aceptas que no se cobre hasta cerrar F06, firmar instaladores y pasar una revisión externa de seguridad?
 
 ## 14. Límites de este documento
-No hay código ni pruebas del relé. Las cifras de capacidad y los tiempos son estimaciones. No se ha verificado el contrato de IONOS, la disponibilidad de proveedores de pago ni requisitos fiscales. No es asesoría legal ni fiscal.
+**Actualización 26-12-2026:** el propietario eligió la opción B; hay una primera versión del relé, sin cuentas ni cobro, descrita en el doc 33. Las cifras de capacidad y los tiempos son estimaciones. No se ha verificado el contrato de IONOS, la disponibilidad de proveedores de pago ni requisitos fiscales. No es asesoría legal ni fiscal.

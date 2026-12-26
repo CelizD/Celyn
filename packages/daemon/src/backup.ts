@@ -4,7 +4,7 @@ import { envv } from "./env.js";
 import fs from "node:fs/promises";
 import crypto from "node:crypto";
 import path from "node:path";
-import { KERN_HOME, loadLayout, protectSqlLayout } from "./layouts.js";
+import { KERN_HOME, layoutName, loadLayout, protectSqlLayout } from "./layouts.js";
 import { atomicPrivateWrite, locked } from "./atomic.js";
 
 const FILES = ["settings.json", "macros.json", "hooks.json", "chains.json", "tasks.json", "time.json"];
@@ -20,7 +20,7 @@ async function collect(): Promise<Map<string, Buffer>> {
     // An invalid legacy file is not safe to copy; leave it untouched. A locked valid layout aborts the backup.
     const raw = await fs.readFile(path.join(KERN_HOME, "layouts", f), "utf8");
     try { JSON.parse(raw); } catch { continue; }
-    const layout = await loadLayout(f.slice(0, -5)); if (layout !== null) out.set("layouts/" + f, Buffer.from(JSON.stringify(layout, null, 2)));
+    const layout = await loadLayout(layoutName(f)); if (layout !== null) out.set("layouts/" + f, Buffer.from(JSON.stringify(layout, null, 2)));
   }
   return out;
 }
