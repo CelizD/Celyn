@@ -5,7 +5,7 @@ import { Palette, fuzzy, type Action } from "./palette";
 import { createTerminalGroup } from "./panels/terminals";
 import { BUILTIN, instantiate, collectVars, toTemplate, type Template } from "./templates";
 import { createNotes } from "./panels/notes";
-import { initVoran, speak, isShown, setShown, isVoiceOn, setVoiceOn, getSide, setSide, voices, voiceName, setVoiceName, getRate, setRate, getPitch, setPitch, getVolume, setVolume, COLORS, ACCESSORIES, getColor, setColor, getAccessory, setAccessory } from "./voran";
+import { initVoran, speak, isShown, setShown, isVoiceOn, setVoiceOn, voices, voiceName, setVoiceName, getRate, setRate, getPitch, setPitch, getVolume, setVolume, COLORS, getColor, setColor, dictate } from "./voran";
 import { say } from "./say";
 import { initBackdrop, setBackdrop, getBackdrop, BACKDROPS, refreshBackdrop, imageAvailable } from "./backdrop";
 import { EFFECTS, getEffect, setEffect, getDim, setDim, getGlass, setGlass, pickImage, clearImage } from "./wallpaper";
@@ -316,14 +316,13 @@ async function actions(q: string): Promise<Action[]> {
     { label: isShown() ? "Voran: ocultar" : "Voran: mostrar", run: () => setShown(!isShown()) },
     { label: isVoiceOn() ? "Voran: silenciar la voz" : "Voran: activar la voz", run: () => { setVoiceOn(!isVoiceOn()); toast(isVoiceOn() ? "Voran hablará" : "Voran en silencio"); } },
     { label: "Voran: decir algo (probar la voz)", run: () => { if (!isShown()) setShown(true); speak("Hola, soy Voran. Si me oyes, la voz funciona.", "ok"); } },
-    { label: `Voran: mover a la ${getSide() === "right" ? "izquierda" : "derecha"}`, run: () => setSide(getSide() === "right" ? "left" : "right") },
+    { label: "Dictar con la voz (hablas y se escribe)", run: () => dictate() },
     ...voices().filter((v) => v.lang.toLowerCase().startsWith("es")).slice(0, 8).map((v) => ({ label: `Voran: voz ${v.name}`, hint: (voiceName() ? voiceName() === v.name : false) ? "activa" : v.lang, run: () => { setVoiceName(v.name); speak(`Esta es mi voz: ${v.name}.`, "info"); } })),
     { label: "Voran: hablar más rápido", hint: `${getRate()}×`, run: () => { setRate(getRate() + 0.1); speak("Hablo más rápido.", "info"); } },
     { label: "Voran: hablar más lento", hint: `${getRate()}×`, run: () => { setRate(getRate() - 0.1); speak("Hablo más lento.", "info"); } },
     { label: "Voran: voz más aguda", hint: `${getPitch()}`, run: () => { setPitch(getPitch() + 0.1); speak("Mi voz es más aguda.", "info"); } },
     { label: "Voran: voz más grave", hint: `${getPitch()}`, run: () => { setPitch(getPitch() - 0.1); speak("Mi voz es más grave.", "info"); } },
-    ...Object.keys(COLORS).map((c) => ({ label: `Voran: color ${c}`, hint: getColor() === c ? "activo" : "", run: () => { setColor(c); speak(`Ahora soy ${c}.`, "info"); } })),
-    ...ACCESSORIES.map((a) => ({ label: `Voran: accesorio ${a}`, hint: getAccessory() === a ? "activo" : "", run: () => { setAccessory(a); if (a !== "ninguno") speak(`¿Qué tal me queda ${a === "gafas" || a === "auriculares" ? "las " + a : "el " + a}?`, "info"); } })),
+    ...Object.keys(COLORS).map((c) => ({ label: `Voran: color ${c}`, hint: getColor() === c ? "activo" : "", run: () => { setColor(c); speak(`Mis ondas son de color ${c}.`, "info"); } })),
     { label: "Voran: avisarme de comandos largos…", hint: `${Number(localStorage.getItem("kern.voran.longcmd") ?? 30)} s`, run: async () => { const v = await askText("Avisar si un comando de la terminal tarda al menos (segundos; 0 = nunca)", localStorage.getItem("kern.voran.longcmd") ?? "30"); if (v != null && /^\d+$/.test(v)) { localStorage.setItem("kern.voran.longcmd", v); toast(v === "0" ? "Sin avisos de comandos largos" : `Aviso a partir de ${v} s`); } } },
     { label: "Voran: resumen del proyecto ahora", run: () => { if (!isShown()) setShown(true); void projectSummary(true); } },
     { label: localStorage.getItem("kern.voran.summary") === "0" ? "Voran: activar el resumen al abrir" : "Voran: desactivar el resumen al abrir", run: () => { const off = localStorage.getItem("kern.voran.summary") !== "0"; localStorage.setItem("kern.voran.summary", off ? "0" : "1"); toast(off ? "Sin resumen al abrir" : "Con resumen al abrir"); } },
@@ -623,12 +622,15 @@ socket.onStatus((up) => {
   if (up) { toast("Conexión con el daemon recuperada"); say("Conexión con el daemon recuperada.", "ok"); }
   else say("Perdí la conexión con el daemon. Intento reconectar.", "error");
 });
-initVoran();
+initVoran({
+  name: () => { const p = focusedPanel(); return p?.content?.insertText ? p.state.title : null; },
+  insert: (text) => { const c = focusedPanel()?.content; if (c?.insertText) c.insertText(text); else newPanel("notes", { text }, "dictado"); },
+});
 initSounds();
 watchClipboard();
 // primer encuentro: se presenta una sola vez, con el primer gesto del usuario (los navegadores no dejan hablar antes)
 if (!localStorage.getItem("kern.voran.met")) {
-  const hi = () => { localStorage.setItem("kern.voran.met", "1"); say("Hola, soy Voran, el robot de Celyn. Te aviso de lo importante: tests, errores, commits y conexión.", "ok"); };
+  const hi = () => { localStorage.setItem("kern.voran.met", "1"); say("Hola, soy Voran, la voz de Celyn. Te aviso de lo importante: tests, errores, commits y conexión.", "ok"); };
   window.addEventListener("pointerdown", hi, { once: true }); window.addEventListener("keydown", hi, { once: true });
 }
 // resumen al abrir: con el primer gesto cuenta cómo está el último proyecto (como mucho cada 30 min, y se puede apagar)
