@@ -1,0 +1,4 @@
+# Cambia puente.ejemplo.com por tu dominio. Caddy obtiene y renueva solo el certificado HTTPS.
+puente.ejemplo.com {
+	reverse_proxy 127.0.0.1:8787
+}

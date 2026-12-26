@@ -1,0 +1,14 @@
+{
+  "name": "@kern/relay",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "description": "Puente de Celyn: une el celular con la computadora sin abrir puertos",
+  "scripts": {
+    "start": "node relay.mjs"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  },
+  "license": "PolyForm-Noncommercial-1.0.0"
+}

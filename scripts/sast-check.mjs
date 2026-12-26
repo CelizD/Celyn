@@ -22,7 +22,7 @@ const short = (r) => r.check_id.split(".").pop();
 const lines = ["# Puerta SAST (Semgrep, reglas locales)", ""];
 let failed = false;
 
-const real = semgrep(["packages/daemon/src", "packages/app/src", "desktop/main.cjs", "desktop/preload.cjs", "scripts"], root);
+const real = semgrep(["packages/daemon/src", "packages/app/src", "packages/relay", "desktop/main.cjs", "desktop/preload.cjs", "scripts"], root);
 fs.writeFileSync(path.join(out, "semgrep-real.json"), JSON.stringify(real, null, 2));
 const errs = real.results.filter((r) => r.extra.severity === "ERROR");
 const warns = real.results.filter((r) => r.extra.severity === "WARNING");

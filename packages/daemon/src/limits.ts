@@ -135,6 +135,7 @@ export function validateHttp(path: string, data: unknown) {
     "/api/review/submit": { provider: short, repo: short, number: num, body: long, event: short },
     "/api/file": { content: v => str(v, limits.body) },
     "/api/run": { command: v => str(v, 32768), cwd: v => str(v, 4096), timeout: v => typeof v === "number" && Number.isFinite(v) && v > 0 && v <= 600000 },
+    "/api/remote": { action: short, id: short, relay: short },
     "/api/share": { id, minutes: v => typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= 1440 },
   };
   const schema = fields[path] ?? (path.startsWith("/api/git/") ? { cwd: short, paths: strings, path: short, patch: long, mode: short, branch: short, name: short, message: long, amend: bool, untracked: bool, action: short, arg: short, side: short } : undefined);

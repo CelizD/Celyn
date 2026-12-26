@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+  <meta name="theme-color" content="#262624" />
+  <meta name="robots" content="noindex" />
+  <title>Celyn — mi computadora</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="stylesheet" href="/src/remote/remote.css" />
+</head>
+<body>
+  <header>
+    <button id="menu" aria-label="Terminales" aria-expanded="false" hidden>☰</button>
+    <b id="title">Celyn</b>
+    <span id="state" role="status"></span>
+  </header>
+  <main>
+    <div id="term" hidden></div>
+    <section id="card"></section>
+    <nav id="drawer" aria-label="Terminales" hidden></nav>
+  </main>
+  <footer hidden>
+    <div id="keys" role="toolbar" aria-label="Teclas"></div>
+    <form id="line">
+      <input id="text" aria-label="Escribe un comando" placeholder="Escribe y pulsa Enviar" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send" />
+      <button>Enviar</button>
+    </form>
+  </footer>
+  <script type="module" src="/src/remote/main.ts"></script>
+</body>
+</html>

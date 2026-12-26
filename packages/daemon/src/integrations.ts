@@ -91,6 +91,20 @@ export async function setGitlabSession(token: string, session: GitlabSession | n
     await writeSecrets(s, key);
   });
 }
+/** Secretos propios de Celyn: la interfaz no puede leerlos, escribirlos ni ver que existen. Con la bóveda bloqueada dan error */
+const INTERNAL = ["remote_identity"] as const;
+export async function internalSecret(name: (typeof INTERNAL)[number]) {
+  return serialized(async () => { const { key } = await masterKey(); if (!key) throw unavailable(); return (await unlocked(key))[name] ?? ""; });
+}
+export async function setInternalSecret(name: (typeof INTERNAL)[number], value: string) {
+  return serialized(async () => {
+    const { key } = await masterKey();
+    if (!key) throw unavailable();
+    const s = await unlocked(key);
+    s[name] = value;
+    await writeSecrets(s, key);
+  });
+}
 /** Encrypt all migrated SQL URLs in one transaction before replacing the layout. */
 export async function migrateSqlUrls(urls: string[]): Promise<string[]> {
   return serialized(async () => {

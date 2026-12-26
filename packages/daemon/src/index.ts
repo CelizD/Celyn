@@ -10,6 +10,7 @@ import path from "node:path";
 import * as gitops from "./gitops.js";
 import { liveCwd, resolveTerminalPath } from "./termlinks.js";
 import { reviewDetail, postComment, submitReview, withHeader } from "./reviews.js";
+import { Remote } from "./remote.js";
 import { startDebug, debugState, debugCommand, stopAllDebug } from "./debugger.js";
 import { runProblems, runTests, findTodos, runAudit, formatFile } from "./diagnostics.js";
 import { WebSocketServer, WebSocket } from "ws";
@@ -59,6 +60,8 @@ function sendBounded(ws: WebSocket, o: unknown) {
   ws.send(JSON.stringify(o));
 }
 const broadcast = (o: unknown) => clients.forEach(c => sendBounded(c, o));
+const remote = new Remote({ manager, agents, broadcast });
+remote.load().catch((e) => console.error("[kern] acceso desde el celular:", (e as Error).message));
 
 const resolveFile = (p: string) => path.resolve(p.startsWith("~") ? path.join(os.homedir(), p.slice(1)) : p);
 
@@ -143,6 +146,21 @@ const handleRequest: http.RequestListener = async (req, res) => {
       const open = TLS_ENABLED && !!TLS_HOST && !["127.0.0.1", "localhost", "::1", "[::1]"].includes(HOST);
       const q = TOKEN && open && req.method === "POST" ? `/?invite=${encodeURIComponent(createInvite())}` : "/";
       return send(200, { reachable: open, host: HOST, auth: !!TOKEN, urls: open ? [`https://${TLS_HOST}:${PORT}${q}`] : [] });
+    }
+    if (url.pathname === "/api/remote") {
+      if (req.method === "POST") {
+        const b = await body(req), id = String(b.id ?? "");
+        try {
+          if (b.action === "enable") await remote.enable(b.relay);
+          else if (b.action === "disable") await remote.disable();
+          else if (b.action === "pair") return send(200, await remote.pair());
+          else if (b.action === "approve") await remote.approve(id);
+          else if (b.action === "reject") remote.reject(id);
+          else if (b.action === "revoke") await remote.revoke(id);
+          else return send(400, { error: "Acción desconocida" });
+        } catch (e) { return send(e instanceof InputError ? e.status : 400, { error: String((e as Error).message) }); }
+      }
+      return send(200, remote.status());
     }
     if (url.pathname === "/api/share" && req.method === "POST") {
       if (!TOKEN) return send(403, { error: "Configura autenticación antes de compartir" });
@@ -591,7 +609,7 @@ wss.on("connection", (ws: WebSocket, req: http.IncomingMessage) => {
         catch (e) { if (e instanceof InputError) throw e; audit("pty.create.fail", { id: msg.id }, req.socket.remoteAddress ?? ""); sendJson({ type: "output", id: msg.id, data: `\r\nNo se pudo abrir la terminal: ${String((e as Error).message).slice(0, 200)}\r\n` }); return; }
         const s = manager.get(msg.id)!;
         sendJson({ type: "ready", id: msg.id, replay: existed ? s.buffer : "", existed: !!existed });
-        if (existed) manager.resize(msg.id, msg.cols, msg.rows);
+        if (existed) remote.resizeFromDesktop(msg.id, msg.cols, msg.rows);
         attach(msg.id);
         break;
       }
@@ -599,7 +617,7 @@ wss.on("connection", (ws: WebSocket, req: http.IncomingMessage) => {
         manager.write(msg.id, msg.data);
         break;
       case "resize":
-        manager.resize(msg.id, msg.cols, msg.rows);
+        remote.resizeFromDesktop(msg.id, msg.cols, msg.rows);
         break;
       case "kill":
         audit("pty.kill", { id: msg.id }, req.socket.remoteAddress ?? "");
@@ -677,6 +695,7 @@ const shutdown = createShutdown({
   steps: [
     { name: "audit.stop", run: () => audit("daemon.stop", {}, "") },
     { name: "cerrar-conexiones", run: () => { server.close(); for (const c of wss.clients) c.close(1001, "apagado"); (server as any).closeIdleConnections?.(); } },
+    { name: "celular", run: () => remote.stop() },
     { name: "depuradores", run: () => stopAllDebug() },
     { name: "terminales", run: () => manager.killAll() },
     { name: "vaciar-auditoria", run: () => flushAudit() },

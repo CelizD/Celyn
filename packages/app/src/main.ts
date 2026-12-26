@@ -49,6 +49,7 @@ const pluginActions: Action[] = [];
 const pluginPanels = new Map<string, (props: Record<string, any>, ctx: { persist(): void }) => PanelContent>();
 import type { PanelContent } from "./panel";
 import { esc } from "./html.js";
+import { showPhone, phoneRequest } from "./phone";
 
 initTheme();
 
@@ -163,11 +164,11 @@ function openReview(provider: "github" | "gitlab", repo: string, number: number,
   newPanel("review", { provider, repo, number }, `${provider === "github" ? "PR" : "MR"} #${number} ${title}`.slice(0, 48));
 }
 
-function newPanel(type: PanelType, props: Record<string, any> = {}, title?: string): Panel {
+function newPanel(type: PanelType, props: Record<string, any> = {}, title?: string, id = uid()): Panel {
   const w = ["terminal", "agent", "browser", "docker", "history", "search", "logs", "tests", "problems", "todos", "audit", "compare"].includes(type) ? 640 : ["git", "debug", "review"].includes(type) ? 780 : type === "zone" ? 900 : 480, h = type === "terminal" || type === "agent" ? 440 : type === "zone" ? 600 : 360;
   const c = canvas.toWorld(window.innerWidth / 2, window.innerHeight / 2);
   const off = panels.size * 24;
-  const p = addPanel({ id: uid(), type, x: c.x - w / 2 + off, y: c.y - h / 2 + off, w, h, title: title ?? type, props });
+  const p = addPanel({ id, type, x: c.x - w / 2 + off, y: c.y - h / 2 + off, w, h, title: title ?? type, props });
   p.focus();
   persist();
   return p;
@@ -345,6 +346,7 @@ async function actions(q: string): Promise<Action[]> {
         if (await askConfirm(ask)) { const result = await window.kernDesktop!.lan!.set(!on); if (!result.ok) toast(result.message ?? "No se pudo activar el acceso móvil"); }
       } };
     })()] : []),
+    { label: "Conectar mi celular…", hint: "desde cualquier lugar", run: () => void showPhone() },
     { label: "Abrir Celyn en el móvil (código QR)", hint: "misma red wifi", run: showMobileQr },
     { label: "Compartir terminal activa en solo lectura…", hint: "enlace temporal", run: shareTerminal },
     { label: "Compartir terminal activa SIN ocultar secretos…", hint: "avanzado", run: () => shareTerminal(false) },
@@ -758,6 +760,8 @@ socket.onCommand(async (m) => {
     if (m.name === currentLayout && m.from !== clientId) { const l = await loadLayout(m.name).catch(() => null); if (l) mergeLayout(l); }
   }
   else if (m.action === "toast") toast(m.text);
+  else if (m.action === "remote-request") phoneRequest();
+  else if (m.action === "remote-terminal") { if (!panels.has(m.id)) newPanel("terminal", {}, "celular", m.id); }
   else if (m.action === "layout") switchLayout(m.name);
   else if (m.action === "new") newPanel(m.panel, m.props ?? {}, m.panel);
 });
